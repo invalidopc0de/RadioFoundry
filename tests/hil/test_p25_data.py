@@ -47,9 +47,9 @@ def data_ready(radio):
 
 
 def counts(radio):
-    v = radio.view(["p25"])
+    v = radio.view(["p25", "p25_data"])
     if v.get("p25d.built") != "1":
-        skip("not_built", "no p25d keys in the p25 view section")
+        skip("not_built", "no p25_data view section")
     return {k: as_int(v.get(k)) or 0 for k in COUNTERS}, v
 
 
@@ -66,7 +66,7 @@ def p25_vfo(radio, pytestconfig):
     if radio.core().get("mode") != "p25":
         L.dmr_fields(mode="p25")
     radio.wait_for(lambda x: x.get("mode") == "p25" and x.get("p25.on") == "1" and x.get("p25d.on") == "1", 3.0,
-                   sections=("core", "p25"), what="P25 packet data running on the VFO")
+                   sections=("core", "p25", "p25_data"), what="P25 packet data running on the VFO")
     L.p25_settings_update(data_fne=False, data_unconfirmed=False)
     radio.lowest_power()
 
