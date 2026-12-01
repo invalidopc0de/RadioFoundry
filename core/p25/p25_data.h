@@ -58,6 +58,9 @@ typedef struct {
 	// What came in, for interop: data units decoded (data, responses), refused (a header that fails), to another unit
 	uint32_t units, units_bad, not_ours, rsp_rx;
 	uint32_t rsp_ok, rsp_ignored;	// of them, taken by our sender for its packet, and not (p25_llc_tx_t)
+	uint32_t heads, heads_bad;	// packet header blocks decoded, and those whose CRC failed (p25_pdu_rx_t)
+	bool last_hdr_ok;
+	uint8_t last_hdr[12];
 	// The last response heard (p25_pdu_rsp_t's fields)
 	uint8_t last_rsp_kind, last_rsp_status, last_rsp_x, last_rsp_io;
 	uint32_t last_rsp_llid, last_rsp_src;

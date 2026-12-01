@@ -374,6 +374,12 @@ static void got_header(p25_pdu_rx_t *r)
 	int errs = p25_block_dibits_decode(unpack(r, dib), false, blk);
 	uint8_t f = p25_pdu_hdr_format(blk);
 
+	r->heads++;
+	r->last_hdr_ok = f != 0xFF;
+	if (f == 0xFF)
+		r->heads_bad++;
+	memcpy(r->last_hdr, blk, sizeof r->last_hdr);
+
 	r->bits = (uint16_t)(r->bits + errs);
 	memset(&r->hdr, 0, sizeof r->hdr);
 	if (f == P25_PDU_FMT_RSP) {

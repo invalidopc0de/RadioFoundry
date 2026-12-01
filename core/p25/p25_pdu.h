@@ -174,6 +174,11 @@ typedef struct p25_pdu_rx_s {
 	uint32_t pkt_llid;	// the header's address
 	uint64_t got;		// data blocks received: confirmed by their serial number (CRC-9), unconfirmed all or none
 	uint8_t image[P25_PDU_IMAGE_MAX];
+	// Diagnostics, kept across units and resets: every header block decoded (whoever it was for), those whose CRC
+	// failed, and the last one's octets as decoded
+	uint32_t heads, heads_bad;
+	bool last_hdr_ok;
+	uint8_t last_hdr[P25_BLOCK_BYTES];
 } p25_pdu_rx_t;
 
 // Before the packet's first unit, and once it is done with (delivered, or given up): nothing is kept

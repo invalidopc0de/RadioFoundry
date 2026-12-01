@@ -367,6 +367,10 @@ bool radio_p25_data_view(p25_data_stats_t *out)
 	*out = mem->data.stats;
 	out->rsp_ok = mem->data.tx.stat_rsp_ok;
 	out->rsp_ignored = mem->data.tx.stat_rsp_ignored;
+	out->heads = mem->data.rx.pdu.heads;
+	out->heads_bad = mem->data.rx.pdu.heads_bad;
+	out->last_hdr_ok = mem->data.rx.pdu.last_hdr_ok;
+	memcpy(out->last_hdr, mem->data.rx.pdu.last_hdr, sizeof(out->last_hdr));
 	return true;
 }
 #endif
