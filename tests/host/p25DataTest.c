@@ -223,12 +223,25 @@ static void test_arp(void)
 	uint32_t sha, spa, tha, tpa;
 
 	p25_arp_build(m, true, 0x123456, IP(10, 1, 2, 3), 0x654321, IP(10, 3, 2, 1));
-	CHECK(m[0] == 0 && m[1] == 33 && m[2] == 8 && m[3] == 0 && m[4] == 3 && m[5] == 4 && m[7] == 2, "header octets");
+	// Protocol type: the Packet Data SAP (TIA-102.BAEB-C tables 4, 5), as an XTS 2500 sends it, not Ethernet's 0x0800
+	CHECK(m[0] == 0 && m[1] == 33 && m[2] == 0 && m[3] == 4 && m[4] == 3 && m[5] == 4 && m[7] == 2, "header octets");
 	CHECK(m[8] == 0x12 && m[10] == 0x56 && m[11] == 10 && m[14] == 3 && m[15] == 0x65 && m[21] == 1, "addresses");
 	CHECK(p25_arp_parse(m, sizeof m, &reply, &sha, &spa, &tha, &tpa) && reply && sha == 0x123456 &&
 	      spa == IP(10, 1, 2, 3) && tha == 0x654321 && tpa == IP(10, 3, 2, 1), "parsed");
 	m[1] = 1;
 	CHECK(!p25_arp_parse(m, sizeof m, &reply, &sha, &spa, &tha, &tpa), "Ethernet hardware type refused");
+	m[1] = 33;
+	m[2] = 8;
+	m[3] = 0;
+	CHECK(!p25_arp_parse(m, sizeof m, &reply, &sha, &spa, &tha, &tpa), "Ethernet's protocol type refused");
+	{
+		// A request as an XTS 2500 sent it on air: unit 1234567 at 12.18.214.135 asks for 13.48.115.39
+		static const uint8_t xts[22] = { 0x00, 0x21, 0x00, 0x04, 0x03, 0x04, 0x00, 0x01, 0x12, 0xd6, 0x87,
+						 0x0c, 0x12, 0xd6, 0x87, 0x00, 0x00, 0x00, 0x0d, 0x30, 0x73, 0x27 };
+
+		CHECK(p25_arp_parse(xts, sizeof xts, &reply, &sha, &spa, &tha, &tpa) && !reply && sha == 1234567 &&
+		      spa == IP(12, 18, 214, 135) && tpa == IP(13, 48, 115, 39), "an XTS 2500's request");
+	}
 }
 
 static void test_big_and_group(void)

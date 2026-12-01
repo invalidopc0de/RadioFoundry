@@ -16,7 +16,8 @@ enum {
 
 #define ARP_OP_REQUEST	1
 #define ARP_OP_REPLY	2
-#define IPV4_ETHERTYPE	0x0800
+// The protocol address type: the Packet Data SAP value (tables 4 and 5), not Ethernet's 0x0800 for IPv4
+#define ARP_PROTO	P25_SAP_PACKET
 
 static void put16(uint8_t *p, uint16_t v)
 {
@@ -41,11 +42,12 @@ static uint16_t get16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
 static uint32_t get24(const uint8_t *p) { return (uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2]; }
 static uint32_t get32(const uint8_t *p) { return (uint32_t)get16(p) << 16 | get16(p + 2); }
 
-// ── ARP (3.3, 4.2): the Ethernet ARP payload with CAI hardware addresses, the 24-bit LLIDs ──
+// ── ARP (3.3, 4.2): the Ethernet ARP payload with CAI hardware addresses (the 24-bit LLIDs) and the Packet Data SAP
+// as the protocol type (tables 4, 5) ──
 void p25_arp_build(uint8_t m[P25_ARP_BYTES], bool reply, uint32_t sha, uint32_t spa, uint32_t tha, uint32_t tpa)
 {
 	put16(m, P25_ARP_HW_CAI);
-	put16(m + 2, IPV4_ETHERTYPE);
+	put16(m + 2, ARP_PROTO);
 	m[4] = 3;
 	m[5] = 4;
 	put16(m + 6, reply ? ARP_OP_REPLY : ARP_OP_REQUEST);
@@ -60,7 +62,7 @@ bool p25_arp_parse(const uint8_t *m, uint16_t len, bool *reply, uint32_t *sha, u
 {
 	uint16_t op;
 
-	if (len < P25_ARP_BYTES || get16(m) != P25_ARP_HW_CAI || get16(m + 2) != IPV4_ETHERTYPE || m[4] != 3 || m[5] != 4)
+	if (len < P25_ARP_BYTES || get16(m) != P25_ARP_HW_CAI || get16(m + 2) != ARP_PROTO || m[4] != 3 || m[5] != 4)
 		return false;
 	op = get16(m + 6);
 	if (op != ARP_OP_REQUEST && op != ARP_OP_REPLY)

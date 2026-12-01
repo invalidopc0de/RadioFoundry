@@ -119,7 +119,7 @@ our LLID, and (symmetric, X clear) the destination as its source.
 | SAP | What | Delivery |
 |---|---|---|
 | 4 Packet Data | an IPv4 datagram, unchanged | confirmed to a unit (the setting, 7; always when longer than 512 octets), unconfirmed to everyone |
-| 5 ARP | SCEP ARP: the Ethernet ARP payload, hardware type 33, 3-octet LLIDs (22 octets) | unconfirmed; a request to everyone, a reply to the requester |
+| 5 ARP | SCEP ARP: the Ethernet ARP payload, hardware type 33, protocol type 4 (the Packet Data SAP, BAEB-C tables 4, 5; not Ethernet's 0x0800), 3-octet LLIDs (22 octets) | unconfirmed; a request to everyone, a reply to the requester |
 | 0 User data | the gateway's raw port | unconfirmed |
 
 Sending a datagram: the IPv4 header (20 octets, no options, DF clear, an identification counter, TTL the gateway's or
