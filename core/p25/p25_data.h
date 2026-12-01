@@ -55,6 +55,12 @@ typedef struct {
 	uint32_t tx_datagrams, tx_ok, tx_failed, tx_raw, rx_datagrams, rx_raw, rx_bad_ip;
 	uint32_t arp_req_tx, arp_rep_tx, arp_req_rx, arp_rep_rx, arp_miss;
 	uint32_t rsp_tx;
+	// What came in, for interop: data units decoded (data, responses), refused (a header that fails), to another unit
+	uint32_t units, units_bad, not_ours, rsp_rx;
+	uint32_t rsp_ok, rsp_ignored;	// of them, taken by our sender for its packet, and not (p25_llc_tx_t)
+	// The last response heard (p25_pdu_rsp_t's fields)
+	uint8_t last_rsp_kind, last_rsp_status, last_rsp_x, last_rsp_io;
+	uint32_t last_rsp_llid, last_rsp_src;
 } p25_data_stats_t;
 
 typedef struct {

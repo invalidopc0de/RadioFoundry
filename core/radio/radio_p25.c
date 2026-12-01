@@ -364,6 +364,8 @@ bool radio_p25_data_view(p25_data_stats_t *out)
 	if (!data_on)
 		return false;
 	*out = mem->data.stats;
+	out->rsp_ok = mem->data.tx.stat_rsp_ok;
+	out->rsp_ignored = mem->data.tx.stat_rsp_ignored;
 	return true;
 }
 #endif

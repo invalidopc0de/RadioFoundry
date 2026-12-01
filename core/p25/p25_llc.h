@@ -61,6 +61,7 @@ typedef struct {
 	bool done;		// a result is waiting (p25_llc_tx_result)
 	uint8_t result;		// p25_llc_result_t
 	uint32_t stat_tx, stat_retry_full, stat_retry_sel, stat_timeouts;
+	uint32_t stat_rsp_ok, stat_rsp_ignored;	// responses taken for the packet in hand, and not (3.2.5 step 3.2)
 	p25_pdu_src_t msg;	// the message, in place (the caller keeps it until the result)
 	p25_pdu_tx_t pkt;
 } p25_llc_tx_t;

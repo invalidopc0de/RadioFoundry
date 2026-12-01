@@ -282,6 +282,18 @@ static void got_unit(p25_data_t *d)
 	p25_llc_rx_out_t o;
 
 	p25_llc_rx_unit(&d->rx, &o);
+	d->stats.units = d->rx.stat_units;
+	d->stats.units_bad = d->rx.stat_bad;
+	d->stats.not_ours = d->rx.stat_not_ours;
+	if (o.heard_rsp) {
+		d->stats.rsp_rx++;
+		d->stats.last_rsp_kind = o.rsp_in.kind;
+		d->stats.last_rsp_status = o.rsp_in.status;
+		d->stats.last_rsp_x = o.rsp_in.x;
+		d->stats.last_rsp_io = o.rsp_in.outbound;
+		d->stats.last_rsp_llid = o.rsp_in.llid;
+		d->stats.last_rsp_src = o.rsp_in.src;
+	}
 	if (o.respond) {
 		d->rsp_want = true;
 		d->rsp = o.rsp;

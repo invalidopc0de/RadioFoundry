@@ -74,6 +74,12 @@ void debuglink_view_p25(const radio_view_t *v, dl_text_t *t)
 		(unsigned)ds.arp_req_rx);
 	dl_text(t, "p25d.arp_rep_rx=%u\np25d.arp_miss=%u\np25d.rsp_tx=%u\n", (unsigned)ds.arp_rep_rx,
 		(unsigned)ds.arp_miss, (unsigned)ds.rsp_tx);
+	dl_text(t, "p25d.units=%u\np25d.units_bad=%u\np25d.not_ours=%u\np25d.rsp_rx=%u\np25d.rsp_ok=%u\np25d.rsp_ignored=%u\n",
+		(unsigned)ds.units, (unsigned)ds.units_bad, (unsigned)ds.not_ours, (unsigned)ds.rsp_rx,
+		(unsigned)ds.rsp_ok, (unsigned)ds.rsp_ignored);
+	dl_text(t, "p25d.rsp_last=class %u type %u status %u io %u x %u llid %u src %u\n", ds.last_rsp_kind >> 3,
+		ds.last_rsp_kind & 7u, ds.last_rsp_status, ds.last_rsp_io, ds.last_rsp_x, (unsigned)ds.last_rsp_llid,
+		(unsigned)ds.last_rsp_src);
 #else
 	dl_text(t, "p25d.built=0\n");
 #endif

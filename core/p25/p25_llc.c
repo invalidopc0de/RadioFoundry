@@ -122,8 +122,11 @@ void p25_llc_tx_response(p25_llc_tx_t *t, const p25_pdu_rsp_t *r, uint64_t flags
 {
 	// Valid (step 3.2.1): about the packet in hand, N(R) = V(S); addressed to us; from the destination when it says
 	if (t->state != P25_LLC_TX_WAIT || r->status != t->vs || r->llid != t->link.self ||
-	    (t->link.symmetric && !r->x && r->src != t->dst))
+	    (t->link.symmetric && !r->x && r->src != t->dst)) {
+		t->stat_rsp_ignored++;
 		return;
+	}
+	t->stat_rsp_ok++;
 	if (r->kind == P25_RSP_ACK) {
 		t->syn = false;		// a resynchronization holds once answered (3.2.2)
 		t->off = (uint16_t)(t->off + t->frag);
