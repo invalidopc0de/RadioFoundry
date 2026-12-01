@@ -18,8 +18,12 @@ test_p25_data_peer (opt-in: --allow-rf --p25-mhz MHz --p25-data-peer UNIT [--p25
 transmits, the peer answers): another radio on --p25-mhz in direct mode, set to take packet data, at unit UNIT. A
 confirmed datagram to it by its unit ID must be acknowledged (`p25d.tx_ok` one more). With --p25-data-peer-ip, a second
 datagram to that address with no unit ID: the radio must resolve it with ARP (one request, one reply heard) and the
-peer acknowledge the datagram. Interop with another make's radio: what its packet data settings need is in
-docs/user (P25 packet data)."""
+peer acknowledge the datagram. Run against an XTS 2500 in direct packet data mode (unit 1234567, address
+12.18.214.135, "Auto Generate Target IP Address" off): both pass, and pings from the host complete. What another
+make's settings need: docs/spec/p25-data.md 7.1.
+
+The counters (the p25_data section) count from power on; the interop details (the p25_data_diag section: the last
+headers, response and ARP message heard) are printed when a peer test fails."""
 import time
 
 import pytest
@@ -141,6 +145,8 @@ def test_p25_data_peer(radio, pytestconfig):
         b = wait_done(radio, a, 4 * 2.0 + 6)
         d = delta(a, b)
         print("by unit ID:", d)
+        if d["tx_ok"] != 1:
+            print("diag:", radio.view(["p25_data_diag"]))
         assert d["tx_ok"] == 1, f"the peer {peer} did not acknowledge the datagram: {d}"
         if peer_ip:
             a = b

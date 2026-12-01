@@ -134,51 +134,64 @@ void debuglink_p25_reset(void)
 #endif
 }
 
-// The p25_data section: P25 packet data (docs/spec/p25-data.md 7). Its own section: the p25 section fills a reply
+// The p25_data section: P25 packet data's counters, from power on (docs/spec/p25-data.md 7). Its own section: the p25
+// section fills a reply
 void debuglink_view_p25_data(dl_text_t *t)
 {
 #if CONFIG_P25_DATA
 	radio_p25_stats_t c;
+	p25_data_stats_t ds;
+	bool on = radio_p25_data_view(&ds);
 
 	radio_p25_stats(&c);
-	p25_data_stats_t ds;
-	bool don = radio_p25_data_view(&ds);
-
-	if (!don)
-		memset(&ds, 0, sizeof ds);
-	dl_text(t, "p25d.built=1\np25d.on=%u\np25d.bursts=%u\np25d.refused=%u\n", don, (unsigned)c.data_bursts,
+	dl_text(t, "p25d.built=1\np25d.on=%u\np25d.bursts=%u\np25d.refused=%u\n", on, (unsigned)c.data_bursts,
 		(unsigned)c.data_refused);
-	dl_text(t, "p25d.tx_datagrams=%u\np25d.tx_ok=%u\np25d.tx_failed=%u\np25d.tx_raw=%u\np25d.rx_datagrams=%u\n",
-		(unsigned)ds.tx_datagrams, (unsigned)ds.tx_ok, (unsigned)ds.tx_failed, (unsigned)ds.tx_raw,
-		(unsigned)ds.rx_datagrams);
-	dl_text(t, "p25d.rx_raw=%u\np25d.rx_bad_ip=%u\np25d.arp_req_tx=%u\np25d.arp_rep_tx=%u\np25d.arp_req_rx=%u\n",
-		(unsigned)ds.rx_raw, (unsigned)ds.rx_bad_ip, (unsigned)ds.arp_req_tx, (unsigned)ds.arp_rep_tx,
-		(unsigned)ds.arp_req_rx);
-	dl_text(t, "p25d.arp_rep_rx=%u\np25d.arp_miss=%u\np25d.rsp_tx=%u\n", (unsigned)ds.arp_rep_rx,
-		(unsigned)ds.arp_miss, (unsigned)ds.rsp_tx);
-	dl_text(t, "p25d.units=%u\np25d.units_bad=%u\np25d.not_ours=%u\np25d.rsp_rx=%u\np25d.rsp_ok=%u\np25d.rsp_ignored=%u\n",
-		(unsigned)ds.units, (unsigned)ds.units_bad, (unsigned)ds.not_ours, (unsigned)ds.rsp_rx,
-		(unsigned)ds.rsp_ok, (unsigned)ds.rsp_ignored);
-	dl_text(t, "p25d.rx_crc_fail=%u\np25d.rx_dups=%u\np25d.rx_chain_lost=%u\np25d.rx_other_sap=%u\np25d.other_sap=%u\n",
-		(unsigned)ds.rx_crc_fail, (unsigned)ds.rx_dups, (unsigned)ds.rx_chain_lost, (unsigned)ds.rx_other_sap,
-		ds.last_other_sap);
-	dl_text(t, "p25d.rx_host_refused=%u\np25d.data_sap=%u\np25d.data_hdr=", (unsigned)ds.rx_host_refused,
-		ds.last_data_sap);
-	for (unsigned i = 0; i < sizeof ds.last_data_hdr; i++)
-		dl_text(t, "%02x", ds.last_data_hdr[i]);
-	dl_text(t, "\n");
-	dl_text(t, "p25d.arp_bad=%u\np25d.arp_raw=", (unsigned)ds.arp_bad);
-	for (unsigned i = 0; i < ds.arp_raw_len; i++)
-		dl_text(t, "%02x", ds.arp_raw[i]);
-	dl_text(t, "\n");
-	dl_text(t, "p25d.heads=%u\np25d.heads_bad=%u\np25d.hdr_last=", (unsigned)ds.heads, (unsigned)ds.heads_bad);
-	for (unsigned i = 0; i < sizeof ds.last_hdr; i++)
-		dl_text(t, "%02x", ds.last_hdr[i]);
-	dl_text(t, " crc %s\n", ds.last_hdr_ok ? "ok" : "bad");
-	dl_text(t, "p25d.rsp_last=class %u type %u status %u io %u x %u llid %u src %u\n", ds.last_rsp_kind >> 3,
-		ds.last_rsp_kind & 7u, ds.last_rsp_status, ds.last_rsp_io, ds.last_rsp_x, (unsigned)ds.last_rsp_llid,
-		(unsigned)ds.last_rsp_src);
+	dl_text(t, "p25d.tx_datagrams=%u\np25d.tx_ok=%u\np25d.tx_failed=%u\np25d.tx_raw=%u\n",
+		(unsigned)ds.tx_datagrams, (unsigned)ds.tx_ok, (unsigned)ds.tx_failed, (unsigned)ds.tx_raw);
+	dl_text(t, "p25d.rx_datagrams=%u\np25d.rx_raw=%u\np25d.rx_bad_ip=%u\np25d.rx_crc_fail=%u\np25d.rx_dups=%u\n",
+		(unsigned)ds.rx_datagrams, (unsigned)ds.rx_raw, (unsigned)ds.rx_bad_ip, (unsigned)ds.rx_crc_fail,
+		(unsigned)ds.rx_dups);
+	dl_text(t, "p25d.rx_chain_lost=%u\np25d.rx_other_sap=%u\np25d.rx_host_refused=%u\n", (unsigned)ds.rx_chain_lost,
+		(unsigned)ds.rx_other_sap, (unsigned)ds.rx_host_refused);
+	dl_text(t, "p25d.arp_req_tx=%u\np25d.arp_rep_tx=%u\np25d.arp_req_rx=%u\np25d.arp_rep_rx=%u\np25d.arp_miss=%u\n",
+		(unsigned)ds.arp_req_tx, (unsigned)ds.arp_rep_tx, (unsigned)ds.arp_req_rx, (unsigned)ds.arp_rep_rx,
+		(unsigned)ds.arp_miss);
+	dl_text(t, "p25d.arp_bad=%u\np25d.rsp_tx=%u\np25d.rsp_rx=%u\np25d.rsp_ok=%u\np25d.rsp_ignored=%u\n",
+		(unsigned)ds.arp_bad, (unsigned)ds.rsp_tx, (unsigned)ds.rsp_rx, (unsigned)ds.rsp_ok,
+		(unsigned)ds.rsp_ignored);
+	dl_text(t, "p25d.units=%u\np25d.units_bad=%u\np25d.not_ours=%u\np25d.heads=%u\np25d.heads_bad=%u\n",
+		(unsigned)ds.units, (unsigned)ds.units_bad, (unsigned)ds.not_ours, (unsigned)ds.heads,
+		(unsigned)ds.heads_bad);
 #else
 	dl_text(t, "p25d.built=0\n");
+#endif
+}
+
+// Octets in hex
+static void hex(dl_text_t *t, const uint8_t *b, unsigned n)
+{
+	for (unsigned i = 0; i < n; i++)
+		dl_text(t, "%02x", b[i]);
+	dl_text(t, "\n");
+}
+
+// The p25_data_diag section: what the last packets heard looked like, for interop (docs/spec/p25-data.md 7)
+void debuglink_view_p25_data_diag(dl_text_t *t)
+{
+#if CONFIG_P25_DATA
+	p25_data_stats_t ds;
+
+	radio_p25_data_view(&ds);
+	dl_text(t, "p25dd.built=1\np25dd.hdr_last_crc=%s\np25dd.hdr_last=", ds.last_hdr_ok ? "ok" : "bad");
+	hex(t, ds.last_hdr, sizeof ds.last_hdr);
+	dl_text(t, "p25dd.data_sap=%u\np25dd.data_hdr=", ds.last_data_sap);
+	hex(t, ds.last_data_hdr, sizeof ds.last_data_hdr);
+	dl_text(t, "p25dd.rsp_last=class %u type %u status %u io %u x %u llid %u src %u\n", ds.last_rsp_kind >> 3,
+		ds.last_rsp_kind & 7u, ds.last_rsp_status, ds.last_rsp_io, ds.last_rsp_x, (unsigned)ds.last_rsp_llid,
+		(unsigned)ds.last_rsp_src);
+	dl_text(t, "p25dd.other_sap=%u\np25dd.arp_raw=", ds.last_other_sap);
+	hex(t, ds.arp_raw, ds.arp_raw_len);
+#else
+	dl_text(t, "p25dd.built=0\n");
 #endif
 }

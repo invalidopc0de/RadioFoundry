@@ -106,9 +106,11 @@ void p25_data_arp_learn(p25_data_t *d, uint32_t ip, uint32_t llid)
 }
 
 // ── Set-up ──
-void p25_data_begin(p25_data_t *d, const p25_data_cfg_t *cfg, const p25_data_hooks_t *hooks, uint32_t now_ms)
+void p25_data_begin(p25_data_t *d, const p25_data_cfg_t *cfg, const p25_data_hooks_t *hooks, uint32_t now_ms,
+		    p25_data_stats_t *stats)
 {
 	memset(d, 0, sizeof *d);
+	d->stats = stats;
 	d->cfg = *cfg;
 	d->hooks = *hooks;
 	d->now = now_ms;
@@ -150,9 +152,9 @@ static void job_end(p25_data_t *d, bool ok)
 	d->job = JOB_NONE;
 	d->job_ok = ok;
 	if (ok)
-		d->stats.tx_ok++;
+		d->stats->tx_ok++;
 	else
-		d->stats.tx_failed++;
+		d->stats->tx_failed++;
 }
 
 // The datagram in d->msg to llid: to the link control
@@ -174,7 +176,7 @@ static void arp_request(p25_data_t *d)
 	d->side_want = true;
 	d->arp_at = d->now;
 	d->arp_tries++;
-	d->stats.arp_req_tx++;
+	d->stats->arp_req_tx++;
 }
 
 int p25_data_send_ip(p25_data_t *d, bool group, uint32_t dst_llid, uint32_t src_ip, uint32_t dst_ip, uint8_t ttl,
@@ -186,7 +188,7 @@ int p25_data_send_ip(p25_data_t *d, bool group, uint32_t dst_llid, uint32_t src_
 		return -1;	// (to everyone it goes unconfirmed: one packet)
 	if (d->job != JOB_NONE || d->tx.state != P25_LLC_TX_IDLE)
 		return 0;
-	d->stats.tx_datagrams++;
+	d->stats->tx_datagrams++;
 	ip_header(d, src_ip, dst_ip, group ? 1 : ttl, protocol, len);
 	d->msg.p[0] = d->iphdr;
 	d->msg.n[0] = 20;
@@ -197,7 +199,7 @@ int p25_data_send_ip(p25_data_t *d, bool group, uint32_t dst_llid, uint32_t src_
 		llid = p25_data_arp_lookup(d, dst_ip);
 		if (!llid) {
 			// Not known: ask everyone, and hold the datagram until the answer (3.3)
-			d->stats.arp_miss++;
+			d->stats->arp_miss++;
 			d->job = JOB_ARP;
 			d->job_ip = dst_ip;
 			d->arp_tries = 0;
@@ -220,7 +222,7 @@ int p25_data_send_raw(p25_data_t *d, bool group, uint32_t dst_llid, const uint8_
 	d->msg.p[1] = NULL;
 	d->msg.n[1] = 0;
 	d->job_ok = false;
-	d->stats.tx_raw++;
+	d->stats->tx_raw++;
 	if (!p25_llc_tx_send(&d->tx, group ? P25_LLID_ALL : dst_llid, P25_SAP_USER, false, &d->msg))
 		return -1;
 	d->job = JOB_SEND;
@@ -248,23 +250,23 @@ static void got_arp(p25_data_t *d, const p25_llc_rx_out_t *o)
 	bool reply;
 	uint32_t sha, spa, tha, tpa;
 
-	d->stats.arp_raw_len = (uint8_t)(o->frag_len < sizeof d->stats.arp_raw ? o->frag_len : sizeof d->stats.arp_raw);
-	memcpy(d->stats.arp_raw, o->frag, d->stats.arp_raw_len);
+	d->stats->arp_raw_len = (uint8_t)(o->frag_len < sizeof d->stats->arp_raw ? o->frag_len : sizeof d->stats->arp_raw);
+	memcpy(d->stats->arp_raw, o->frag, d->stats->arp_raw_len);
 	if (o->first != o->last || !p25_arp_parse(o->frag, o->frag_len, &reply, &sha, &spa, &tha, &tpa)) {
-		d->stats.arp_bad++;
+		d->stats->arp_bad++;
 		return;
 	}
 	// The sender's binding, from a request or a reply (an answer to someone else's request is worth knowing too)
 	p25_data_arp_learn(d, spa, sha);
 	if (reply) {
-		d->stats.arp_rep_rx++;
+		d->stats->arp_rep_rx++;
 		return;
 	}
-	d->stats.arp_req_rx++;
+	d->stats->arp_req_rx++;
 	if (d->hooks.is_ours && d->hooks.is_ours(tpa, d->hooks.ctx) && !d->side_want) {
 		p25_arp_build(d->side_buf, true, d->cfg.link.self, tpa, sha, spa);
 		d->side_want = true;
-		d->stats.arp_rep_tx++;
+		d->stats->arp_rep_tx++;
 	}
 }
 
@@ -275,7 +277,7 @@ static bool got_ip_head(p25_data_t *d, const p25_llc_rx_out_t *o)
 	const uint8_t *h = o->frag;
 
 	if (o->frag_len < 20 || (h[0] >> 4) != 4 || (h[0] & 15) < 5) {
-		d->stats.rx_bad_ip++;
+		d->stats->rx_bad_ip++;
 		return false;
 	}
 	if (o->from && o->to != P25_LLID_ALL)
@@ -289,24 +291,18 @@ static void got_unit(p25_data_t *d)
 
 	// (the header of a data packet, before the link control is done with the unit and clears it)
 	if (d->rx.pdu.kind == P25_PDU_RX_DATA)
-		memcpy(d->stats.last_data_hdr, d->rx.pdu.last_hdr, sizeof d->stats.last_data_hdr);
+		memcpy(d->stats->last_data_hdr, d->rx.pdu.last_hdr, sizeof d->stats->last_data_hdr);
 	p25_llc_rx_unit(&d->rx, &o);
-	d->stats.units = d->rx.stat_units;
-	d->stats.units_bad = d->rx.stat_bad;
-	d->stats.not_ours = d->rx.stat_not_ours;
-	d->stats.rx_crc_fail = d->rx.stat_crc_fail;
-	d->stats.rx_dups = d->rx.stat_dups;
-	d->stats.rx_chain_lost = d->rx.stat_chain_lost;
 	if (o.fragment)
-		d->stats.last_data_sap = o.sap;
+		d->stats->last_data_sap = o.sap;
 	if (o.heard_rsp) {
-		d->stats.rsp_rx++;
-		d->stats.last_rsp_kind = o.rsp_in.kind;
-		d->stats.last_rsp_status = o.rsp_in.status;
-		d->stats.last_rsp_x = o.rsp_in.x;
-		d->stats.last_rsp_io = o.rsp_in.outbound;
-		d->stats.last_rsp_llid = o.rsp_in.llid;
-		d->stats.last_rsp_src = o.rsp_in.src;
+		d->stats->rsp_rx++;
+		d->stats->last_rsp_kind = o.rsp_in.kind;
+		d->stats->last_rsp_status = o.rsp_in.status;
+		d->stats->last_rsp_x = o.rsp_in.x;
+		d->stats->last_rsp_io = o.rsp_in.outbound;
+		d->stats->last_rsp_llid = o.rsp_in.llid;
+		d->stats->last_rsp_src = o.rsp_in.src;
 	}
 	if (o.respond) {
 		d->rsp_want = true;
@@ -322,25 +318,55 @@ static void got_unit(p25_data_t *d)
 		if (o.first && !got_ip_head(d, &o))
 			return;
 		if (o.last)
-			d->stats.rx_datagrams++;
+			d->stats->rx_datagrams++;
 		if (d->hooks.frag &&
 		    !d->hooks.frag(o.first, o.last, o.to == P25_LLID_ALL, o.from, o.frag, o.frag_len, d->hooks.ctx))
-			d->stats.rx_host_refused++;
+			d->stats->rx_host_refused++;
 		break;
 	case P25_SAP_ARP:
 		got_arp(d, &o);
 		break;
 	case P25_SAP_USER:
 		if (o.first && o.last && d->hooks.raw) {
-			d->stats.rx_raw++;
+			d->stats->rx_raw++;
 			d->hooks.raw(o.to == P25_LLID_ALL, o.from, o.frag, o.frag_len, d->hooks.ctx);
 		}
 		break;
 	default:
-		d->stats.rx_other_sap++;
-		d->stats.last_other_sap = o.sap;
+		d->stats->rx_other_sap++;
+		d->stats->last_other_sap = o.sap;
 		break;
 	}
+}
+
+// What a counter that restarts with the channel moved since it was last added to the total
+static void add(uint32_t *total, uint32_t *seen, uint32_t now)
+{
+	*total += now - *seen;
+	*seen = now;
+}
+
+// The link control's and the packet receiver's counters into the caller's
+static void count(p25_data_t *d)
+{
+	p25_data_stats_t *st = d->stats;
+	uint32_t heads = d->rx.pdu.heads;
+
+	add(&st->units, &d->seen_units, d->rx.stat_units);
+	add(&st->units_bad, &d->seen_bad, d->rx.stat_bad);
+	add(&st->not_ours, &d->seen_not_ours, d->rx.stat_not_ours);
+	add(&st->rx_crc_fail, &d->seen_crc, d->rx.stat_crc_fail);
+	add(&st->rx_dups, &d->seen_dups, d->rx.stat_dups);
+	add(&st->rx_chain_lost, &d->seen_chain, d->rx.stat_chain_lost);
+	add(&st->rsp_ok, &d->seen_rsp_ok, d->tx.stat_rsp_ok);
+	add(&st->rsp_ignored, &d->seen_rsp_ign, d->tx.stat_rsp_ignored);
+	add(&st->heads_bad, &d->seen_heads_bad, d->rx.pdu.heads_bad);
+	if (heads != d->seen_heads) {
+		// (the provider's task writes these: a header that came in meanwhile shows at the next tick)
+		st->last_hdr_ok = d->rx.pdu.last_hdr_ok;
+		memcpy(st->last_hdr, d->rx.pdu.last_hdr, sizeof st->last_hdr);
+	}
+	add(&st->heads, &d->seen_heads, heads);
 }
 
 void p25_data_tick(p25_data_t *d, uint32_t now_ms)
@@ -367,6 +393,7 @@ void p25_data_tick(p25_data_t *d, uint32_t now_ms)
 				arp_request(d);
 		}
 	}
+	count(d);
 }
 
 p25_data_tx_kind_t p25_data_next(p25_data_t *d, bool channel_free)
@@ -398,7 +425,7 @@ void p25_data_sent(p25_data_t *d, p25_data_tx_kind_t kind, bool on_air)
 		// Not resent if it never went: the sender retries, and we answer that
 		d->rsp_want = false;
 		if (on_air)
-			d->stats.rsp_tx++;
+			d->stats->rsp_tx++;
 		break;
 	case P25_DATA_TX_SIDE:
 		if (on_air)

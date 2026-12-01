@@ -21,6 +21,7 @@ static int failures, checks;
 
 typedef struct {
 	p25_data_t d;
+	p25_data_stats_t st;
 	uint32_t ours[2];
 	unsigned dgrams, raws;
 	bool last_group;
@@ -84,7 +85,7 @@ static void radio_init(radio_t *r, uint32_t id, uint32_t ip)
 
 	memset(r, 0, sizeof *r);
 	r->ours[0] = ip;
-	p25_data_begin(&r->d, &cfg, &h, now);
+	p25_data_begin(&r->d, &cfg, &h, now, &r->st);
 }
 
 // A unit from `from` to `to` (as the engine would feed it), unless the channel loses it
@@ -187,6 +188,20 @@ static void test_to_unit(void)
 	CHECK(p25_data_send_ip(&rb.d, false, 0, B_IP, A_IP, 0, 1, l4, 8) == 1, "B answers by address");
 	run(5000);
 	CHECK(p25_data_ok(&rb.d) && ra.dgrams == 1 && units == 2, "no ARP for it (%u units)", units);
+	// The counters are the caller's: a new start on another channel keeps them, and adds to them
+	{
+		p25_data_cfg_t cfg = rb.d.cfg;
+		p25_data_hooks_t h = rb.d.hooks;
+		uint32_t rx0 = rb.st.rx_datagrams, units0 = rb.st.units, rsp0 = rb.st.rsp_ok;
+
+		CHECK(rx0 == 1 && units0 >= 2 && rsp0 == 1, "counted (%u %u %u)", (unsigned)rx0, (unsigned)units0,
+		      (unsigned)rsp0);
+		p25_data_begin(&rb.d, &cfg, &h, now, &rb.st);
+		CHECK(rb.st.rx_datagrams == rx0 && rb.st.units == units0 && rb.st.rsp_ok == rsp0, "kept across a start");
+		p25_data_send_ip(&ra.d, false, B_ID, A_IP, B_IP, 0, 17, l4, 20);
+		run(5000);
+		CHECK(rb.st.rx_datagrams == rx0 + 1 && rb.st.units > units0, "added to after it");
+	}
 }
 
 static void test_arp(void)
@@ -201,8 +216,8 @@ static void test_arp(void)
 	run(5000);
 	CHECK(p25_data_ok(&ra.d) && rb.dgrams == 1, "delivered after ARP");
 	CHECK(units == 4, "request, reply, packet, ACK (%u)", units);
-	CHECK(ra.d.stats.arp_req_tx == 1 && rb.d.stats.arp_req_rx == 1 && rb.d.stats.arp_rep_tx == 1 &&
-	      ra.d.stats.arp_rep_rx == 1, "the ARP counters");
+	CHECK(ra.d.stats->arp_req_tx == 1 && rb.d.stats->arp_req_rx == 1 && rb.d.stats->arp_rep_tx == 1 &&
+	      ra.d.stats->arp_rep_rx == 1, "the ARP counters");
 	CHECK(p25_data_arp_lookup(&ra.d, B_IP) == B_ID, "cached");
 	CHECK(p25_data_arp_lookup(&rb.d, A_IP) == A_ID, "the requester's binding learned from its request");
 	units = 0;

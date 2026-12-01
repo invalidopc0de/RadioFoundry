@@ -101,10 +101,16 @@ typedef struct {
 	p25_pdu_tx_t side;
 	uint8_t sent_kind;	// p25_data_tx_kind_t of the transmission on air
 	p25_arp_entry_t arp[P25_ARP_ENTRIES];
-	p25_data_stats_t stats;
+	// The counters, the caller's: they outlive the channel (p25_data_begin doesn't clear them)
+	p25_data_stats_t *stats;
+	// The link control's and the packet receiver's counters as last added to them (they restart with the channel)
+	uint32_t seen_units, seen_bad, seen_not_ours, seen_crc, seen_dups, seen_chain, seen_rsp_ok, seen_rsp_ign,
+		 seen_heads, seen_heads_bad;
 } p25_data_t;
 
-void p25_data_begin(p25_data_t *d, const p25_data_cfg_t *cfg, const p25_data_hooks_t *hooks, uint32_t now_ms);
+// stats: where the counters go, kept by the caller across channels and starts
+void p25_data_begin(p25_data_t *d, const p25_data_cfg_t *cfg, const p25_data_hooks_t *hooks, uint32_t now_ms,
+		    p25_data_stats_t *stats);
 // The channel's parameters changed (NAC, unit ID, talkaround): the link starts afresh, the ARP cache stays
 void p25_data_set(p25_data_t *d, const p25_data_cfg_t *cfg);
 

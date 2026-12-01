@@ -174,6 +174,7 @@ static uint8_t data_kind;		// p25_data_tx_kind_t of the transmission primed, NON
 static bool data_went;			// ... and it started
 static uint32_t data_own;		// the radio's DMR ID: the host's and the radio's addresses (12.x, 13.x) come from it
 static dmrDataPacket_t *data_slot;	// the datagram being put together for the host
+static p25_data_stats_t data_stats;	// packet data's counters, from power on (RESET_COUNTERS clears them)
 
 static void data_cfg(const p25_engine_cfg_t *c, p25_data_cfg_t *d)
 {
@@ -261,7 +262,7 @@ static void data_begin(const p25_engine_cfg_t *cfg, uint32_t own_id)
 	data_kind = P25_DATA_TX_NONE;
 	data_went = false;
 	data_slot = NULL;
-	p25_data_begin(&mem->data, &dc, &data_hooks, hal_millis());
+	p25_data_begin(&mem->data, &dc, &data_hooks, hal_millis(), &data_stats);
 	p25_engine_data(&mem->eng, &mem->data.rx.pdu, data_done, &mem->data, &mem->data.rx_ready);
 	data_on = true;
 }
@@ -362,16 +363,8 @@ static bool data_resolves(void)
 
 bool radio_p25_data_view(p25_data_stats_t *out)
 {
-	if (!data_on)
-		return false;
-	*out = mem->data.stats;
-	out->rsp_ok = mem->data.tx.stat_rsp_ok;
-	out->rsp_ignored = mem->data.tx.stat_rsp_ignored;
-	out->heads = mem->data.rx.pdu.heads;
-	out->heads_bad = mem->data.rx.pdu.heads_bad;
-	out->last_hdr_ok = mem->data.rx.pdu.last_hdr_ok;
-	memcpy(out->last_hdr, mem->data.rx.pdu.last_hdr, sizeof(out->last_hdr));
-	return true;
+	*out = data_stats;
+	return data_on;
 }
 #endif
 
@@ -1178,6 +1171,10 @@ void radio_p25_stats(radio_p25_stats_t *out)
 void radio_p25_reset_stats(void)
 {
 	memset(&stats, 0, sizeof(stats));
+#if CONFIG_P25_DATA
+	// (the radio task writes them; a reset that crosses a tick may keep a count or two: diagnostics only)
+	memset(&data_stats, 0, sizeof(data_stats));
+#endif
 }
 
 #endif	// CONFIG_P25

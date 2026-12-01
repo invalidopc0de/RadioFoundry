@@ -376,6 +376,7 @@ static void testSquelch(void)
 // ── Packet data through the engines (p25_engine_data, p25_engine_tx_pdu / _rsp) and p25_data ──
 typedef struct {
 	p25_data_t d;
+	p25_data_stats_t st;
 	uint8_t kind;		// p25_data_tx_kind_t on air, NONE idle
 	unsigned dgrams;
 	uint16_t len, asm_len;
@@ -468,7 +469,7 @@ static void testData(void)
 		memset(&dr[i], 0, sizeof dr[i]);
 		dr[i].ip = 0x0A000001u + i;
 		h.ctx = &dr[i];
-		p25_data_begin(&dr[i].d, &dc, &h, 0);
+		p25_data_begin(&dr[i].d, &dc, &h, 0, &dr[i].st);
 		p25_engine_data(&r[i].e, &dr[i].d.rx.pdu, d_done, &dr[i], &dr[i].d.rx_ready);
 	}
 	for (unsigned k = 0; k < sizeof l4; k++)
@@ -479,9 +480,9 @@ static void testData(void)
 	CHECK(!p25_data_busy(&dr[0].d) && p25_data_ok(&dr[0].d), "delivered");
 	CHECK(dr[1].dgrams == 1 && dr[1].len == 596 && memcmp(dr[1].buf + 20, l4, sizeof l4) == 0, "intact (%u, %u)",
 	      dr[1].dgrams, dr[1].len);
-	CHECK(dr[0].d.stats.arp_req_tx == 1 && dr[1].d.stats.arp_rep_tx == 1, "one ARP exchange");
-	CHECK(dr[0].d.tx.stat_tx == 2 && dr[1].d.stats.rsp_tx == 2, "two packets, two ACKs (%u %u)",
-	      (unsigned)dr[0].d.tx.stat_tx, (unsigned)dr[1].d.stats.rsp_tx);
+	CHECK(dr[0].d.stats->arp_req_tx == 1 && dr[1].d.stats->arp_rep_tx == 1, "one ARP exchange");
+	CHECK(dr[0].d.tx.stat_tx == 2 && dr[1].d.stats->rsp_tx == 2, "two packets, two ACKs (%u %u)",
+	      (unsigned)dr[0].d.tx.stat_tx, (unsigned)dr[1].d.stats->rsp_tx);
 	CHECK(r[1].starts == 0 && r[0].starts == 0, "no call heard in the packets");
 	// And back, by the binding B learned
 	CHECK(p25_data_send_ip(&dr[1].d, false, 0, dr[1].ip, dr[0].ip, 0, 1, l4, 64) == 1, "the answer");

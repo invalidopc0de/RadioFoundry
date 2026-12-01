@@ -178,7 +178,7 @@ void radio_p25_stats(radio_p25_stats_t *out);
 bool radio_p25_data_tick(uint32_t now_ms, bool channel_free);
 bool radio_p25_data_start(void);
 void radio_p25_data_drop(void);
-// Its counters while it runs (any task: a read that crosses a change may mix; diagnostics only). False: not running
+// Its counters, from power on (any task: a read that crosses a tick may mix; diagnostics only). True while it runs
 bool radio_p25_data_view(p25_data_stats_t *out);
 #endif
 void radio_p25_reset_stats(void);
