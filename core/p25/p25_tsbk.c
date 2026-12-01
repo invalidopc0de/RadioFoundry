@@ -8,89 +8,6 @@
 #include <string.h>
 
 #include "../air/air_syms.h"
-#include "../fec/trellis.h"
-
-#define SS_EVERY	35	// information dibits between two status symbols
-#define BLOCK_AT	112	// information bit of the first block: frame sync 48 + NID 64
-#define BLOCK_BITS	196
-
-// ── Geometry ──
-// Information dibits to symbols: a status symbol after every 35
-static uint16_t dibits_syms(uint16_t d)
-{
-	return d ? (uint16_t)(d + (d - 1) / SS_EVERY) : 0;
-}
-
-uint16_t p25_blocks_syms(uint8_t n)
-{
-	// Null bits fill the unit up to the next status symbol, which belongs to it
-	uint16_t d = (uint16_t)(BLOCK_AT / 2 + n * (BLOCK_BITS / 2));
-
-	d = (uint16_t)((d + SS_EVERY - 1) / SS_EVERY * SS_EVERY);
-	return (uint16_t)(d + d / SS_EVERY);
-}
-
-uint16_t p25_block_end_sym(uint8_t k)
-{
-	return dibits_syms((uint16_t)(BLOCK_AT / 2 + (k + 1) * (BLOCK_BITS / 2)));
-}
-
-// ── CRC-CCITT of the first 80 bits: x^16 + x^12 + x^5 + 1, register from 0, the remainder inverted ──
-uint16_t p25_tsbk_crc(const uint8_t blk[P25_TSBK_BYTES])
-{
-	uint16_t r = 0;
-
-	for (unsigned i = 0; i < 10; i++) {
-		r ^= (uint16_t)(blk[i] << 8);
-		for (unsigned b = 0; b < 8; b++)
-			r = (uint16_t)((r & 0x8000) ? (r << 1) ^ 0x1021 : r << 1);
-	}
-	return (uint16_t)~r;
-}
-
-void p25_tsbk_seal(uint8_t blk[P25_TSBK_BYTES])
-{
-	uint16_t c = p25_tsbk_crc(blk);
-
-	blk[10] = (uint8_t)(c >> 8);
-	blk[11] = (uint8_t)c;
-}
-
-// ── Blocks ──
-int p25_block_decode(const uint8_t *unit, uint8_t k, uint8_t blk[P25_TSBK_BYTES])
-{
-	uint8_t in[FEC_TRELLIS_OUT], out[FEC_TRELLIS_IN];
-	uint16_t at = (uint16_t)(BLOCK_AT + k * BLOCK_BITS);
-	int errs;
-
-	for (unsigned i = 0; i < FEC_TRELLIS_OUT; i++)
-		in[i] = (uint8_t)p25_bits_get(unit, (uint16_t)(at + 2 * i), 2);
-	errs = fec_trellis_decode(FEC_TRELLIS_HALF, in, out);
-	for (unsigned i = 0; i < P25_TSBK_BYTES; i++)
-		blk[i] = (uint8_t)(out[4 * i] << 6 | out[4 * i + 1] << 4 | out[4 * i + 2] << 2 | out[4 * i + 3]);
-	return errs;
-}
-
-int p25_block_get(const uint8_t *unit, uint8_t k, uint8_t blk[P25_TSBK_BYTES])
-{
-	int errs = p25_block_decode(unit, k, blk);
-
-	if (p25_tsbk_crc(blk) != (uint16_t)(blk[10] << 8 | blk[11]))
-		return -1;
-	return errs;
-}
-
-void p25_block_put(uint8_t *unit, uint8_t k, const uint8_t blk[P25_TSBK_BYTES])
-{
-	uint8_t in[FEC_TRELLIS_IN], out[FEC_TRELLIS_OUT];
-	uint16_t at = (uint16_t)(BLOCK_AT + k * BLOCK_BITS);
-
-	for (unsigned i = 0; i < FEC_TRELLIS_IN; i++)
-		in[i] = (uint8_t)((blk[i / 4] >> (6 - 2 * (i & 3))) & 3);
-	fec_trellis_encode(FEC_TRELLIS_HALF, in, out);
-	for (unsigned i = 0; i < FEC_TRELLIS_OUT; i++)
-		p25_bits_put(unit, (uint16_t)(at + 2 * i), 2, out[i]);
-}
 
 // ── Message fields: bit a of the arguments (octets 2-9), n bits, first bit first ──
 static uint32_t arg(const uint8_t *blk, unsigned a, unsigned n)
@@ -475,19 +392,6 @@ void p25_mbt_make(const p25_mbt_t *h, uint8_t hdr[P25_TSBK_BYTES])
 	p25_tsbk_seal(hdr);
 }
 
-uint32_t p25_packet_crc(const uint8_t *b, unsigned n)
-{
-	uint32_t crc = 0;
-
-	// GM(x) = 0x04C11DB7, most significant bit first, from zero; the remainder inverted (IM(x))
-	for (unsigned i = 0; i < n; i++) {
-		crc ^= (uint32_t)b[i] << 24;
-		for (unsigned k = 0; k < 8; k++)
-			crc = crc & 0x80000000u ? crc << 1 ^ 0x04C11DB7u : crc << 1;
-	}
-	return ~crc;
-}
-
 // Header: the alternate format, a trunking SAP, MFID 0, one data block, the opcode; LRA in octet 3, the system in
 // the low 12 bits of octets 4-5. Data: WACN 20 bits, 4 reserved, channel (T), channel (R) (not kept), service class,
 // packet CRC
@@ -562,14 +466,8 @@ bool p25_mbt_status(const p25_rx_unit_t *u, uint8_t normalized[P25_TSBK_BYTES])
 	if (p25_block_decode(u->air, 1, data) < 0)
 		return false;
 	// The data block carries a packet CRC-32, not the header's CRC-16.
-	uint32_t crc = 0;
-	for (unsigned i = 0; i < 8; i++) {
-		crc ^= (uint32_t)data[i] << 24;
-		for (unsigned b = 0; b < 8; b++)
-			crc = (crc & 0x80000000u) ? (crc << 1) ^ 0x04C11DB7u : crc << 1;
-	}
 	uint32_t want = (uint32_t)data[8] << 24 | (uint32_t)data[9] << 16 | (uint32_t)data[10] << 8 | data[11];
-	if (~crc != want)
+	if (p25_packet_crc(data, 8) != want)
 		return false;
 	p25_tsbk_t m = { .opcode = h.opcode };
 	uint16_t sysid = (uint16_t)((hdr[4] & 15u) << 8 | hdr[5]);
