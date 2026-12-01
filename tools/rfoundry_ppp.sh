@@ -29,13 +29,38 @@ PORT=$1
 PPPD=$(command -v pppd || echo /usr/sbin/pppd)
 
 # local, nocrtscts: the programming cable has no modem lines. noipdefault: the radio gives us our address.
-# novj, noccp: the radio refuses them anyway. Echo requests notice a radio that went away. updetach: back here once
-# the link is up
-"$PPPD" "$PORT" 115200 noauth local nocrtscts noipdefault nodefaultroute novj noccp \
-	lcp-echo-interval 10 lcp-echo-failure 3 unit $UNIT updetach
+# novj, noccp: the radio refuses them anyway. Echo requests notice a radio that went away.
+OPTS="115200 noauth local nocrtscts noipdefault nodefaultroute novj noccp lcp-echo-interval 10 lcp-echo-failure 3"
+OPTS="$OPTS unit $UNIT"
+PPPD_PID=
+case "$(uname)" in
+Darwin)
+	# Apple's pppd (2.4.2) dies with signal 5 (SIGTRAP) in the child that updetach forks, right after IPCP opens:
+	# the child touches the system configuration store after fork. Run it without detaching and stay in front of it
+	# until it hangs up.
+	# shellcheck disable=SC2086
+	"$PPPD" "$PORT" $OPTS nodetach &
+	PPPD_PID=$!
+	trap 'kill $PPPD_PID 2>/dev/null' INT TERM
+	i=0
+	until ifconfig $IF 2>/dev/null | grep -q -- '-->'; do
+		kill -0 $PPPD_PID 2>/dev/null || { echo "rfoundry_ppp: pppd exited before $IF came up"; exit 1; }
+		i=$((i + 1))
+		[ $i -lt 300 ] || { kill $PPPD_PID; echo "rfoundry_ppp: $IF not up after 30 s"; exit 1; }
+		sleep 0.1
+	done
+	[ -f $PIDFILE ] || echo $PPPD_PID > $PIDFILE
+	;;
+*)
+	# updetach: back here once the link is up
+	# shellcheck disable=SC2086
+	"$PPPD" "$PORT" $OPTS updetach
+	;;
+esac
 
 RADIO=$(ifconfig $IF 2>/dev/null | sed -n 's/.*--> *\([0-9.]*\).*/\1/p; s/.*destination \([0-9.]*\).*/\1/p' | head -n 1)
 [ -n "$RADIO" ] || RADIO=$(ip -4 addr show $IF 2>/dev/null | sed -n 's/.*peer \([0-9.]*\).*/\1/p')
+[ -n "$RADIO" ] || { echo "rfoundry_ppp: $IF is not up"; exit 1; }
 case "$(uname)" in
 Darwin)
 	route -q add -net 12.0.0.0/8 -interface $IF || true
@@ -54,3 +79,8 @@ echo "  tools/rfoundry_debug.py --port udp:$RADIO view"
 echo "  curl http://$RADIO/"
 echo "  python3 tools/rfoundry_snmp.py get $RADIO sysName.0"
 echo "  sudo $0 --stop"
+if [ -n "$PPPD_PID" ]; then
+	echo "rfoundry_ppp: pppd stays in this terminal; Ctrl-C hangs up too"
+	wait $PPPD_PID || true
+	rm -f $PIDFILE
+fi

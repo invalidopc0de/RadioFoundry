@@ -144,6 +144,10 @@ pppd PORT 115200 noauth local nocrtscts noipdefault nodefaultroute novj noccp \
 route: 12.0.0.0/8, 13.0.0.0/8 and 225.0.0.0/8 through ppp7
 ```
 
+On macOS it runs pppd with `nodetach` instead of `updetach` and stays in the terminal until the link hangs up
+(Ctrl-C or `--stop`). Apple's pppd 2.4.2 dies with signal 5 in the child that `updetach` forks, right after IPCP
+opens, so the interface is gone before the routes are added.
+
 `local` and `nocrtscts`: the programming cable has no modem lines. `noccp`, `novj`: we refuse them anyway (pppd
 copes with the rejects; the options save a round trip). Then, with the radio at 12.0.39.21 (DMR ID 10005):
 
