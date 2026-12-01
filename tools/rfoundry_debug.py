@@ -17,7 +17,7 @@
     rfoundry_debug.py radio OP [ARG...]              channel +1, pos 3, zone 0, vfo on, freq MHZ, power lowest|LEVEL|+1, copy-vfo, ...
     rfoundry_debug.py radio mode fm|dmr|p25|nxdn     the channel's mode for now (the VFO's own in the VFO)
     rfoundry_debug.py radio p25 [nac=N] [tg=N|unit=N] [rx_tgid=N] [talkaround=auto|on|off] [unit_id=N]
-                                [data=unit|fne] [confirmed=0|1]
+                                [data=unit|fne|host] [confirmed=0|1]
                                                 the P25 settings (CONFIG_P25; RAM only, view section p25)
     rfoundry_debug.py radio nxdn [rate=9600|4800] [ran=N] [rx_ran=N] [tx_ran=N] [rx_gid=N] [tg=N|unit=N]
                                  [unit_id=N] [emergency=0|1]
@@ -1434,19 +1434,23 @@ class DebugLink:
         self.radio(OP_DMR_FIELDS, bytes([m, 0xFF if cc is None else int(cc), 0 if ts is None else int(ts)]))
 
     def p25_settings(self, rx_nac=0x293, tx_nac=0x293, rx_tgid=0, talkaround="auto", unit_call=False, tx_dst=1,
-                     unit_id=0, data_fne=False, data_unconfirmed=False):
+                     unit_id=0, data_fne=False, data_unconfirmed=False, data_host=False):
         """The P25 settings (RADIO op 42; debuglink.md 3.8; RAM only, the p25 view section shows them): the NAC
         received (0xF7E: any) and sent, rx_tgid 0 every call of the NAC or only this talk group and calls to us,
         talkaround auto|on|off (or 0..2), PTT calls the unit tx_dst (unit_call) or the talk group tx_dst, our unit ID
-        (0: the radio's DMR ID). Packet data (p25-data.md): data_fne addresses a fixed station (asymmetric), else
-        unit to unit; data_unconfirmed sends datagrams to a unit unconfirmed. The engine takes them when it isn't
-        transmitting."""
+        (0: the radio's DMR ID). Packet data (p25-data.md): data_fne addresses a fixed station (asymmetric), data_host
+        acts as the fixed station (asymmetric, to and from the units), else unit to unit; data_unconfirmed sends
+        datagrams to a unit unconfirmed. The engine takes them when it isn't transmitting."""
         ta = P25_TALKAROUND[talkaround] if isinstance(talkaround, str) else int(talkaround)
         if not (0 <= rx_nac <= 0xFFF and 0 <= tx_nac <= 0xFFF and 0 <= rx_tgid <= 0xFFFF and 0 <= ta <= 2 and
                 0 <= unit_id <= 0xFFFFFF and 0 <= tx_dst <= (0xFFFFFF if unit_call else 0xFFFF)):
             raise ValueError("p25_settings: NACs 0..0xFFF, rx_tgid 0..65535, talkaround auto|on|off, unit_id and "
                              "a unit tx_dst 24 bits, a talk group tx_dst 16 bits")
-        flags = (1 if unit_call else 0) | (2 if data_fne else 0) | (4 if data_unconfirmed else 0)
+        if data_fne and data_host:
+            raise ValueError("p25_settings: data_fne (a unit talking to a fixed station) and data_host (the fixed "
+                             "station) exclude each other")
+        flags = (1 if unit_call else 0) | (2 if data_fne else 0) | (4 if data_unconfirmed else 0) | \
+            (8 if data_host else 0)
         self.radio(OP_P25, struct.pack("<HHHBBII", rx_nac, tx_nac, rx_tgid, ta, flags, tx_dst, unit_id))
 
     def p25_settings_update(self, **kw):
@@ -1457,7 +1461,8 @@ class DebugLink:
         cur = {"rx_nac": int(v["p25.rx_nac"]), "tx_nac": int(v["p25.tx_nac"]), "rx_tgid": int(v["p25.rx_tgid"]),
                "talkaround": int(v["p25.talkaround"]), "unit_call": v["p25.unit_call"] == "1",
                "tx_dst": int(v["p25.tx_dst"]), "unit_id": int(v["p25.unit_id"]),
-               "data_fne": v.get("p25.data_fne") == "1", "data_unconfirmed": v.get("p25.data_unconfirmed") == "1"}
+               "data_fne": v.get("p25.data_fne") == "1", "data_unconfirmed": v.get("p25.data_unconfirmed") == "1",
+               "data_host": v.get("p25.data_host") == "1"}
         cur.update(kw)
         self.p25_settings(**cur)
 
@@ -2212,7 +2217,7 @@ def cmd_radio(link, a):
         if not args or args[0] not in CHANNEL_MODES:
             raise SystemExit("mode " + "|".join(CHANNEL_MODES))
         link.dmr_fields(mode=args[0])
-    elif op == "p25":                 # p25 [rx_nac=N] [tx_nac=N] [nac=N] [rx_tgid=N] [talkaround=auto|on|off] [tg=N|unit=N] [unit_id=N] [data=unit|fne] [confirmed=0|1]
+    elif op == "p25":                 # p25 [rx_nac=N] [tx_nac=N] [nac=N] [rx_tgid=N] [talkaround=auto|on|off] [tg=N|unit=N] [unit_id=N] [data=unit|fne|host] [confirmed=0|1]
         kw = {}
         for a in args:
             k, _, val = a.partition("=")
@@ -2225,13 +2230,14 @@ def cmd_radio(link, a):
             elif k in ("tg", "unit"):
                 kw["unit_call"] = k == "unit"
                 kw["tx_dst"] = int(val, 0)
-            elif k == "data" and val in ("unit", "fne"):
+            elif k == "data" and val in ("unit", "fne", "host"):
                 kw["data_fne"] = val == "fne"
+                kw["data_host"] = val == "host"
             elif k == "confirmed" and val in ("0", "1"):
                 kw["data_unconfirmed"] = val == "0"
             else:
                 raise SystemExit("p25 [nac=N] [rx_nac=N] [tx_nac=N] [rx_tgid=N] [talkaround=auto|on|off] "
-                                 "[tg=N|unit=N] [unit_id=N] [data=unit|fne] [confirmed=0|1]")
+                                 "[tg=N|unit=N] [unit_id=N] [data=unit|fne|host] [confirmed=0|1]")
         link.p25_settings_update(**kw)
     elif op == "nxdn":                # nxdn [rate=9600|4800] [ran=N] [rx_ran=N] [tx_ran=N] [rx_gid=N] [tg=N|unit=N] [unit_id=N] [emergency=0|1]
         kw = {}

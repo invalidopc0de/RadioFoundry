@@ -397,6 +397,46 @@ static void test_asymmetric(void)
 	}
 }
 
+// We are the fixed station (link.fne): outbound to a unit with its LLID, its inbound ACK with its own; and its inbound
+// packet taken from any unit, our outbound ACK to it
+static void test_as_fixed_station(void)
+{
+	uint8_t m[90];
+	p25_llc_rx_out_t ob, oa;
+
+	station_init(&sa, A_ID, false);
+	sa.link.fne = true;
+	p25_llc_tx_link(&sa.tx, &sa.link);
+	p25_llc_rx_link(&sa.rx, &sa.link);
+	station_init(&sb, B_ID, false);	// the unit, asymmetric
+	fill(m, sizeof m, 31);
+	CHECK(p25_llc_tx_send_buf(&sa.tx, B_ID, P25_SAP_PACKET, true, m, sizeof m), "send");
+	CHECK(sa.tx.pkt.hdr.llid == B_ID && sa.tx.pkt.hdr.outbound && sa.tx.pkt.hdr.sap == P25_SAP_PACKET,
+	      "outbound, the unit's LLID, no second header");
+	CHECK(run(&sa, &sb) == P25_LLC_SENT, "the unit acknowledged");
+	CHECK(sb.msgs == 1 && sb.last_len == sizeof m && memcmp(sb.last, m, sizeof m) == 0, "the unit has it");
+	CHECK(sa.tx.stat_rsp_ok == 1 && sa.tx.stat_rsp_ignored == 0, "its inbound ACK taken");
+
+	// The unit's inbound packet: ours whatever its LLID, from that unit, our ACK outbound to it
+	p25_llc_tx_send_buf(&sb.tx, 0, P25_SAP_PACKET, true, m, 40);
+	CHECK(sb.tx.pkt.hdr.llid == B_ID && !sb.tx.pkt.hdr.outbound, "inbound with its own LLID");
+	send_data(&sb.tx, &sa.rx, &oa);
+	took(&sa, &oa);
+	CHECK(sa.msgs == 1 && sa.last_from == B_ID && sa.last_to == A_ID && sa.last_len == 40, "taken from the unit");
+	CHECK(oa.respond && oa.rsp.outbound && oa.rsp.x && oa.rsp.llid == B_ID, "our ACK: outbound to the unit");
+	send_rsp(&oa, &sa.link, &sb.rx, &ob);
+	CHECK(ob.heard_rsp, "it hears the ACK");
+	p25_llc_tx_response(&sb.tx, &ob.rsp_in, ob.rsp_flags);
+	p25_llc_result_t res;
+
+	p25_llc_tx_tick(&sb.tx, now);
+	CHECK(p25_llc_tx_result(&sb.tx, &res) && res == P25_LLC_SENT, "the unit's packet acknowledged");
+	// An outbound packet from another fixed station is not ours to take
+	p25_llc_tx_send_buf(&sa.tx, B_ID, P25_SAP_PACKET, false, m, 20);
+	send_data(&sa.tx, &sa.rx, &oa);
+	CHECK(!oa.fragment && sa.rx.stat_not_ours == 1, "outbound refused as the fixed station");
+}
+
 int main(void)
 {
 	test_unconfirmed();
@@ -405,6 +445,7 @@ int main(void)
 	test_selective();
 	test_fail();
 	test_asymmetric();
+	test_as_fixed_station();
 	printf("p25LlcTest: %d checks, %d failed\n", checks, failures);
 	return failures != 0;
 }

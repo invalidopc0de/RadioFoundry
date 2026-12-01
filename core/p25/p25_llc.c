@@ -42,11 +42,12 @@ static void next_fragment(p25_llc_tx_t *t)
 	memset(&h, 0, sizeof h);
 	h.confirmed = t->confirmed;
 	h.ea = t->link.symmetric;
-	h.outbound = false;		// we are a subscriber: inbound when addressed asymmetrically
+	h.outbound = t->link.fne;	// a subscriber's are inbound, the fixed station's outbound (asymmetric)
 	h.sap = t->sap;
 	h.mfid = P25_MFID_STD;
-	// Asymmetric: the one LLID is the source of an inbound packet (2.1.2)
-	h.dst = t->link.symmetric ? t->dst : t->link.self;
+	// Asymmetric: the one LLID is the unit's: the source of an inbound packet, the destination of an outbound one
+	// (2.1.2)
+	h.dst = t->link.symmetric || t->link.fne ? t->dst : t->link.self;
 	h.src = t->link.self;
 	if (t->confirmed) {
 		// Fragment sequence numbers: 0 for the first, then 1..7, 1.. (3.2.3)
@@ -121,7 +122,10 @@ static void again(p25_llc_tx_t *t, uint64_t sel)
 void p25_llc_tx_response(p25_llc_tx_t *t, const p25_pdu_rsp_t *r, uint64_t flags)
 {
 	// Valid (step 3.2.1): about the packet in hand, N(R) = V(S); addressed to us; from the destination when it says
-	if (t->state != P25_LLC_TX_WAIT || r->status != t->vs || r->llid != t->link.self ||
+	// (as the fixed station the response is inbound from the unit: its LLID)
+	uint32_t llid = !t->link.symmetric && t->link.fne ? t->dst : t->link.self;
+
+	if (t->state != P25_LLC_TX_WAIT || r->status != t->vs || r->llid != llid ||
 	    (t->link.symmetric && !r->x && r->src != t->dst)) {
 		t->stat_rsp_ignored++;
 		return;
@@ -212,6 +216,11 @@ static void respond(p25_llc_rx_t *r, p25_llc_rx_out_t *out, uint8_t kind, uint8_
 		q->llid = src;
 		q->x = false;
 		q->src = r->link.self;
+	} else if (r->link.fne) {
+		// As the fixed station: outbound, to the unit (its LLID the one address)
+		q->outbound = true;
+		q->llid = src;
+		q->x = true;
 	} else {
 		// To the fixed station: inbound, our LLID the one address
 		q->llid = r->link.self;
@@ -241,7 +250,7 @@ static void fragment(p25_llc_rx_t *r, p25_llc_rx_out_t *out, uint8_t fsnf, const
 	out->frag = data;
 	out->frag_len = len;
 	out->from = src;
-	out->to = r->pdu.pkt_llid;
+	out->to = !r->link.symmetric && r->link.fne ? r->link.self : r->pdu.pkt_llid;	// (the fixed station's own)
 	out->sap = sap;
 	r->chain = !lic;
 	r->chain_from = src;
@@ -270,9 +279,13 @@ void p25_llc_rx_unit(p25_llc_rx_t *r, p25_llc_rx_out_t *out)
 		r->stat_bad++;
 		return;
 	}
-	// Qualification (3.1.2, 3.1.3): a standard MFID, and addressed to us or to everyone
-	if ((p->hdr.mfid != P25_MFID_STD && p->hdr.mfid != 0x01) ||
-	    (p->hdr.llid != r->link.self && p->hdr.llid != P25_LLID_ALL)) {
+	// Qualification (3.1.2, 3.1.3): a standard MFID, and addressed to us or to everyone; as the fixed station, an
+	// inbound packet with one LLID (the unit's) from anyone
+	bool fne = !r->link.symmetric && r->link.fne;
+	bool ours = fne ? !p->hdr.outbound && p->hdr.sap != P25_SAP_EA :
+			  p->hdr.llid == r->link.self || p->hdr.llid == P25_LLID_ALL;
+
+	if ((p->hdr.mfid != P25_MFID_STD && p->hdr.mfid != 0x01) || !ours) {
 		r->stat_not_ours++;
 		if (p->hdr.fmf)
 			p25_pdu_rx_reset(p);	// (its blocks took the place of any packet of ours in hand)
@@ -283,13 +296,16 @@ void p25_llc_rx_unit(p25_llc_rx_t *r, p25_llc_rx_out_t *out)
 		if (!p25_pdu_rx_fragment(p, &data, &len, &src, &sap)) {
 			r->stat_crc_fail++;	// silently discarded (3.3.5 step 3.1)
 		} else {
+			if (fne)
+				src = p->hdr.llid;	// (the unit is the one LLID)
 			fragment(r, out, P25_FSNF_ONLY, data, len, src, sap);	// (no fragments unconfirmed, 3.3.2)
 		}
 		p25_pdu_rx_reset(p);
 		return;
 	}
-	// Confirmed. The source to answer: the second header's once the first block is in, else the peer's
-	src = r->peer;
+	// Confirmed. The source to answer: the one LLID as the fixed station; else the second header's once the first
+	// block is in, else the peer's
+	src = fne ? p->pkt_llid : r->peer;
 	// (the source is in the first data block: readable before the rest is. Without it a SACK goes to the last peer)
 	if (r->link.symmetric && (p->got & 1))
 		src = (uint32_t)p->image[0] << 16 | (uint32_t)p->image[1] << 8 | p->image[2];
@@ -316,9 +332,11 @@ void p25_llc_rx_unit(p25_llc_rx_t *r, p25_llc_rx_out_t *out)
 		p25_pdu_rx_reset(p);	// a second header that fails: not something to ACK
 		return;
 	}
-	respond(r, out, P25_RSP_ACK, p->pkt_ns, r->link.symmetric ? src : 0, 0);	// (step 6.1)
+	if (fne)
+		src = p->pkt_llid;
+	respond(r, out, P25_RSP_ACK, p->pkt_ns, r->link.symmetric || fne ? src : 0, 0);	// (step 6.1)
 	// Duplicate detection (step 6.2), one peer at a time: another source starts afresh. A SYN packet resets it
-	if (r->link.symmetric && src != r->peer) {
+	if ((r->link.symmetric || fne) && src != r->peer) {
 		r->peer = src;
 		r->vr_valid = r->crclast_valid = false;
 	}

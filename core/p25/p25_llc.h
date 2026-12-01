@@ -27,6 +27,9 @@
 // How the link is addressed (2.1)
 typedef struct {
 	bool symmetric;		// direct or repeated: source and destination in every packet (enhanced addressing)
+	// Asymmetric, as the fixed station (conventional FNE data): we send outbound with the unit's LLID, and take inbound
+	// packets from any unit (theirs is the one LLID). Else, asymmetric, we are the unit and the LLID is ours
+	bool fne;
 	uint32_t self;		// our LLID (unit ID)
 	uint16_t nac;
 	uint8_t ss;		// status symbols we send: P25_SS_UNKNOWN, or P25_SS_TALKAROUND

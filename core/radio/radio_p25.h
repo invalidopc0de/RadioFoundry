@@ -32,6 +32,7 @@ typedef struct {
 } radio_p25_settings_t;
 #define RADIO_P25_DATA_FNE		0x01u	// asymmetric addressing, to a fixed station; else unit to unit (symmetric)
 #define RADIO_P25_DATA_UNCONFIRMED	0x02u	// datagrams to a unit go unconfirmed (still confirmed when fragmented)
+#define RADIO_P25_DATA_HOST		0x04u	// asymmetric addressing as the fixed station: to and from the units' data
 
 // view flags
 #define RADIO_P25_ON		0x01u	// the engine runs on this channel

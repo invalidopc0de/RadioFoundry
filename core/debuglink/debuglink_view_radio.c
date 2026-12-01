@@ -429,9 +429,9 @@ uint8_t debuglink_radio_feature_op(uint8_t op, const uint8_t *a, uint16_t len)
 	case DL_OP_P25: {
 		// The P25 settings (radio_p25_settings_t, RAM only; docs/spec/debuglink.md 3.8): u16 rx_nac, u16 tx_nac,
 		// u16 rx_tgid, u8 talkaround (0 auto, 1 on, 2 off), u8 flags (bit 0: PTT calls a unit; packet data: bit 1
-		// to a fixed station, bit 2 unconfirmed), u32 tx_dst, u32 unit_id (0: the radio's DMR ID), little-endian. The
-		// engine takes them when not transmitting
-		if (len < 16 || a[6] > RADIO_P25_TA_OFF || (a[7] & 0xF8u) != 0) {
+		// to a fixed station, bit 2 unconfirmed, bit 3 as the fixed station), u32 tx_dst, u32 unit_id (0: the radio's
+		// DMR ID), little-endian. The engine takes them when not transmitting
+		if (len < 16 || a[6] > RADIO_P25_TA_OFF || (a[7] & 0xF0u) != 0 || (a[7] & 0x0Au) == 0x0Au) {
 			return DL_ST_BAD_ARG;
 		}
 #if CONFIG_P25
@@ -441,7 +441,8 @@ uint8_t debuglink_radio_feature_op(uint8_t op, const uint8_t *a, uint16_t len)
 		p.rx_tgid = (uint16_t)(a[4] | a[5] << 8);
 		p.talkaround = a[6];
 		p.unit_call = (a[7] & 1u) != 0;
-		p.data = (uint8_t)((a[7] & 2u ? RADIO_P25_DATA_FNE : 0u) | (a[7] & 4u ? RADIO_P25_DATA_UNCONFIRMED : 0u));
+		p.data = (uint8_t)((a[7] & 2u ? RADIO_P25_DATA_FNE : 0u) | (a[7] & 4u ? RADIO_P25_DATA_UNCONFIRMED : 0u) |
+				   (a[7] & 8u ? RADIO_P25_DATA_HOST : 0u));
 		p.tx_dst = (uint32_t)a[8] | (uint32_t)a[9] << 8 | (uint32_t)a[10] << 16 | (uint32_t)a[11] << 24;
 		p.unit_id = (uint32_t)a[12] | (uint32_t)a[13] << 8 | (uint32_t)a[14] << 16 | (uint32_t)a[15] << 24;
 		if (p.rx_nac > 0xFFFu || p.tx_nac > 0xFFFu || p.unit_id > 0xFFFFFFu ||

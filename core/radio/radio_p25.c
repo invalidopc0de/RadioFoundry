@@ -178,7 +178,8 @@ static dmrDataPacket_t *data_slot;	// the datagram being put together for the ho
 static void data_cfg(const p25_engine_cfg_t *c, p25_data_cfg_t *d)
 {
 	memset(d, 0, sizeof(*d));
-	d->link.symmetric = !(set.data & RADIO_P25_DATA_FNE);
+	d->link.symmetric = !(set.data & (RADIO_P25_DATA_FNE | RADIO_P25_DATA_HOST));
+	d->link.fne = (set.data & RADIO_P25_DATA_HOST) != 0;
 	d->link.self = c->unit_id;
 	d->link.nac = c->tx_nac;
 	d->link.ss = c->talkaround ? P25_SS_TALKAROUND : P25_SS_UNKNOWN;
