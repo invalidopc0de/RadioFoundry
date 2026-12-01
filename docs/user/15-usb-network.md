@@ -381,19 +381,38 @@ same link, USB or PPP.
 | 225.x.y.z, the broadcast | everyone on the channel, unconfirmed |
 | any other address | the radio asks the channel which unit has it (ARP) and sends it there; no gateway radio needed |
 
-Other P25 radios take these packets when their conventional packet data is on, in direct (or repeated) mode, with the
-simple encapsulation (SCEP, not SNDCP), on the same NAC, with an IP address of their own. To reach one, send to its IP
-address, or to 12.x.y.z with x.y.z its unit ID. It finds your computer's address (13.<your DMR ID>) the same way, or from
-the first packet you send it.
+The radio's P25 unit ID is the one the channel runs on, normally your DMR ID. Packets to a unit go confirmed
+(acknowledged, sent again if lost); one over 512 bytes goes in two parts.
 
-The radio's P25 unit ID is the one the channel runs on. Packets to a unit go confirmed (acknowledged, sent again if
-lost); a packet over 512 bytes goes in two parts. Two options, RAM only, over the debug link:
+### Another P25 radio
+
+Set the other radio up for conventional packet data:
+
+| Setting | Value |
+|---|---|
+| Packet data | on (some radios also have a switch on each channel: turn it on for this one) |
+| Data mode | Direct (or Repeated, through a repeater that repeats data) |
+| Encapsulation | the simple one (SCEP), not SNDCP |
+| Channel | the same frequency and NAC as yours |
+| Its IP address | 12.a.b.c, made from its unit ID U: a = U / 65536, b = (U / 256) mod 256, c = U mod 256 (unit 1234567 is 12.18.214.135) |
+| Automatic target addresses | off, where it has the option: the radio must ask which unit has an address (ARP) |
+
+Then reach it from your computer by that address:
 
 ```
+ping -i 5 -W 8000 12.18.214.135
+```
+
+Each ping takes most of a second over the air. A Motorola XTS 2500 set this way answers.
+
+The radio can also be the fixed station for radios set to "FNE" data (they send to the network through it), and
+can send datagrams unconfirmed. Both are RAM only, over the debug link:
+
+```
+tools/rfoundry_debug.py radio p25 data=host        # the fixed station for radios in FNE data mode
 tools/rfoundry_debug.py radio p25 confirmed=0      # unconfirmed: quicker, nothing sent again
-tools/rfoundry_debug.py radio p25 data=fne         # to a fixed station's data network instead of unit to unit
-tools/rfoundry_debug.py radio p25 data=unit confirmed=1   # back to the defaults
+tools/rfoundry_debug.py radio p25 data=unit confirmed=1   # back to the defaults (unit to unit, confirmed)
 ```
 
-A 100 byte packet keeps the channel for about a fifth of a second, a full-size one about a second and a half with its
-acknowledgements. PTT always comes first: no packet starts while it is held.
+`tools/rfoundry_debug.py view --section p25_data` shows what went out and came in. PTT always comes first: no
+packet starts while it is held, and a data transmission shows TX on the screen like a call.

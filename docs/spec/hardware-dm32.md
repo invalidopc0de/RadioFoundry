@@ -1635,9 +1635,11 @@ transmission). Checked on this radio against the SDR bench, at the lowest power,
 | P25 trunked receive (`test_p25_trunk_rx`) | 4 grants, 4 followed; 234 voice frames, 7 bad, 198 played |
 | NXDN receive ([nxdn.md](nxdn.md), `test_nxdn_rx_from_bench`) | 9600 and 4800 bit/s: a call each, 21 and 12 frames, 40 voice frames each |
 | NXDN transmit (`test_nxdn_tx_off_air`) | 9600 and 4800 bit/s: 77 and 39 frames, no CRC failure |
+| P25 packet data ([p25-data.md](p25-data.md), `test_p25_data_view`, `test_p25_data_arp_unanswered`) | the view and settings; two ARP requests keyed on 145.070 MHz, the datagram failed cleanly |
+| P25 packet data against a Motorola XTS 2500 (direct, by hand over PPP) | pings from the host: 3 of 3 answered, about 730 ms; every confirmed packet acknowledged both ways, one ARP exchange, no CRC or header failure (p25-data.md 7.1) |
 
-Not checked: a call with a radio of another make, a live trunked system, sensitivity, and the receive copy's
-calibration (modem-hrc7000.md 10.4).
+Not checked: a voice call from this radio to a radio of another make, a live trunked system, sensitivity, and the
+receive copy's calibration (modem-hrc7000.md 10.4).
 
 ## Receive past the rated bands
 

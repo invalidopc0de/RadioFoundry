@@ -16,7 +16,8 @@ TIA-102.BAEB-C 2-4 (the IP data bearer, SCEP and its ARP), TIA-102.BAAC-D 2.3, 2
 | Link control: confirmed and unconfirmed, symmetric and asymmetric addressing (4) | written, host tested |
 | SCEP, its ARP, raw data (5) | written, host tested |
 | The engine, the air queue and the gateway (6) | written, host tested through two engines |
-| The radio core (7) | written; not yet run on a radio. Interop with radios of other makes not yet checked |
+| The radio core (7) | written, run on a radio on air ([feature-matrix.md](../feature-matrix.md)) |
+| Interop (7.1) | checked against a Motorola XTS 2500 in direct mode: our confirmed packets acknowledged, its packets and ARP taken, pings from the host answered (about 730 ms) |
 | SNDCP, CMS registration and scan preamble, encryption, trunked packet data | not written (9) |
 
 | File | What |
@@ -36,9 +37,10 @@ Packet data on a conventional channel is one of three configurations (BAEB-C tab
 | Configuration | Addressing (BAED-A 2.1) | Here |
 |---|---|---|
 | Direct (unit to unit) and repeated (through a repeater that repeats packets) | symmetric: source and destination in every packet (enhanced addressing, SAP 31 and a second header) | the default |
-| Conventional FNE data (to a fixed station's data host) | asymmetric: one LLID, ours | the setting "to a fixed station" (7) |
+| Conventional FNE data, we the unit (to a fixed station's data host) | asymmetric: one LLID, ours | the setting "to a fixed station" (7) |
+| Conventional FNE data, we the fixed station (units set to FNE data talk to the host through us) | asymmetric: one LLID, the unit's; ours outbound, theirs inbound | the setting "as the fixed station" (7) |
 
-SCEP is the convergence protocol in both: each IPv4 datagram is one logical message, SAP 4 (Packet Data), data header
+SCEP is the convergence protocol in all of them: each IPv4 datagram is one logical message, SAP 4 (Packet Data), data header
 offset 0 (BAEB-C 4.1). SNDCP, which an FNE may ask for instead, is not written. Our LLID is the P25 unit ID the channel
 runs on (`p25.run.unit_id`).
 
@@ -106,20 +108,21 @@ The transmitter's key-up and the receiver's turn-around add to each.
 | Duplicates | N(S) = V(R) and the same packet CRC: acknowledged, not delivered | none |
 
 A packet is taken when its NAC passes the channel's, its MFID is 0 or 1 and its destination is our LLID or everyone
-(0xFFFFFF) (3.1). Duplicate detection keeps one peer at a time: a packet from another source starts it afresh. A SYN
+(0xFFFFFF) (3.1); as the fixed station, when it is inbound with one LLID, from any unit. Duplicate detection keeps one peer at a time: a packet from another source starts it afresh. A SYN
 packet turns it off for that packet (3.2.2), so a SYN packet whose ACK was lost is delivered twice, as the standard
 says.
 
 Our responses, symmetric: the header's LLID the packet's source, X clear, our LLID after it, I/O set (as on an enhanced
-addressing data packet). Asymmetric: inbound, our LLID, X set. A response the sender takes must carry N(R) = V(S),
-our LLID, and (symmetric, X clear) the destination as its source.
+addressing data packet; an XTS 2500 answers the same way). Asymmetric, we the unit: inbound, our LLID, X set; we the
+fixed station: outbound, the unit's LLID, X set. A response the sender takes must carry N(R) = V(S) and our LLID (the
+unit's, as the fixed station), and (symmetric, X clear) the destination as its source.
 
 ## 5. SCEP, ARP, raw data (BAEB-C 3, 4)
 
 | SAP | What | Delivery |
 |---|---|---|
 | 4 Packet Data | an IPv4 datagram, unchanged | confirmed to a unit (the setting, 7; always when longer than 512 octets), unconfirmed to everyone |
-| 5 ARP | SCEP ARP: the Ethernet ARP payload, hardware type 33, protocol type 4 (the Packet Data SAP, BAEB-C tables 4, 5; not Ethernet's 0x0800), 3-octet LLIDs (22 octets) | unconfirmed; a request to everyone, a reply to the requester |
+| 5 ARP | SCEP ARP: the Ethernet ARP payload, hardware type 33, protocol type 4 (the Packet Data SAP, BAEB-C tables 4, 5; not Ethernet's 0x0800, which an XTS 2500 ignores), 3-octet LLIDs (22 octets) | unconfirmed; a request to everyone, a reply to the requester |
 | 0 User data | the gateway's raw port | unconfirmed |
 
 Sending a datagram: the IPv4 header (20 octets, no options, DF clear, an identification counter, TTL the gateway's or
@@ -174,17 +177,27 @@ Settings (the P25 settings, RAM only; the debug link's op 42 flags, [debuglink.m
 
 | Setting | Default | |
 |---|---|---|
-| to a fixed station | off | asymmetric addressing, for a conventional FNE; off: unit to unit, direct or through a repeater |
-| unconfirmed | off | datagrams to a unit go unconfirmed (a chain still goes confirmed) |
+| to a fixed station (`data=fne`) | off | asymmetric addressing, we a unit of a conventional FNE |
+| as the fixed station (`data=host`) | off | asymmetric addressing, we the FNE: units set to FNE data reach the host through us. Excludes the one above; both off: unit to unit (`data=unit`), direct or through a repeater |
+| unconfirmed (`confirmed=0`) | off | datagrams to a unit go unconfirmed (a chain still goes confirmed) |
 
-The `p25` view section shows them (`p25.data_fne`, `p25.data_unconfirmed`) and the counters (`p25d.*`).
+The `p25` view section shows them (`p25.data_fne`, `p25.data_host`, `p25.data_unconfirmed`). The `p25_data` section
+has the counters (`p25d.*`, from power on), the `p25_data_diag` section what the last packets heard looked like
+(`p25dd.*`: the last header, the last data packet's header and SAP, the last response's fields, the last ARP message
+as it came), for working out another make's format.
 
 ### 7.1 Another make's radio
 
-What the other radio needs, from the standard: conventional packet data on, direct (or repeated) data configuration,
-SCEP (not SNDCP), the same NAC, an IP address of its own. It finds ours with ARP or from our datagram's source
-address; we find its with ARP when the host sends to its address. A radio without SCEP ARP needs our address entered
-as a static binding there, and is reached here by its unit ID (12.x.y.z). Not yet checked against any.
+What the other radio needs, from the standard: conventional packet data on (and on the channel, where it has a
+per-channel switch), direct (or repeated) data configuration, SCEP (not SNDCP), the same NAC, an IP address of its
+own. The simplest address is its unit ID in the 12.x.y.z form ([usb-network.md](usb-network.md) 3): the host's
+datagrams to it then go to that unit and carry its own address, with no ARP. It finds our host (13.<DMR ID>) with ARP,
+which we answer for the radio's and the host's addresses.
+
+| Radio | Result |
+|---|---|
+| Motorola XTS 2500, direct packet data, unit 1234567 at 12.18.214.135 | works both ways: every confirmed packet acknowledged, its ARP request for the host answered, its replies taken and acknowledged, pings from the host about 730 ms. Needs "Auto Generate Target IP Address" off: on, it sends to a unit it works out from the destination address by its own rule (for 13.48.115.39, unit 0xD30732: the address shifted right by 4) instead of asking with ARP |
+| BK BKR 5000, direct and FNE data | hears our packets, never transmits packet data (no response, no ARP, no registration, nothing from its own host). Its channel's "OTAR/Data Enabled" was likely off; not retried |
 
 ## 8. Tests
 
@@ -195,7 +208,8 @@ as a static binding there, and is reached here by its unit ID (12.x.y.z). Not ye
 | `tests/host/p25DataTest.c` | two radios: datagrams by unit ID and by address (ARP), bindings learned, a 596 octet datagram, to everyone, raw data, ARP unanswered |
 | `tests/host/p25EngineTest.c` | the same through two engines, sessions and framers: ARP, a two-fragment datagram and its answer, then a voice call |
 | `tests/host/airQueueTest.c`, `ipGatewayTest.c`, `hostlinkNetTest.c` | the bearer, the gateway's routing to an air that resolves addresses, the slot to the host |
-| `tests/hil/test_p25_data.py` | on a radio: the view and the settings; ARP unanswered off air (`--allow-rf --p25-mhz`); a peer radio's ACK, by unit ID and by address (`--p25-data-peer`, `--p25-data-peer-ip`) |
+| `tests/host/p25LlcTest.c` (fixed station) | the fixed station against a unit, both ways |
+| `tests/hil/test_p25_data.py` | on a radio: the view and the settings; ARP unanswered off air (`--allow-rf --p25-mhz`); a peer radio's ACK, by unit ID and by address (`--p25-data-peer`, `--p25-data-peer-ip`); run against an XTS 2500 (7.1) |
 
 ## 9. Not written
 
@@ -203,3 +217,5 @@ as a static binding there, and is reached here by its unit ID (12.x.y.z). Not ye
 - Encrypted packet data (auxiliary headers, SAP 1).
 - Packet data on trunked channels.
 - Fragments over 512 octets: we send 512 and take up to 528 (the image).
+- Another make's own unit-from-address rules (7.1): a peer that uses one is set to ask with ARP instead.
+- Static ARP bindings: a peer without SCEP ARP is reached by its unit ID (12.x.y.z).
