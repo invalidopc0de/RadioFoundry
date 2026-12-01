@@ -167,6 +167,10 @@ void debuglink_view_p25_data(dl_text_t *t)
 	for (unsigned i = 0; i < sizeof ds.last_data_hdr; i++)
 		dl_text(t, "%02x", ds.last_data_hdr[i]);
 	dl_text(t, "\n");
+	dl_text(t, "p25d.arp_bad=%u\np25d.arp_raw=", (unsigned)ds.arp_bad);
+	for (unsigned i = 0; i < ds.arp_raw_len; i++)
+		dl_text(t, "%02x", ds.arp_raw[i]);
+	dl_text(t, "\n");
 	dl_text(t, "p25d.heads=%u\np25d.heads_bad=%u\np25d.hdr_last=", (unsigned)ds.heads, (unsigned)ds.heads_bad);
 	for (unsigned i = 0; i < sizeof ds.last_hdr; i++)
 		dl_text(t, "%02x", ds.last_hdr[i]);

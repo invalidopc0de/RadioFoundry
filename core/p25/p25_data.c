@@ -246,8 +246,12 @@ static void got_arp(p25_data_t *d, const p25_llc_rx_out_t *o)
 	bool reply;
 	uint32_t sha, spa, tha, tpa;
 
-	if (o->first != o->last || !p25_arp_parse(o->frag, o->frag_len, &reply, &sha, &spa, &tha, &tpa))
+	d->stats.arp_raw_len = (uint8_t)(o->frag_len < sizeof d->stats.arp_raw ? o->frag_len : sizeof d->stats.arp_raw);
+	memcpy(d->stats.arp_raw, o->frag, d->stats.arp_raw_len);
+	if (o->first != o->last || !p25_arp_parse(o->frag, o->frag_len, &reply, &sha, &spa, &tha, &tpa)) {
+		d->stats.arp_bad++;
 		return;
+	}
 	// The sender's binding, from a request or a reply (an answer to someone else's request is worth knowing too)
 	p25_data_arp_learn(d, spa, sha);
 	if (reply) {
@@ -281,6 +285,9 @@ static void got_unit(p25_data_t *d)
 {
 	p25_llc_rx_out_t o;
 
+	// (the header of a data packet, before the link control is done with the unit and clears it)
+	if (d->rx.pdu.kind == P25_PDU_RX_DATA)
+		memcpy(d->stats.last_data_hdr, d->rx.pdu.last_hdr, sizeof d->stats.last_data_hdr);
 	p25_llc_rx_unit(&d->rx, &o);
 	d->stats.units = d->rx.stat_units;
 	d->stats.units_bad = d->rx.stat_bad;
@@ -288,8 +295,6 @@ static void got_unit(p25_data_t *d)
 	d->stats.rx_crc_fail = d->rx.stat_crc_fail;
 	d->stats.rx_dups = d->rx.stat_dups;
 	d->stats.rx_chain_lost = d->rx.stat_chain_lost;
-	if (d->rx.pdu.kind == P25_PDU_RX_DATA)
-		memcpy(d->stats.last_data_hdr, d->rx.pdu.last_hdr, sizeof d->stats.last_data_hdr);
 	if (o.fragment)
 		d->stats.last_data_sap = o.sap;
 	if (o.heard_rsp) {

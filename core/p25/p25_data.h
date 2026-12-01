@@ -64,6 +64,9 @@ typedef struct {
 	uint8_t last_other_sap;
 	uint8_t last_data_hdr[12];	// the header block of the last data packet (not a response) taken
 	uint8_t last_data_sap;		// ... its SAP after any second header
+	uint32_t arp_bad;		// ARP messages (SAP 5) that weren't SCEP ARP as figure 4 has it
+	uint8_t arp_raw_len;		// the last ARP message received, as it came (its first 28 octets)
+	uint8_t arp_raw[28];
 	uint32_t heads, heads_bad;	// packet header blocks decoded, and those whose CRC failed (p25_pdu_rx_t)
 	bool last_hdr_ok;
 	uint8_t last_hdr[12];
