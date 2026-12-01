@@ -161,7 +161,8 @@ Packet data runs on a conventional P25 channel while the engine does, in the mem
 trunking follower's place). The radio task ticks it every pass (`radio_p25_data_tick`): a received packet, the link
 control's timers, ARP. What it wants sent goes out as a burst on the channel's transmit frequency, keyed after the
 same checks as PTT (transmit inhibit, band, receive only, battery, a blocked system); a refusal ends the datagram as
-failed. The view stays idle: no red LED, no TX timer.
+failed. The view says TX while it is on air, as for the DMR stack's own data (`tx_auto`: the strip, the red LED, the TX
+timer; it doesn't wake the screen).
 
 | What | When |
 |---|---|

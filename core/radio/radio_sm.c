@@ -6851,9 +6851,9 @@ static void __attribute__((noinline)) p25t_tick(radio_sm_t *sm, uint32_t now_ms)
 
 #if CONFIG_P25_DATA
 // --- P25 packet data on a conventional channel (docs/spec/p25-data.md 7): a packet, a response or an ARP message,
-// keyed on the channel's transmit frequency with the checks PTT has. The view stays idle (no red LED, no TX timer);
-// air_tick switches off at its end ---
-static void p25d_burst(radio_sm_t *sm)
+// keyed on the channel's transmit frequency with the checks PTT has. The view says TX as for the DMR stack's own data
+// (tx_auto: the strip, the red LED, the TX timer); air_tick switches off and back to idle at its end ---
+static void p25d_burst(radio_sm_t *sm, uint32_t now_ms)
 {
 	static const subtone_t none = { TONE_NONE, 0 };
 	const radio_air_ops_t *o = air_ops(sm);
@@ -6869,8 +6869,16 @@ static void p25d_burst(radio_sm_t *sm)
 		return;
 	}
 	sm->air_tx = true;
+	sm->view.state = RS_TX;			// speaker off, red LED on, before keying
+	sm->view.tx_auto = true;
+	sm->view.last_tx_ms = now_ms != 0 ? now_ms : 1;
+	sm->view.tx_deny = TXDENY_NONE;
+	sm->view.tx_elapsed_ms = 0;
+	sm->tx_start_ms = now_ms;
+	outputs(sm);
+	changed(sm);
 	if (!key_tx(sm, hz, RADIO_BW_12K5, sm->view.power, &none)) {
-		radio_p25_tx_abort();		// AIR_TX_DONE follows: air_tick clears it
+		radio_p25_tx_abort();		// AIR_TX_DONE follows: air_tick ends it
 		return;
 	}
 	sm->air_keyed = true;
@@ -6908,12 +6916,7 @@ static void air_tick(radio_sm_t *sm, uint32_t now_ms)
 				ptt_down(sm, now_ms);
 			}
 		}
-#if CONFIG_P25_DATA
-		else if (sm->ptt && !radio_p25_trunked()) {
-			sm->ptt = false;	// pressed during a data burst: the call goes now
-			ptt_down(sm, now_ms);
-		}
-#endif
+
 		changed(sm);
 	}
 #if CONFIG_P25_TRUNK
@@ -6927,7 +6930,7 @@ static void air_tick(radio_sm_t *sm, uint32_t now_ms)
 		bool want = radio_p25_data_tick(now_ms, !air_rx(sm));
 
 		if (want && !sm->ptt && !sm->air_tx && sm->view.state != RS_TX && sm->view.state != RS_TX_DENIED) {
-			p25d_burst(sm);
+			p25d_burst(sm, now_ms);
 		}
 	}
 #endif
