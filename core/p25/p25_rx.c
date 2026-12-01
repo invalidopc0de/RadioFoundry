@@ -6,9 +6,14 @@
 
 #include "p25.h"
 
+#include <stddef.h>
+
 #include "../../hal/hal_radio.h"
 #if CONFIG_P25_TRUNK
 #include "p25_tsbk.h"
+#endif
+#if CONFIG_P25_DATA
+#include "p25_pdu.h"
 #endif
 
 #define COAST_UNITS	2	// LDUs in a row placed by the call's order when their NID can't be read
@@ -50,6 +55,22 @@ static uint16_t blocks_head(const air_frame_t *f, uint8_t duid)
 }
 #endif
 
+#if CONFIG_P25_DATA
+// A packet's length is in its header block: its symbols go to the packet receiver from the start until the header is
+// decoded (AIR_HEAD_AGAIN at the end of the header block), then the length it gives. Longer than the frame buffer,
+// the rest comes in pieces (rx_frame)
+static uint16_t pdu_head(const air_frame_t *f, p25_rx_t *rx)
+{
+	uint16_t n = p25_pdu_rx_syms(rx->pdu, f->hard, f->offset, f->nsyms);
+
+	if (rx->pdu->kind == P25_PDU_RX_BAD) {
+		rx->in_pdu = false;
+		return 0;
+	}
+	return n ? n : (uint16_t)(AIR_HEAD_AGAIN | p25_block_end_sym(0));
+}
+#endif
+
 static uint16_t rx_head(const air_frame_t *f, void *ctx)
 {
 	p25_rx_t *rx = ctx;
@@ -62,6 +83,10 @@ static uint16_t rx_head(const air_frame_t *f, void *ctx)
 	if (f->nsyms > P25_HEAD_SYMS && rx->trunk && is_blocks(rx->cur_duid))
 		return blocks_head(f, rx->cur_duid);
 #endif
+#if CONFIG_P25_DATA
+	if (f->nsyms > P25_HEAD_SYMS && rx->in_pdu)
+		return pdu_head(f, rx);
+#endif
 	errs = p25_nid_get(f->hard, &nac, &duid);
 #if CONFIG_P25_TRUNK
 	if (errs >= 0 && rx->trunk && is_blocks(duid)) {
@@ -72,6 +97,19 @@ static uint16_t rx_head(const air_frame_t *f, void *ctx)
 		rx->cur_errs = (int8_t)errs;
 		rx->coasted = 0;
 		return blocks_head(f, duid);
+	}
+#endif
+#if CONFIG_P25_DATA
+	if (errs >= 0 && duid == P25_DUID_PDU && rx->pdu) {
+		if ((rx->nac != P25_NAC_ANY && nac != rx->nac) || (rx->pdu_held && *rx->pdu_held))
+			return 0;
+		rx->cur_nac = nac;
+		rx->cur_duid = duid;
+		rx->cur_errs = (int8_t)errs;
+		rx->coasted = 0;
+		rx->in_pdu = true;
+		p25_pdu_rx_begin(rx->pdu);
+		return pdu_head(f, rx);
 	}
 #endif
 	if (errs >= 0 && (n = p25_unit_syms(duid)) != 0) {
@@ -99,6 +137,19 @@ static void rx_frame(const air_frame_t *f, void *ctx)
 	p25_rx_t *rx = ctx;
 	p25_rx_unit_t u;
 
+#if CONFIG_P25_DATA
+	// A packet: its pieces to the packet receiver, nothing to the call layer (a packet is not part of a call)
+	if (rx->in_pdu) {
+		p25_pdu_rx_syms(rx->pdu, f->hard, f->offset, f->nsyms);
+		if (f->flags & AIR_FRAME_MORE)
+			return;
+		rx->in_pdu = false;
+		rx->last_duid = P25_DUID_PDU;
+		if (rx->pdu_done)
+			rx->pdu_done(rx->pdu_ctx);
+		return;
+	}
+#endif
 	u.duid = rx->cur_duid;
 	u.nac = rx->cur_nac;
 	u.nid_errs = rx->cur_errs;
@@ -118,6 +169,9 @@ static void rx_lost(void *ctx)
 
 	rx->last_duid = 0xFF;
 	rx->coasted = 0;
+#if CONFIG_P25_DATA
+	rx->in_pdu = false;	// a packet cut off: never finished
+#endif
 	if (rx->lost)
 		rx->lost(rx->ctx);
 }
@@ -165,5 +219,12 @@ void p25_rx_init(p25_rx_t *rx, uint16_t nac, void (*unit)(const p25_rx_unit_t *u
 	rx->coasted = 0;
 #if CONFIG_P25_TRUNK
 	rx->trunk = false;
+#endif
+#if CONFIG_P25_DATA
+	rx->pdu = NULL;
+	rx->pdu_done = NULL;
+	rx->pdu_ctx = NULL;
+	rx->pdu_held = NULL;
+	rx->in_pdu = false;
 #endif
 }

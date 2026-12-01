@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "p25/p25_engine.h"
+#include "p25/p25_data.h"
 #include "air/air_syms.h"
 
 static int failures, checks;
@@ -372,10 +373,132 @@ static void testSquelch(void)
 	p25_engine_end(&r[1].e);
 }
 
+// ── Packet data through the engines (p25_engine_data, p25_engine_tx_pdu / _rsp) and p25_data ──
+typedef struct {
+	p25_data_t d;
+	uint8_t kind;		// p25_data_tx_kind_t on air, NONE idle
+	unsigned dgrams;
+	uint16_t len, asm_len;
+	uint8_t buf[700];
+	uint32_t ip;
+} dradio_t;
+static dradio_t dr[2];
+
+static bool d_frag(bool first, bool last, bool group, uint32_t from, const uint8_t *data, uint16_t len, void *ctx)
+{
+	dradio_t *x = ctx;
+
+	if (first)
+		x->asm_len = 0;
+	memcpy(x->buf + x->asm_len, data, len);
+	x->asm_len = (uint16_t)(x->asm_len + len);
+	if (last) {
+		x->len = x->asm_len;
+		x->dgrams++;
+	}
+	return true;
+}
+static bool d_ours(uint32_t ip, void *ctx) { return ip == ((dradio_t *)ctx)->ip; }
+static void d_done(void *ctx) { p25_data_rx_ready(&((dradio_t *)ctx)->d); }
+
+// Radio i's radio task, one chunk period: its data tick, and a transmission it wants when the air is free
+static void d_task(uint8_t i, uint32_t now)
+{
+	dradio_t *x = &dr[i];
+	p25_engine_t *e = &r[i].e;
+
+	p25_data_tick(&x->d, now);
+	if (x->kind != P25_DATA_TX_NONE) {
+		if (p25_engine_tx_state(e) == AIR_TX_DONE) {
+			prov[i].keyed = false;
+			p25_engine_tx_clear(e);
+			p25_data_sent(&x->d, (p25_data_tx_kind_t)x->kind, true);
+			x->kind = P25_DATA_TX_NONE;
+		}
+		return;
+	}
+	if (prov[i ^ 1].on)
+		return;		// (the far end is sending: a response would wait for its end anyway)
+	p25_data_tx_kind_t k = p25_data_next(&x->d, !e->rx.rx.in_pdu);
+	bool ok = false;
+
+	if (k == P25_DATA_TX_RSP)
+		ok = p25_engine_tx_rsp(e, &x->d.rsp, x->d.rsp_flags);
+	else if (k == P25_DATA_TX_SIDE)
+		ok = p25_engine_tx_pdu(e, &x->d.side);
+	else if (k == P25_DATA_TX_DATA)
+		ok = p25_engine_tx_pdu(e, &x->d.tx.pkt);
+	if (k == P25_DATA_TX_NONE)
+		return;
+	CHECK(ok, "radio %u primes a data transmission (%u)", i, k);
+	if (!ok) {
+		p25_data_sent(&x->d, k, false);
+		return;
+	}
+	prov[i].keyed = true;
+	CHECK(p25_engine_tx_go(e), "go");
+	x->kind = (uint8_t)k;
+}
+
+static void d_run(unsigned periods)
+{
+	static uint32_t now;
+
+	for (unsigned n = 0; n < periods; n++) {
+		now += 30;
+		d_task(0, now);
+		d_task(1, now);
+		step(0);
+		step(1);
+	}
+}
+
+static void testData(void)
+{
+	p25_engine_cfg_t cfg = { .rx_nac = 0x293, .tx_nac = 0x293, .silence = silence, .talkaround = true };
+	p25_data_hooks_t h = { d_frag, NULL, d_ours, NULL };
+	static uint8_t l4[576];
+
+	for (uint8_t i = 0; i < 2; i++) {
+		p25_data_cfg_t dc = { .link = { .symmetric = true, .self = 100 + i, .nac = 0x293, .ss = P25_SS_TALKAROUND },
+				      .confirmed = true };
+
+		cfg.unit_id = 100 + i;
+		begin(i, &cfg, &hooks_no_enc);
+		memset(&dr[i], 0, sizeof dr[i]);
+		dr[i].ip = 0x0A000001u + i;
+		h.ctx = &dr[i];
+		p25_data_begin(&dr[i].d, &dc, &h, 0);
+		p25_engine_data(&r[i].e, &dr[i].d.rx.pdu, d_done, &dr[i], &dr[i].d.rx_ready);
+	}
+	for (unsigned k = 0; k < sizeof l4; k++)
+		l4[k] = (uint8_t)(k * 7 + 1);
+	// By address: ARP first, then the datagram in two confirmed fragments, each ACKed
+	CHECK(p25_data_send_ip(&dr[0].d, false, 0, dr[0].ip, dr[1].ip, 0, 17, l4, sizeof l4) == 1, "taken");
+	d_run(600);
+	CHECK(!p25_data_busy(&dr[0].d) && p25_data_ok(&dr[0].d), "delivered");
+	CHECK(dr[1].dgrams == 1 && dr[1].len == 596 && memcmp(dr[1].buf + 20, l4, sizeof l4) == 0, "intact (%u, %u)",
+	      dr[1].dgrams, dr[1].len);
+	CHECK(dr[0].d.stats.arp_req_tx == 1 && dr[1].d.stats.arp_rep_tx == 1, "one ARP exchange");
+	CHECK(dr[0].d.tx.stat_tx == 2 && dr[1].d.stats.rsp_tx == 2, "two packets, two ACKs (%u %u)",
+	      (unsigned)dr[0].d.tx.stat_tx, (unsigned)dr[1].d.stats.rsp_tx);
+	CHECK(r[1].starts == 0 && r[0].starts == 0, "no call heard in the packets");
+	// And back, by the binding B learned
+	CHECK(p25_data_send_ip(&dr[1].d, false, 0, dr[1].ip, dr[0].ip, 0, 1, l4, 64) == 1, "the answer");
+	d_run(300);
+	CHECK(p25_data_ok(&dr[1].d) && dr[0].dgrams == 1 && dr[0].len == 84, "answered");
+	// A voice call still goes after data
+	over(20, 0, 0);
+	CHECK(r[1].starts == 1 && r[1].ends == 1, "a call after the packets");
+	for (uint8_t i = 0; i < 2; i++)
+		p25_engine_end(&r[i].e);
+}
+
 int main(void)
 {
 	testCall();
 	testSquelch();
+	testData();
 	printf("p25EngineTest: %d checks, %d failed\n", checks, failures);
 	return failures ? 1 : 0;
 }

@@ -116,6 +116,7 @@ fecTest: fecTest.c $(FEC) $(wildcard $(CORE)/fec/*.h)
 
 # P25 data units, their FEC and a call through the framer (core/p25)
 P25     := $(CORE)/p25/p25_unit.c $(CORE)/p25/p25_rx.c $(CORE)/p25/p25_call.c $(CORE)/p25/p25_block.c
+P25DATA := $(CORE)/p25/p25_data.c $(CORE)/p25/p25_llc.c $(CORE)/p25/p25_pdu.c
 TESTS   += p25Test
 p25Test: p25Test.c $(P25) $(CORE)/p25/p25.h $(CORE)/air/air_framer.c $(CORE)/air/air_framer.h $(FEC)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -o $@ p25Test.c $(P25) $(CORE)/air/air_framer.c $(FEC)
@@ -129,8 +130,8 @@ hrc6000AirTest: hrc6000AirTest.c fuzz.h $(HRCAIR) $(ROOT)/drivers/modem/hrc_comm
 
 # The P25 engine and the air interface session under it: two radios on made-up providers
 TESTS   += p25EngineTest
-p25EngineTest: p25EngineTest.c $(CORE)/p25/p25_engine.c $(CORE)/p25/p25_engine.h $(CORE)/air/air_session.c $(CORE)/air/air_session.h $(CORE)/air/air_framer.c $(P25) $(FEC)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -o $@ p25EngineTest.c $(CORE)/p25/p25_engine.c $(CORE)/air/air_session.c $(CORE)/air/air_framer.c $(P25) $(FEC)
+p25EngineTest: p25EngineTest.c $(CORE)/p25/p25_engine.c $(CORE)/p25/p25_engine.h $(CORE)/air/air_session.c $(CORE)/air/air_session.h $(CORE)/air/air_framer.c $(P25) $(P25DATA) $(FEC)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_DATA=1 -o $@ p25EngineTest.c $(CORE)/p25/p25_engine.c $(CORE)/air/air_session.c $(CORE)/air/air_framer.c $(P25) $(P25DATA) $(FEC)
 
 # NXDN frames, their FEC and calls through the framer (core/nxdn); the engine on two made-up providers
 NXDN    := $(CORE)/nxdn/nxdn_frame.c $(CORE)/nxdn/nxdn_rx.c $(CORE)/nxdn/nxdn_call.c
@@ -191,6 +192,11 @@ p25PduTest: p25PduTest.c $(CORE)/p25/p25_pdu.c $(CORE)/p25/p25_pdu.h $(CORE)/p25
 TESTS   += p25LlcTest
 p25LlcTest: p25LlcTest.c $(CORE)/p25/p25_llc.c $(CORE)/p25/p25_llc.h $(CORE)/p25/p25_pdu.c $(CORE)/p25/p25_pdu.h $(P25) $(FEC)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_DATA=1 -o $@ p25LlcTest.c $(CORE)/p25/p25_llc.c $(CORE)/p25/p25_pdu.c $(P25) $(FEC)
+
+# P25 packet data, SCEP and its ARP: two radios on one channel (core/p25/p25_data.c)
+TESTS   += p25DataTest
+p25DataTest: p25DataTest.c $(P25DATA) $(CORE)/p25/p25_data.h $(CORE)/p25/p25_llc.h $(CORE)/p25/p25_pdu.h $(P25) $(FEC)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_DATA=1 -o $@ p25DataTest.c $(P25DATA) $(P25) $(FEC)
 
 # The P25 voice path: engine frames through the full-rate decoder to PCM blocks (core/p25/p25Voice.c)
 TESTS   += p25VoiceTest
@@ -289,6 +295,7 @@ run: $(TESTS)
 	./p25TrunkTest
 	./p25PduTest
 	./p25LlcTest
+	./p25DataTest
 	./p25VoiceTest
 	./hrc6000AirTest
 	./radioKeysTest

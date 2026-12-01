@@ -249,7 +249,7 @@ bool p25_call_tx_done(const p25_call_tx_t *t)
 	return t->state == TX_DONE;
 }
 
-#if CONFIG_P25_TRUNK
+#if CONFIG_P25_TRUNK || CONFIG_P25_DATA
 void p25_call_tx_single(p25_call_tx_t *t, uint16_t nsyms)
 {
 	// As a terminator: the unit goes out whole, then the transmission is done

@@ -117,12 +117,42 @@ static const p25_call_sink_t sink = { on_start, on_update, on_voice, on_end };
 // ── Transmit ──
 // Symbols to the session while its queue has room. A voice frame the encoder has not made yet is waited for as
 // long as the air can spare: once less than the provider's lead plus one more chunk is queued, silence goes instead
+#if CONFIG_P25_DATA
+// A data packet: its symbols made as the queue takes them
+static void tx_fill_pdu(p25_engine_t *e)
+{
+	uint8_t chunk[32];
+
+	for (;;) {
+		uint16_t space = air_session_tx_space(&e->session), n;
+
+		if (!space)
+			return;
+		if (space > 4 * sizeof chunk)
+			space = 4 * sizeof chunk;
+		n = p25_pdu_tx_next(e->tx_pdu, chunk, space);
+		if (!n) {
+			air_session_tx_finish(&e->session);
+			return;
+		}
+		if (!air_session_tx(&e->session, chunk, 0, n))
+			return;		// (not reached: n fits the space)
+	}
+}
+#endif
+
 static void tx_fill(void *ctx)
 {
 	p25_engine_t *e = ctx;
 	const hal_air_t *air = e->session.air;
 	uint16_t lead = (uint16_t)(((uint32_t)air->tx_lead_ms * p25_air_mode.profile.sym_rate) / 1000 + air->tx_chunk_syms);
 
+#if CONFIG_P25_DATA
+	if (e->tx_pdu) {
+		tx_fill_pdu(e);
+		return;
+	}
+#endif
 	for (;;) {
 		uint16_t first, n = p25_call_tx_ready(&e->tx, &first), space;
 
@@ -214,6 +244,9 @@ bool p25_engine_tx_prepare(p25_engine_t *e)
 	if (!air_session_is_open(&e->session) || !(e->session.fit & AIR_FIT_TX) || !e->cfg.silence)
 		return false;
 	if (air_session_tx_state(&e->session) == AIR_TX_IDLE) {
+#if CONFIG_P25_DATA
+		e->tx_pdu = NULL;
+#endif
 		lc.src = e->cfg.unit_id;
 		e->tx_stop = e->tx_ended = false;
 		p25_call_tx_begin(&e->tx, e->cfg.tx_nac, &lc, e->cfg.talkaround ? P25_SS_TALKAROUND : P25_SS_UNKNOWN);
@@ -228,7 +261,50 @@ bool p25_engine_tx_burst(p25_engine_t *e, const uint8_t blk[P25_TSBK_BYTES])
 	    air_session_tx_state(&e->session) != AIR_TX_IDLE)
 		return false;
 	e->tx_stop = e->tx_ended = true;	// one unit: nothing to end
+#if CONFIG_P25_DATA
+	e->tx_pdu = NULL;
+#endif
 	p25_call_tx_single(&e->tx, p25_isp_unit(e->tx.unit, e->cfg.tx_nac, blk));
+	return air_session_tx_prime(&e->session);
+}
+#endif
+
+#if CONFIG_P25_DATA
+void p25_engine_data(p25_engine_t *e, p25_pdu_rx_t *pdu, void (*done)(void *ctx), void *ctx,
+		     const volatile bool *held)
+{
+	// (from the owner's task while nothing is received into it: before the packet receiver is set, its hook)
+	e->rx.rx.pdu = NULL;
+	e->rx.rx.in_pdu = false;
+	e->rx.rx.pdu_done = done;
+	e->rx.rx.pdu_ctx = ctx;
+	e->rx.rx.pdu_held = held;
+	e->rx.rx.pdu = pdu;
+}
+
+static bool tx_idle(const p25_engine_t *e)
+{
+	return air_session_is_open(&e->session) && (e->session.fit & AIR_FIT_TX) &&
+	       air_session_tx_state(&e->session) == AIR_TX_IDLE;
+}
+
+bool p25_engine_tx_pdu(p25_engine_t *e, p25_pdu_tx_t *t)
+{
+	if (!tx_idle(e))
+		return false;
+	e->tx_stop = e->tx_ended = true;	// not a call: nothing to end
+	e->tx_pdu = t;
+	return air_session_tx_prime(&e->session);
+}
+
+bool p25_engine_tx_rsp(p25_engine_t *e, const p25_pdu_rsp_t *r, uint64_t flags)
+{
+	if (!tx_idle(e))
+		return false;
+	e->tx_stop = e->tx_ended = true;
+	e->tx_pdu = NULL;
+	p25_call_tx_single(&e->tx, p25_pdu_rsp_unit(e->tx.unit, e->cfg.tx_nac,
+						   e->cfg.talkaround ? P25_SS_TALKAROUND : P25_SS_UNKNOWN, r, flags));
 	return air_session_tx_prime(&e->session);
 }
 #endif

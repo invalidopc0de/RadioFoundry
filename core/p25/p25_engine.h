@@ -10,6 +10,9 @@
 
 #include "p25.h"
 #include "../air/air_session.h"
+#if CONFIG_P25_DATA
+#include "p25_pdu.h"
+#endif
 
 typedef struct {
 	// Receive, from the provider's task. start: a call we take began (its fields may still fill in: update)
@@ -63,6 +66,9 @@ typedef struct {
 	bool tx_ended;			// ... and the call layer knows
 	bool played;			// the call in hand passes the squelch
 	volatile bool recheck;		// p25_engine_set changed what passes it
+#if CONFIG_P25_DATA
+	p25_pdu_tx_t *tx_pdu;		// the packet being sent (p25_engine_tx_pdu), its symbols made as they go
+#endif
 	volatile uint8_t seq;		// odd while the provider's task writes view
 	p25_engine_view_t view;
 	uint8_t frame[P25_UNIT_BYTES_MAX];	// the framer's unit buffer
@@ -93,6 +99,18 @@ void p25_engine_tx_clear(p25_engine_t *e);
 // An inbound trunking block (p25_tsbk.h, sealed) as a one-block TSDU on the tx NAC, in place of a call: prepare as
 // p25_engine_tx_prepare, then the same hal_radio_t.tx(), go, state and clear
 bool p25_engine_tx_burst(p25_engine_t *e, const uint8_t blk[12]);
+#endif
+
+#if CONFIG_P25_DATA
+// Packet data on a conventional channel (docs/spec/p25-data.md 5). After begin: packets go to pdu as they come in and
+// done(ctx) is called from the provider's task once a packet's last block is in; while *held is true (the packet not
+// yet taken) another is refused. NULL pdu: packets are refused
+void p25_engine_data(p25_engine_t *e, p25_pdu_rx_t *pdu, void (*done)(void *ctx), void *ctx,
+		     const volatile bool *held);
+// A data packet (p25_pdu_tx_start done; the caller keeps t until AIR_TX_DONE), or a response unit, in place of a call:
+// prepare as p25_engine_tx_prepare, then the same hal_radio_t.tx(), go, state and clear
+bool p25_engine_tx_pdu(p25_engine_t *e, p25_pdu_tx_t *t);
+bool p25_engine_tx_rsp(p25_engine_t *e, const p25_pdu_rsp_t *r, uint64_t flags);
 #endif
 
 // A copy of the state for the radio core's task

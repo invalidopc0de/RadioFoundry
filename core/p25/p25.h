@@ -148,6 +148,16 @@ typedef struct {
 #if CONFIG_P25_TRUNK
 	bool trunk;		// trunking signaling (TSDU) and multi-block trunking packets are taken too (p25_tsbk.h)
 #endif
+#if CONFIG_P25_DATA
+	// Packet data (p25_pdu.h, conventional channels): a packet's symbols go to pdu as they come in, and pdu_done is
+	// called once its last block is in (from the provider's task). NULL: packets are refused. A trunked channel's
+	// packets are trunking signaling and never come here
+	struct p25_pdu_rx_s *pdu;
+	void (*pdu_done)(void *ctx);
+	void *pdu_ctx;		// pdu_done's
+	const volatile bool *pdu_held;	// while true, pdu holds a packet not yet taken: a new one is refused
+	bool in_pdu;		// the unit in hand is a packet going to pdu
+#endif
 } p25_rx_t;
 
 // The mode's table for the framer. Its context is a p25_rx_t; its frame buffer holds P25_UNIT_SYMS_MAX symbols
@@ -223,8 +233,9 @@ void p25_call_tx_voice(p25_call_tx_t *t, const uint8_t imbe[P25_IMBE_BYTES]);
 void p25_call_tx_end(p25_call_tx_t *t, const uint8_t silence[P25_IMBE_BYTES]);
 // True once the terminator's last symbol went out
 bool p25_call_tx_done(const p25_call_tx_t *t);
-#if CONFIG_P25_TRUNK
-// A unit the caller made in t->unit (nsyms symbols, an inbound trunking block): sent alone, then done
+#if CONFIG_P25_TRUNK || CONFIG_P25_DATA
+// A unit the caller made in t->unit (nsyms symbols: an inbound trunking block, a packet data response): sent alone,
+// then done
 void p25_call_tx_single(p25_call_tx_t *t, uint16_t nsyms);
 #endif
 

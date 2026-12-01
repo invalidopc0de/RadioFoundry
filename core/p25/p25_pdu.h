@@ -152,7 +152,7 @@ typedef enum {
 	P25_PDU_RX_BAD,		// a header that fails, or a packet longer than this takes: ignore the unit
 } p25_pdu_rx_kind_t;
 
-typedef struct {
+typedef struct p25_pdu_rx_s {
 	// The unit in hand
 	uint8_t kind;		// p25_pdu_rx_kind_t
 	p25_pdu_hdr_t hdr;
