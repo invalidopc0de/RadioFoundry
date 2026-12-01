@@ -7,7 +7,9 @@ over DMR packet data. Switches: `CONFIG_USB_NETWORK` (the adapter), `CONFIG_DMR_
 it) and `CONFIG_DMR_CONTROL_STATION` (section 5), on wherever the radio has USB and DMR (`docs/build-config.md`). On
 the link the radio also runs its own services: mDNS (`mdns.md`), a TFTP server for the codeplug (`tftp.md`) and the
 TCP services (`tcp-services.md`). The same gateway and services also run over PPP on the serial host port, for radios
-without USB (`ppp.md`).
+without USB (`ppp.md`). On a conventional P25 channel the air is P25 packet data instead of DMR's (`p25-data.md`):
+the datagrams go unchanged (SCEP), and an address off the ranges below is found with P25's ARP rather than sent to a
+gateway ID.
 
 ## 1. One personality at a time
 

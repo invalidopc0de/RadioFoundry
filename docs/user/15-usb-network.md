@@ -368,3 +368,32 @@ always use the full header, never the compressed one. Each one loses one from it
 with none left is dropped. The radio passes the time to live it received to the computer, so a packet caught in a
 loop between two gateway radios runs out. Answers come back to your radio's DMR ID with the sender's real address, and the radio
 passes them to the computer.
+
+## IP over P25
+
+On a P25 channel (not a trunked one) the network goes over P25 packet data instead of DMR, where the firmware has it
+([the feature matrix](../feature-matrix.md), `P25_DATA`). Nothing changes on the computer: the same addresses and the
+same link, USB or PPP.
+
+| Destination | On a P25 channel |
+|---|---|
+| 12.x.y.z (a radio), 13.x.y.z (the computer behind it) | the P25 unit x.y.z |
+| 225.x.y.z, the broadcast | everyone on the channel, unconfirmed |
+| any other address | the radio asks the channel which unit has it (ARP) and sends it there; no gateway radio needed |
+
+Other P25 radios take these packets when their conventional packet data is on, in direct (or repeated) mode, with the
+simple encapsulation (SCEP, not SNDCP), on the same NAC, with an IP address of their own. To reach one, send to its IP
+address, or to 12.x.y.z with x.y.z its unit ID. It finds your computer's address (13.<your DMR ID>) the same way, or from
+the first packet you send it.
+
+The radio's P25 unit ID is the one the channel runs on. Packets to a unit go confirmed (acknowledged, sent again if
+lost); a packet over 512 bytes goes in two parts. Two options, RAM only, over the debug link:
+
+```
+tools/rfoundry_debug.py radio p25 confirmed=0      # unconfirmed: quicker, nothing sent again
+tools/rfoundry_debug.py radio p25 data=fne         # to a fixed station's data network instead of unit to unit
+tools/rfoundry_debug.py radio p25 data=unit confirmed=1   # back to the defaults
+```
+
+A 100 byte packet keeps the channel for about a fifth of a second, a full-size one about a second and a half with its
+acknowledgements. PTT always comes first: no packet starts while it is held.

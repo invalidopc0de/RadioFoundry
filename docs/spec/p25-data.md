@@ -1,0 +1,204 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 The RadioFoundry Authors -->
+
+# P25 packet data
+
+IPv4 over P25 packet data on a conventional channel, so the IP gateway ([usb-network.md](usb-network.md), over USB
+or PPP) reaches the air on a P25 channel as it does on a DMR one. Switch: `CONFIG_P25_DATA` (on with `P25` and
+`DMR_IP_GATEWAY`, [build-config.md](../build-config.md)). Which radios have it: [feature-matrix.md](../feature-matrix.md).
+
+Sources, by clause below: TIA-102.BAAA-B 5, 6, 7.2.4 (packets, trellis, the data unit), TIA-102.BAED-A (link control),
+TIA-102.BAEB-C 2-4 (the IP data bearer, SCEP and its ARP), TIA-102.BAAC-D 2.3, 2.4, 2.9 (MFID, LLID, SAP values).
+
+| Part | State |
+|---|---|
+| Packets: header, data and response blocks, CRCs, rate 1/2 and 3/4 (2, 3) | written, host tested |
+| Link control: confirmed and unconfirmed, symmetric and asymmetric addressing (4) | written, host tested |
+| SCEP, its ARP, raw data (5) | written, host tested |
+| The engine, the air queue and the gateway (6) | written, host tested through two engines |
+| The radio core (7) | written; not yet run on a radio. Interop with radios of other makes not yet checked |
+| SNDCP, CMS registration and scan preamble, encryption, trunked packet data | not written (9) |
+
+| File | What |
+|---|---|
+| `core/p25/p25_block.c` | block geometry, trellis blocks, header CRC-16, packet CRC-32, CRC-9 (shared with trunking) |
+| `core/p25/p25_pdu.c` | packets: built and decoded block by block |
+| `core/p25/p25_llc.c` | link control: the sender and the receiver |
+| `core/p25/p25_data.c` | SCEP, ARP, raw data; what goes on air next |
+| `core/p25/p25_rx.c`, `p25_engine.c` | data units in and out of the engine |
+| `core/radio/radio_p25.c`, `radio_sm.c` | the radio core: memory, bursts, the air queue's bearer, delivery to the host |
+| `core/dmr/dmrAirQueue.c` | the bearer: the air queue's packets to P25 while it runs |
+
+## 1. Configurations
+
+Packet data on a conventional channel is one of three configurations (BAEB-C table 3):
+
+| Configuration | Addressing (BAED-A 2.1) | Here |
+|---|---|---|
+| Direct (unit to unit) and repeated (through a repeater that repeats packets) | symmetric: source and destination in every packet (enhanced addressing, SAP 31 and a second header) | the default |
+| Conventional FNE data (to a fixed station's data host) | asymmetric: one LLID, ours | the setting "to a fixed station" (7) |
+
+SCEP is the convergence protocol in both: each IPv4 datagram is one logical message, SAP 4 (Packet Data), data header
+offset 0 (BAEB-C 4.1). SNDCP, which an FNE may ask for instead, is not written. Our LLID is the P25 unit ID the channel
+runs on (`p25.run.unit_id`).
+
+## 2. Packets (BAAA-B 5)
+
+A packet data unit (DUID 0xC) is a header block and up to 127 data blocks, each 12 octets at rate 1/2 or 18 at rate
+3/4, trellis coded to 98 dibits, then nulls to the next status symbol (7.2.4). `p25_blocks_syms(n)`: a unit of n
+blocks in symbols.
+
+| Block | Rate | Content |
+|---|---|---|
+| header (5.2) | 1/2 | 10 octets and a CRC-CCITT (from 0, inverted) |
+| unconfirmed data (5.3.1, 5.6) | 1/2 | 12 octets |
+| confirmed data (5.4.2) | 3/4 | 7-bit serial number, CRC-9 over it and the 16 octets, 16 octets |
+| response (5.5) | 1/2 | class, type, status (N(R)); a SACK has one block of flags after it with a packet CRC |
+
+Header formats: confirmed 0x16 (A/N set), unconfirmed 0x15, response 0x03. Octet 1 is `11` and the SAP. The last data
+block ends in the packet CRC-32 (0x04C11DB7, from 0, inverted) over every data octet before it. Pads (zero) fill the
+blocks; we send the fewest that fill them (BAED-A allows up to 15 confirmed, 11 unconfirmed).
+
+Enhanced addressing (5.7): the header's SAP is 31 and its LLID the destination, with I/O set. The source and the real
+SAP go in a second header: unconfirmed, the whole first data block, a header of its own with its own CRC; confirmed,
+the first 4 octets of the first data block (source LLID, `11` and the SAP). Both count in the fragment's length.
+
+A fragment is at most 512 octets (5.1): every unit must take that much.
+
+### 2.1 Sending
+
+`p25_pdu_tx_build` takes the fragment in place, in up to two pieces (SCEP: the IPv4 header it made, then the payload
+where the air queue keeps it), and works out the pad count and the packet CRC. The symbols are made as the engine
+takes them: each block is encoded when its first dibit is due, so a packet needs no image of its own (about 140 B of
+state). A selective retry is the same packet with FMF clear and only the blocks asked for, by serial number.
+
+### 2.2 Receiving
+
+The framer hands a data unit to the head hook from its frame sync on; the header block gives the length
+(`AIR_HEAD_AGAIN` until it is in). A unit longer than the frame buffer comes in pieces; each block is decoded as its 98
+dibits arrive. Confirmed blocks whose CRC-9 holds go into the packet's image by serial number: a selective retry adds
+to the packet of its N(S) and to no other (BAED-A 3.2.6 step 10), a full header starts over. The image is the 44
+blocks a 512 octet fragment takes unconfirmed with its second header: 528 octets.
+
+While a received packet waits for the radio task, the next one is refused (its sync is not taken): the sender retries.
+
+## 3. Unit timing
+
+| | Symbols | Time |
+|---|---|---|
+| a response (ACK, NACK) | 180 | 37.5 ms |
+| a SACK | 288 | 60 ms |
+| an ARP message (unconfirmed, enhanced addressing: 4 data blocks) | 576 | 120 ms |
+| a 100 octet datagram, confirmed (7 data blocks) | 864 | 180 ms |
+| a 512 octet fragment, confirmed (33 data blocks) | 3,492 | 728 ms |
+| a 512 octet fragment, unconfirmed (44 data blocks) | 4,608 | 960 ms |
+
+The transmitter's key-up and the receiver's turn-around add to each.
+
+## 4. Link control (BAED-A 3)
+
+| | Confirmed (3.2) | Unconfirmed (3.3) |
+|---|---|---|
+| Sequence numbers | V(S) and V(R) mod 8; SYN on the first packet after start and after a channel change, until answered | none |
+| Fragments | a message longer than 512 octets goes as a chain (FSNF: last in chain, FSN 0, 1..7, 1..) | none: one packet |
+| Responses | ACK, NACK (packet CRC), SACK (flags); others end the message as refused | none |
+| Retries | full on NACK, the missing blocks on SACK, the last transmission again after TRETRY (2 s), at most TXMAX (4) transmissions | none |
+| Duplicates | N(S) = V(R) and the same packet CRC: acknowledged, not delivered | none |
+
+A packet is taken when its NAC passes the channel's, its MFID is 0 or 1 and its destination is our LLID or everyone
+(0xFFFFFF) (3.1). Duplicate detection keeps one peer at a time: a packet from another source starts it afresh. A SYN
+packet turns it off for that packet (3.2.2), so a SYN packet whose ACK was lost is delivered twice, as the standard
+says.
+
+Our responses, symmetric: the header's LLID the packet's source, X clear, our LLID after it, I/O set (as on an enhanced
+addressing data packet). Asymmetric: inbound, our LLID, X set. A response the sender takes must carry N(R) = V(S),
+our LLID, and (symmetric, X clear) the destination as its source.
+
+## 5. SCEP, ARP, raw data (BAEB-C 3, 4)
+
+| SAP | What | Delivery |
+|---|---|---|
+| 4 Packet Data | an IPv4 datagram, unchanged | confirmed to a unit (the setting, 7; always when longer than 512 octets), unconfirmed to everyone |
+| 5 ARP | SCEP ARP: the Ethernet ARP payload, hardware type 33, 3-octet LLIDs (22 octets) | unconfirmed; a request to everyone, a reply to the requester |
+| 0 User data | the gateway's raw port | unconfirmed |
+
+Sending a datagram: the IPv4 header (20 octets, no options, DF clear, an identification counter, TTL the gateway's or
+64) is made here; the payload is read in place from the air queue until the message ends. The destination unit:
+
+| The gateway gives | Unit |
+|---|---|
+| a group (a talk group, the all call) | everyone, unconfirmed, TTL 1 |
+| a unit ID (12.x.y.z, 13.x.y.z: [usb-network.md](usb-network.md) 3) | that ID |
+| no ID (an address off the gateway's ranges) | the ARP cache; unknown: an ARP request to everyone, sent again after 2 s, the datagram failed after 2 unanswered |
+
+The ARP cache has 8 entries (the oldest goes). It learns from every ARP request and reply heard, and from the source
+address of every datagram received from a unit (a datagram's answer then needs no ARP). It lives while the channel is
+P25.
+
+Receiving: a datagram to our LLID goes to the host (and the radio's own services) as an IP packet to our DMR ID, one
+to everyone as an IP packet to the all call; the gateway does the rest as for DMR (usb-network.md 3). A chain of
+fragments is put together in the queue to the host as it comes in (`hostlink_net_packet_slot`). An ARP request for
+the radio's address or the host's (12.<DMR ID>, 13.<DMR ID>, or the fixed link's) is answered with our LLID. Raw user
+data goes to the host's raw port.
+
+## 6. The engine, the air queue and the gateway
+
+The engine takes data units on a conventional channel when packet data runs (`p25_engine_data`); a trunked channel's
+data units stay trunking signaling. It sends a data packet from the generator (`p25_engine_tx_pdu`) or a response
+unit (`p25_engine_tx_rsp`) as a transmission of its own, prepared, keyed and cleared as a call is.
+
+The air queue ([dmr-data.md](dmr-data.md) 12) has one bearer besides the DMR data service: while P25 packet data runs,
+its oldest packet goes to P25 (`airqSetBearer`), one at a time, read in place until it ends. A packet P25 can never
+carry (a datagram longer than 600 octets, one to everyone or raw data longer than 512) ends as too long.
+
+The gateway sends unicast off its ranges to the air with no ID while the air resolves addresses
+(`ipGatewaySetAirResolves`), with or without a DMR gateway ID. Its air MTU (596) stays: a datagram over 512 octets goes
+as two confirmed fragments.
+
+## 7. The radio core
+
+Packet data runs on a conventional P25 channel while the engine does, in the memory the engine borrows (in the
+trunking follower's place). The radio task ticks it every pass (`radio_p25_data_tick`): a received packet, the link
+control's timers, ARP. What it wants sent goes out as a burst on the channel's transmit frequency, keyed after the
+same checks as PTT (transmit inhibit, band, receive only, battery, a blocked system); a refusal ends the datagram as
+failed. The view stays idle: no red LED, no TX timer.
+
+| What | When |
+|---|---|
+| a response | at once, after the packet it answers |
+| an ARP message, a data packet | when no call is heard and no packet is coming in |
+| PTT | first: no data burst starts while it is held; pressed during one, the call goes when it ends |
+
+Settings (the P25 settings, RAM only; the debug link's op 42 flags, [debuglink.md](debuglink.md) 3.8):
+
+| Setting | Default | |
+|---|---|---|
+| to a fixed station | off | asymmetric addressing, for a conventional FNE; off: unit to unit, direct or through a repeater |
+| unconfirmed | off | datagrams to a unit go unconfirmed (a chain still goes confirmed) |
+
+The `p25` view section shows them (`p25.data_fne`, `p25.data_unconfirmed`) and the counters (`p25d.*`).
+
+### 7.1 Another make's radio
+
+What the other radio needs, from the standard: conventional packet data on, direct (or repeated) data configuration,
+SCEP (not SNDCP), the same NAC, an IP address of its own. It finds ours with ARP or from our datagram's source
+address; we find its with ARP when the host sends to its address. A radio without SCEP ARP needs our address entered
+as a static binding there, and is reached here by its unit ID (12.x.y.z). Not yet checked against any.
+
+## 8. Tests
+
+| Test | What |
+|---|---|
+| `tests/host/p25PduTest.c` | the CRCs against their polynomials worked by hand and the catalog's check values, the blocks field by field, packets of every shape and size from the generator into the receiver in random chunks with bit errors, selective retries, a retry of another N(S), random symbols |
+| `tests/host/p25LlcTest.c` | two stations on a channel that wrecks blocks and loses units: fragments, lost ACKs and duplicates, SYN, SACK, NACK, TXMAX, asymmetric addressing |
+| `tests/host/p25DataTest.c` | two radios: datagrams by unit ID and by address (ARP), bindings learned, a 596 octet datagram, to everyone, raw data, ARP unanswered |
+| `tests/host/p25EngineTest.c` | the same through two engines, sessions and framers: ARP, a two-fragment datagram and its answer, then a voice call |
+| `tests/host/airQueueTest.c`, `ipGatewayTest.c`, `hostlinkNetTest.c` | the bearer, the gateway's routing to an air that resolves addresses, the slot to the host |
+| `tests/hil/test_p25_data.py` | on a radio: the view and the settings; ARP unanswered off air (`--allow-rf --p25-mhz`); a peer radio's ACK, by unit ID and by address (`--p25-data-peer`, `--p25-data-peer-ip`) |
+
+## 9. Not written
+
+- SNDCP (BAEB-C 5, 6), CMS registration and scan mode (TIA-102.BAEJ-A): what a conventional FNE may require.
+- Encrypted packet data (auxiliary headers, SAP 1).
+- Packet data on trunked channels.
+- Fragments over 512 octets: we send 512 and take up to 528 (the image).
