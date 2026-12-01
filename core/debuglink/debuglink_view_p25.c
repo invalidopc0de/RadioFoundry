@@ -167,6 +167,7 @@ void debuglink_view_p25_data(dl_text_t *t)
 #endif
 }
 
+#if CONFIG_P25_DATA
 // Octets in hex
 static void hex(dl_text_t *t, const uint8_t *b, unsigned n)
 {
@@ -174,6 +175,7 @@ static void hex(dl_text_t *t, const uint8_t *b, unsigned n)
 		dl_text(t, "%02x", b[i]);
 	dl_text(t, "\n");
 }
+#endif
 
 // The p25_data_diag section: what the last packets heard looked like, for interop (docs/spec/p25-data.md 7)
 void debuglink_view_p25_data_diag(dl_text_t *t)
