@@ -285,6 +285,13 @@ static void got_unit(p25_data_t *d)
 	d->stats.units = d->rx.stat_units;
 	d->stats.units_bad = d->rx.stat_bad;
 	d->stats.not_ours = d->rx.stat_not_ours;
+	d->stats.rx_crc_fail = d->rx.stat_crc_fail;
+	d->stats.rx_dups = d->rx.stat_dups;
+	d->stats.rx_chain_lost = d->rx.stat_chain_lost;
+	if (d->rx.pdu.kind == P25_PDU_RX_DATA)
+		memcpy(d->stats.last_data_hdr, d->rx.pdu.last_hdr, sizeof d->stats.last_data_hdr);
+	if (o.fragment)
+		d->stats.last_data_sap = o.sap;
 	if (o.heard_rsp) {
 		d->stats.rsp_rx++;
 		d->stats.last_rsp_kind = o.rsp_in.kind;
@@ -309,8 +316,9 @@ static void got_unit(p25_data_t *d)
 			return;
 		if (o.last)
 			d->stats.rx_datagrams++;
-		if (d->hooks.frag)
-			d->hooks.frag(o.first, o.last, o.to == P25_LLID_ALL, o.from, o.frag, o.frag_len, d->hooks.ctx);
+		if (d->hooks.frag &&
+		    !d->hooks.frag(o.first, o.last, o.to == P25_LLID_ALL, o.from, o.frag, o.frag_len, d->hooks.ctx))
+			d->stats.rx_host_refused++;
 		break;
 	case P25_SAP_ARP:
 		got_arp(d, &o);
@@ -322,6 +330,8 @@ static void got_unit(p25_data_t *d)
 		}
 		break;
 	default:
+		d->stats.rx_other_sap++;
+		d->stats.last_other_sap = o.sap;
 		break;
 	}
 }

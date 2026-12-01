@@ -58,6 +58,12 @@ typedef struct {
 	// What came in, for interop: data units decoded (data, responses), refused (a header that fails), to another unit
 	uint32_t units, units_bad, not_ours, rsp_rx;
 	uint32_t rsp_ok, rsp_ignored;	// of them, taken by our sender for its packet, and not (p25_llc_tx_t)
+	// Data packets taken but not delivered: the packet CRC failed (unconfirmed), a duplicate, a lost fragment, a SAP
+	// this doesn't serve (the last one in other_sap), a datagram the host link didn't take
+	uint32_t rx_crc_fail, rx_dups, rx_chain_lost, rx_other_sap, rx_host_refused;
+	uint8_t last_other_sap;
+	uint8_t last_data_hdr[12];	// the header block of the last data packet (not a response) taken
+	uint8_t last_data_sap;		// ... its SAP after any second header
 	uint32_t heads, heads_bad;	// packet header blocks decoded, and those whose CRC failed (p25_pdu_rx_t)
 	bool last_hdr_ok;
 	uint8_t last_hdr[12];

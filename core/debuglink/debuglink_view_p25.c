@@ -159,6 +159,14 @@ void debuglink_view_p25_data(dl_text_t *t)
 	dl_text(t, "p25d.units=%u\np25d.units_bad=%u\np25d.not_ours=%u\np25d.rsp_rx=%u\np25d.rsp_ok=%u\np25d.rsp_ignored=%u\n",
 		(unsigned)ds.units, (unsigned)ds.units_bad, (unsigned)ds.not_ours, (unsigned)ds.rsp_rx,
 		(unsigned)ds.rsp_ok, (unsigned)ds.rsp_ignored);
+	dl_text(t, "p25d.rx_crc_fail=%u\np25d.rx_dups=%u\np25d.rx_chain_lost=%u\np25d.rx_other_sap=%u\np25d.other_sap=%u\n",
+		(unsigned)ds.rx_crc_fail, (unsigned)ds.rx_dups, (unsigned)ds.rx_chain_lost, (unsigned)ds.rx_other_sap,
+		ds.last_other_sap);
+	dl_text(t, "p25d.rx_host_refused=%u\np25d.data_sap=%u\np25d.data_hdr=", (unsigned)ds.rx_host_refused,
+		ds.last_data_sap);
+	for (unsigned i = 0; i < sizeof ds.last_data_hdr; i++)
+		dl_text(t, "%02x", ds.last_data_hdr[i]);
+	dl_text(t, "\n");
 	dl_text(t, "p25d.heads=%u\np25d.heads_bad=%u\np25d.hdr_last=", (unsigned)ds.heads, (unsigned)ds.heads_bad);
 	for (unsigned i = 0; i < sizeof ds.last_hdr; i++)
 		dl_text(t, "%02x", ds.last_hdr[i]);
