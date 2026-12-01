@@ -3,6 +3,7 @@
 // The p25 section: P25 conventional on the channel (docs/spec/p25.md 7, core/radio/radio_p25.h): the call heard, the
 // settings in force, the engine's and the voice path's counters. "p25.built=0" without CONFIG_P25
 #include "config.h"
+#include <string.h>
 #include "debuglink/debuglink.h"
 #if CONFIG_P25
 #include "board.h"
@@ -38,7 +39,8 @@ void debuglink_view_p25(const radio_view_t *v, dl_text_t *t)
 	radio_p25_settings(&s);
 	dl_text(t, "p25.rx_nac=%u\np25.tx_nac=%u\np25.rx_tgid=%u\np25.talkaround=%u\np25.unit_call=%u\n", s.rx_nac,
 		s.tx_nac, s.rx_tgid, s.talkaround, s.unit_call);
-	dl_text(t, "p25.tx_dst=%u\np25.unit_id=%u\n", (unsigned)s.tx_dst, (unsigned)s.unit_id);
+	dl_text(t, "p25.tx_dst=%u\np25.unit_id=%u\np25.data_fne=%u\np25.data_unconfirmed=%u\n", (unsigned)s.tx_dst,
+		(unsigned)s.unit_id, (s.data & RADIO_P25_DATA_FNE) != 0, (s.data & RADIO_P25_DATA_UNCONFIRMED) != 0);
 	if (radio_p25_in_force(&s)) {
 		// What the engine runs on: a stored P25 channel's own, else the settings above (talkaround 1 on, 2 off)
 		dl_text(t, "p25.run.rx_nac=%u\np25.run.tx_nac=%u\np25.run.rx_tgid=%u\np25.run.talkaround=%u\n", s.rx_nac,
@@ -56,6 +58,25 @@ void debuglink_view_p25(const radio_view_t *v, dl_text_t *t)
 	dl_text(t, "p25.lc_fail=%u\np25.es_fail=%u\np25.rx_chunks=%u\np25.tx_underruns=%u\np25.tx_syms=%u\n",
 		(unsigned)c.lc_fail, (unsigned)c.es_fail, (unsigned)c.rx_chunks, (unsigned)c.tx_underruns,
 		(unsigned)c.tx_syms);
+#if CONFIG_P25_DATA
+	p25_data_stats_t ds;
+	bool don = radio_p25_data_view(&ds);
+
+	if (!don)
+		memset(&ds, 0, sizeof ds);
+	dl_text(t, "p25d.built=1\np25d.on=%u\np25d.bursts=%u\np25d.refused=%u\n", don, (unsigned)c.data_bursts,
+		(unsigned)c.data_refused);
+	dl_text(t, "p25d.tx_datagrams=%u\np25d.tx_ok=%u\np25d.tx_failed=%u\np25d.tx_raw=%u\np25d.rx_datagrams=%u\n",
+		(unsigned)ds.tx_datagrams, (unsigned)ds.tx_ok, (unsigned)ds.tx_failed, (unsigned)ds.tx_raw,
+		(unsigned)ds.rx_datagrams);
+	dl_text(t, "p25d.rx_raw=%u\np25d.rx_bad_ip=%u\np25d.arp_req_tx=%u\np25d.arp_rep_tx=%u\np25d.arp_req_rx=%u\n",
+		(unsigned)ds.rx_raw, (unsigned)ds.rx_bad_ip, (unsigned)ds.arp_req_tx, (unsigned)ds.arp_rep_tx,
+		(unsigned)ds.arp_req_rx);
+	dl_text(t, "p25d.arp_rep_rx=%u\np25d.arp_miss=%u\np25d.rsp_tx=%u\n", (unsigned)ds.arp_rep_rx,
+		(unsigned)ds.arp_miss, (unsigned)ds.rsp_tx);
+#else
+	dl_text(t, "p25d.built=0\n");
+#endif
 #if CONFIG_IMBE
 	p25_voice_stats_t vs;
 

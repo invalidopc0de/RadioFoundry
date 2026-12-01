@@ -249,6 +249,10 @@ bool ipGatewayUdpSend(uint32_t dstIp, uint16_t srcPort, uint16_t dstPort, const 
 // Provided by the user of the gateway
 bool ipGatewaySendFrame(const uint8_t *frame, int length);
 uint32_t ipGatewayRadioId(void);
+// The air in use resolves unicast addresses itself (P25 packet data's ARP, docs/spec/p25-data.md 6): while
+// resolves() says so, off-net unicast goes to the air with ID 0 (by its address), with or without an off-net ID.
+// NULL: never (radio task sets it once; the host link task asks)
+void ipGatewaySetAirResolves(bool (*resolves)(void));
 void ipGatewaySerialIn(const uint8_t *data, int length);
 // ICMP, UDP or SCTP from the host to a radio ID or talkgroup, from layer 4 on (UDP: header and payload, UDP length bytes).
 // srcIp / dstIp: the IPv4 addresses for the air (host byte order). srcIp IPGW_AIR_SRC_PERIPHERAL is the host's

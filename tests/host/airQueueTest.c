@@ -520,9 +520,76 @@ static void test_head_and_tail(void)
 	CHECK(heldLength == (int)sizeof(head) && doneCount[AIRQ_SENT] == 3);
 }
 
+// Another air (airqSetBearer): while active, packets go to it and not to the data service; one at a time, read in
+// place until it is no longer busy; its refusals wait as the service's do; too long ends one; inactive again, the
+// service has them
+static bool b_active, b_busy, b_ok;
+static int b_take;		// what send answers: 1, 0, -1
+static int b_sent;
+static airqItem_t b_last;
+static uint32_t b_own;
+static bool b_active_fn(void) { return b_active; }
+static int b_send(const airqItem_t *it, uint32_t own)
+{
+	if (b_take > 0) {
+		b_sent++;
+		b_last = *it;
+		b_own = own;
+		b_busy = true;
+	}
+	return b_take;
+}
+static bool b_busy_fn(void) { return b_busy; }
+static bool b_ok_fn(void) { return b_ok; }
+static const airqBearer_t bearerForTest = { b_active_fn, b_send, b_busy_fn, b_ok_fn };
+
+static void test_bearer(void)
+{
+	reset();
+	airqSetBearer(&bearerForTest);
+	b_active = true;
+	b_take = 1;
+	b_ok = true;
+	b_sent = 0;
+	CHECK(put(101, 40) && put(102, 50));
+	airqTick(RADIO_ID_FOR_TEST, 0);
+	CHECK(b_sent == 1 && b_last.dst == 101 && b_last.length == 40 && b_last.kind == AIRQ_IP);
+	CHECK(b_last.data != NULL && b_last.data[1] == (uint8_t)102 && b_own == RADIO_ID_FOR_TEST);	// in place
+	CHECK(sentCount == 0 && chainOffered == 0);	// never the data service
+	airqTick(RADIO_ID_FOR_TEST, 10);
+	CHECK(b_sent == 1);				// busy: the next waits
+	b_busy = false;
+	airqTick(RADIO_ID_FOR_TEST, 20);
+	CHECK(doneCount[AIRQ_SENT] == 1 && b_sent == 2 && b_last.dst == 102);
+	b_ok = false;
+	b_busy = false;
+	airqTick(RADIO_ID_FOR_TEST, 30);
+	CHECK(doneCount[AIRQ_FAILED] == 1);
+	// Refused for now: waits, then gives up after its wait
+	b_take = 0;
+	CHECK(put(103, 10));
+	airqTick(RADIO_ID_FOR_TEST, 100);
+	CHECK(doneCount[AIRQ_GAVE_UP] == 0 && airqCount(AIRQ_OWNER_GATEWAY) == 1);
+	airqTick(RADIO_ID_FOR_TEST, 2200);
+	CHECK(doneCount[AIRQ_GAVE_UP] == 1);
+	// Too long for it
+	b_take = -1;
+	CHECK(put(104, 10));
+	airqTick(RADIO_ID_FOR_TEST, 3000);
+	CHECK(doneCount[AIRQ_TOO_LONG] == 1);
+	// Not active: the data service again
+	b_active = false;
+	b_take = 1;
+	CHECK(put(105, 10));
+	drain(4000);
+	CHECK(sentCount + chainOffered > 0 && b_sent == 2);
+	airqSetBearer(NULL);
+}
+
 int main(void)
 {
 	test_mixed_sizes();
+	test_bearer();
 	test_head_and_tail();
 	test_fill_and_refuse();
 	test_wrap_with_head_held();

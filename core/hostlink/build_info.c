@@ -25,10 +25,15 @@ const char build_off[] = RFOUNDRY_FEATURES_OFF;
 const char *build_start_now(void) { return lang_code(lang_find(0)); }
 
 // The air-framed modes, each only where the board runs it (build_modes_now)
+#if CONFIG_P25_DATA
+#define P25_DATA_FEATURE	"P25_DATA,"
+#else
+#define P25_DATA_FEATURE	""
+#endif
 #if CONFIG_P25_TRUNK
-#define P25_FEATURES	"P25,P25_TRUNK,"
+#define P25_FEATURES	"P25,P25_TRUNK," P25_DATA_FEATURE
 #elif CONFIG_P25
-#define P25_FEATURES	"P25,"
+#define P25_FEATURES	"P25," P25_DATA_FEATURE
 #endif
 #if CONFIG_P25 && CONFIG_NXDN
 static const char modes_both[] = P25_FEATURES "NXDN,";

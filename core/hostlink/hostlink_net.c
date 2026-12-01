@@ -104,6 +104,30 @@ void hostlink_net_packet(const dmrDataPacket_t *p)
 	up_in = next;
 }
 
+dmrDataPacket_t *hostlink_net_packet_slot(void)
+{
+	if (!started || ((uint8_t)((up_in + 1) % PACKETS_UP) == up_out)) {
+		return NULL;
+	}
+	return &up[up_in];
+}
+
+void hostlink_net_packet_commit(void)
+{
+	const dmrDataPacket_t *p = &up[up_in];
+
+	if (local_udp(p)) {
+		return;
+	}
+	stats.packets_air++;
+	if (!net_up() || (p->length > DMR_DATA_MAX_PACKET)) {
+		stats.packets_dropped++;
+		return;
+	}
+	__sync_synchronize();
+	up_in = (uint8_t)((up_in + 1) % PACKETS_UP);
+}
+
 // One packet to the host: IP (SAP 4) with its layer 4, compressed UDP/IP (SAP 3) as UDP, anything else as raw data
 // on IPGW_RAW_PORT. False while the USB IN endpoint is busy (tried again next poll)
 static bool deliver(const dmrDataPacket_t *q)

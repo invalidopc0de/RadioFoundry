@@ -87,6 +87,12 @@ switch = "P25_TRUNK"
 spec = "docs/spec/p25-trunking.md"
 source = ["core/p25/p25_follow.c", "core/p25/p25_tsbk.c", "core/radio/radio_p25.c"]
 
+[feature.p25_data]
+switch = "P25_DATA"
+spec = "docs/spec/p25-data.md"
+source = ["core/p25/p25_pdu.c", "core/p25/p25_llc.c", "core/p25/p25_data.c", "core/p25/p25_block.c",
+          "core/p25/p25_rx.c", "core/p25/p25_engine.c", "core/radio/radio_p25.c", "core/dmr/dmrAirQueue.c"]
+
 [feature.nxdn]
 switch = "NXDN"
 spec = "docs/spec/nxdn.md"

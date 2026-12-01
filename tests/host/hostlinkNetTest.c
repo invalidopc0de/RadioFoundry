@@ -402,6 +402,31 @@ int main(void)
 	      get32(ip + 16) == HOST_IP && get16(udp) == 4000 && get16(udp + 2) == 4001);
 	CHECK(memcmp(udp + 8, hello, sizeof(hello)) == 0 && ip_checksum(ip, 20) == 0);
 
+	// The same datagram put together in place in two pieces (P25 fragments): delivered as hostlink_net_packet's
+	{
+		dmrDataPacket_t *q = hostlink_net_packet_slot();
+
+		CHECK(q != NULL);
+		if (q != NULL) {
+			q->length = 0;
+			memcpy(q->data, p.data, 13);
+			memcpy(q->data + 13, p.data + 13, (size_t)(p.length - 13));
+			q->length = p.length;
+			q->dpf = DMR_DPF_UNCONFIRMED;
+			q->sap = DMR_SAP_IP;
+			q->group = false;
+			q->dst = RADIO_ID;
+			q->src = 9991234;
+			q->privacy.present = false;
+			sent_count = 0;
+			hostlink_net_packet_commit();
+			hostlink_net_poll(now_ms);
+			ip = sent[0] + 14;
+			udp = ip + 20;
+			CHECK(sent_count == 1 && get32(ip + 16) == HOST_IP && memcmp(udp + 8, hello, sizeof(hello)) == 0);
+		}
+	}
+
 	// Short data (SAP 10) to us: the raw port
 	memset(&p, 0, sizeof(p));
 	p.sap = DMR_SAP_SHORT_DATA;
@@ -423,7 +448,7 @@ int main(void)
 	sent_count = 0;
 	hostlink_net_poll(now_ms);
 	hostlink_net_stats(&st);
-	CHECK(sent_count == 0 && st.packets_dropped == 1 && st.packets_up == 2 && st.packets_air == 3);
+	CHECK(sent_count == 0 && st.packets_dropped == 1 && st.packets_up == 3 && st.packets_air == 4);
 
 	// Local UDP services: port 161 on the radio's own address from the host goes to the bound service, not to the air
 	CHECK(ipGatewayUdpBindAir(161, local_udp));

@@ -28,7 +28,10 @@ typedef struct {
 	bool unit_call;		// PTT calls a unit (tx_dst), else the talk group tx_dst
 	uint32_t tx_dst;	// talk group (16 bits) or unit (24 bits) PTT calls
 	uint32_t unit_id;	// ours (24 bits); 0: the radio's DMR ID
+	uint8_t data;		// packet data (CONFIG_P25_DATA): RADIO_P25_DATA_*
 } radio_p25_settings_t;
+#define RADIO_P25_DATA_FNE		0x01u	// asymmetric addressing, to a fixed station; else unit to unit (symmetric)
+#define RADIO_P25_DATA_UNCONFIRMED	0x02u	// datagrams to a unit go unconfirmed (still confirmed when fragmented)
 
 // view flags
 #define RADIO_P25_ON		0x01u	// the engine runs on this channel
@@ -89,6 +92,8 @@ typedef struct {
 	uint32_t trunk_retunes, trunk_untuned, trunk_skips;
 	// Inbound bursts the follower asked: sent, and refused by the radio's transmit checks
 	uint32_t trunk_bursts, trunk_burst_refused;
+	// Packet data transmissions (a packet, a response, an ARP message): keyed, and refused by the transmit checks
+	uint32_t data_bursts, data_refused;
 } radio_p25_stats_t;
 
 #if CONFIG_P25
@@ -163,6 +168,18 @@ uint8_t radio_p25_tx_state(void);	// air_tx_state_t
 void radio_p25_tx_clear(void);
 
 void radio_p25_stats(radio_p25_stats_t *out);
+
+#if CONFIG_P25_DATA
+#include "p25/p25_data.h"
+// Packet data on a conventional channel (docs/spec/p25-data.md 7), radio task. tick: every pass while P25 runs (what
+// was received, the timers); true when a transmission is wanted now (channel_free: no call heard). start: the engine
+// primes it (then key, go, state and clear as for a call); drop: the radio's transmit checks refused it
+bool radio_p25_data_tick(uint32_t now_ms, bool channel_free);
+bool radio_p25_data_start(void);
+void radio_p25_data_drop(void);
+// Its counters while it runs (any task: a read that crosses a change may mix; diagnostics only). False: not running
+bool radio_p25_data_view(p25_data_stats_t *out);
+#endif
 void radio_p25_reset_stats(void);
 
 // The transmit side above as radio_sm.c drives every air-framed mode

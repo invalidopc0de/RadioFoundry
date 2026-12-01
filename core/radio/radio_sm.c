@@ -6849,6 +6849,35 @@ static void __attribute__((noinline)) p25t_tick(radio_sm_t *sm, uint32_t now_ms)
 }
 #endif
 
+#if CONFIG_P25_DATA
+// --- P25 packet data on a conventional channel (docs/spec/p25-data.md 7): a packet, a response or an ARP message,
+// keyed on the channel's transmit frequency with the checks PTT has. The view stays idle (no red LED, no TX timer);
+// air_tick switches off at its end ---
+static void p25d_burst(radio_sm_t *sm)
+{
+	static const subtone_t none = { TONE_NONE, 0 };
+	const radio_air_ops_t *o = air_ops(sm);
+	uint32_t hz = sm->view.ch.tx_hz;
+
+	if (sm->set.tx_inhibit || hz == 0 || !board_in_band(hz, true) || radio_listen_band(hz) ||
+	    board_hwopt_pending() != NULL || sm->batt.level == BATT_CRITICAL || sm->view.ch.rx_only ||
+	    (o->no_tx != NULL && o->no_tx())) {
+		radio_p25_data_drop();
+		return;
+	}
+	if (!radio_p25_data_start()) {
+		return;
+	}
+	sm->air_tx = true;
+	if (!key_tx(sm, hz, RADIO_BW_12K5, sm->view.power, &none)) {
+		radio_p25_tx_abort();		// AIR_TX_DONE follows: air_tick clears it
+		return;
+	}
+	sm->air_keyed = true;
+	radio_p25_tx_go();			// (false: AIR_TX_DONE already)
+}
+#endif
+
 #if CONFIG_AIR
 // Every tick while an air mode's engine runs: its view, the end of a transmission, the receive state
 static void air_tick(radio_sm_t *sm, uint32_t now_ms)
@@ -6879,11 +6908,27 @@ static void air_tick(radio_sm_t *sm, uint32_t now_ms)
 				ptt_down(sm, now_ms);
 			}
 		}
+#if CONFIG_P25_DATA
+		else if (sm->ptt && !radio_p25_trunked()) {
+			sm->ptt = false;	// pressed during a data burst: the call goes now
+			ptt_down(sm, now_ms);
+		}
+#endif
 		changed(sm);
 	}
 #if CONFIG_P25_TRUNK
 	if (radio_p25_trunked()) {
 		p25t_tick(sm, now_ms);
+	}
+#endif
+#if CONFIG_P25_DATA
+	if (radio_p25_running() && !radio_p25_trunked()) {
+		// (every pass: what came in is answered at once; a new packet waits for a channel with no call on it)
+		bool want = radio_p25_data_tick(now_ms, !air_rx(sm));
+
+		if (want && !sm->ptt && !sm->air_tx && sm->view.state != RS_TX && sm->view.state != RS_TX_DENIED) {
+			p25d_burst(sm);
+		}
 	}
 #endif
 	if (sm->air_tx || sm->view.state == RS_TX || sm->view.state == RS_TX_DENIED) {

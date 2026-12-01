@@ -50,6 +50,8 @@ static bool wrapped;
 static uint16_t count;					// records
 static uint16_t usedBytes;				// their sizes, the unused end of a wrapped ring not included
 static uint8_t inService;				// the oldest this many are IP packets the data service has (a chain)
+static const airqBearer_t *bearer;		// another air (airqSetBearer), NULL none
+static bool inBearer;					// the oldest packet is the bearer's
 static bool headStamped;
 static uint32_t headSince;				// the oldest first offered to the service
 static airqDoneFn doneFn[AIRQ_OWNERS];
@@ -74,6 +76,7 @@ static void reset(void)
 	count = 0;
 	usedBytes = 0;
 	inService = 0;
+	inBearer = false;
 	headStamped = false;
 }
 
@@ -225,7 +228,7 @@ void airqCancel(uint8_t owner, uint32_t tag)
 	{
 		record_t *r = recAt(off);
 
-		if ((r->owner == owner) && (r->tag == tag) && (i >= inService))
+		if ((r->owner == owner) && (r->tag == tag) && (i >= inService + (inBearer ? 1 : 0)))
 		{
 			r->canceled = 1;
 		}
@@ -329,6 +332,32 @@ static int gather(uint32_t nowMs, dmrDataChainPacket_t *chain)
 	return c;
 }
 
+void airqSetBearer(const airqBearer_t *b)
+{
+	bearer = b;
+}
+
+// The oldest packet to the bearer: 1 taken, 0 refused for now, -1 never
+static int toBearer(const record_t *r, const uint8_t *data, uint32_t ownId)
+{
+	airqItem_t it;
+
+	memset(&it, 0, sizeof(it));
+	it.kind = r->kind;
+	it.owner = r->owner;
+	it.protocol = r->protocol;
+	it.delivery = r->delivery;
+	it.group = r->group != 0;
+	it.dst = r->dst;
+	it.srcIp = r->srcIp;
+	it.dstIp = r->dstIp;
+	it.ttl = r->ttl;
+	it.tag = r->tag;
+	it.data = data;
+	it.length = r->length;
+	return bearer->send(&it, ownId);
+}
+
 void airqTick(uint32_t ownId, uint32_t nowMs)
 {
 	// The age counts from the first tick that saw the packet (producers don't have the clock)
@@ -348,6 +377,16 @@ void airqTick(uint32_t ownId, uint32_t nowMs)
 	}
 	dmrDataServiceUnlock();
 
+	if (inBearer)
+	{
+		if (bearer->busy())
+		{
+			return;
+		}
+		inBearer = false;
+		finish(bearer->ok() ? AIRQ_SENT : AIRQ_FAILED);
+		n--;
+	}
 	if (inService > 0)
 	{
 		if (dmrDataServiceIpBusy())
@@ -389,7 +428,22 @@ void airqTick(uint32_t ownId, uint32_t nowMs)
 			headStamped = true;
 			headSince = nowMs;
 		}
-		if (r->kind == AIRQ_IP)
+		if ((bearer != NULL) && bearer->active())
+		{
+			int took = toBearer(r, data, ownId);
+
+			if (took > 0)
+			{
+				inBearer = true;
+				return;
+			}
+			if (took < 0)
+			{
+				finish(AIRQ_TOO_LONG);
+				continue;
+			}
+		}
+		else if (r->kind == AIRQ_IP)
 		{
 			// The service builds it, and the IP packets right after it to the same destination that can go in the
 			// same transmission, and reads them in place until it's done

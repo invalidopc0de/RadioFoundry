@@ -13,6 +13,14 @@
 #if CONFIG_IMBE
 #include "p25/p25Voice.h"
 #endif
+#if CONFIG_P25_DATA
+#include "hal_time.h"
+#include "p25/p25_data.h"
+#include "dmr/dmrAirQueue.h"
+#include "dmr/dmrData.h"
+#include "dmr/ipGateway.h"
+#include "hostlink/hostlink_net.h"
+#endif
 #if CONFIG_P25_TRUNK
 #include "hal_time.h"
 #include "p25/p25_follow.h"
@@ -47,10 +55,20 @@ _Static_assert(RADIO_P25_TRUNK_HUNT == P25_FOLLOW_HUNT && RADIO_P25_TRUNK_CONTRO
 
 // What runs while P25 is on: the engine and, with the decoder, the voice path's queue and decoder memory. On a
 // trunked channel the follower too, and its set-up as the codeplug gives it, read before the voice path starts
+// On a conventional channel, packet data (in the follower's place: a channel is one or the other)
 typedef struct {
 	p25_engine_t eng;
-#if CONFIG_P25_TRUNK
+#if CONFIG_P25_TRUNK && CONFIG_P25_DATA
+	union {
+		p25_trunk_t trunk;
+		p25_data_t data;
+	};
+#elif CONFIG_P25_TRUNK
 	p25_trunk_t trunk;
+#elif CONFIG_P25_DATA
+	p25_data_t data;
+#endif
+#if CONFIG_P25_TRUNK
 	union {
 #if CONFIG_IMBE
 		p25_voice_mem_t voice;
@@ -149,12 +167,218 @@ static void nogo_keep(p25_trunk_t *t)
 }
 #endif
 
+#if CONFIG_P25_DATA
+// ── Packet data on a conventional channel (docs/spec/p25-data.md 7): the radio task's side ──
+static bool data_on;			// mem->data runs
+static uint8_t data_kind;		// p25_data_tx_kind_t of the transmission primed, NONE without one
+static bool data_went;			// ... and it started
+static uint32_t data_own;		// the radio's DMR ID: the host's and the radio's addresses (12.x, 13.x) come from it
+static dmrDataPacket_t *data_slot;	// the datagram being put together for the host
+
+static void data_cfg(const p25_engine_cfg_t *c, p25_data_cfg_t *d)
+{
+	memset(d, 0, sizeof(*d));
+	d->link.symmetric = !(set.data & RADIO_P25_DATA_FNE);
+	d->link.self = c->unit_id;
+	d->link.nac = c->tx_nac;
+	d->link.ss = c->talkaround ? P25_SS_TALKAROUND : P25_SS_UNKNOWN;
+	d->confirmed = !(set.data & RADIO_P25_DATA_UNCONFIRMED);
+}
+
+// A datagram's fragments straight into the queue to the host, as a DMR IP packet to our own ID (or to everyone): the
+// gateway then treats it as it does those (docs/spec/usb-network.md 3)
+static bool data_frag(bool first, bool last, bool group, uint32_t from, const uint8_t *data, uint16_t len, void *ctx)
+{
+	(void)ctx;
+	if (first) {
+		data_slot = hostlink_net_packet_slot();
+		if (data_slot != NULL)
+			data_slot->length = 0;
+	}
+	if (data_slot == NULL)
+		return false;
+	if (data_slot->length + len > DMR_DATA_MAX_PACKET) {
+		data_slot = NULL;
+		return false;
+	}
+	memcpy(data_slot->data + data_slot->length, data, len);
+	data_slot->length = (uint16_t)(data_slot->length + len);
+	if (last) {
+		data_slot->dpf = DMR_DPF_UNCONFIRMED;
+		data_slot->sap = DMR_SAP_IP;
+		data_slot->group = group;
+		data_slot->dst = group ? IPGW_ALL_CALL_ID : data_own;
+		data_slot->src = from;
+		data_slot->privacy.present = false;
+		hostlink_net_packet_commit();
+		data_slot = NULL;
+	}
+	return true;
+}
+
+// Raw user data: to the host's raw port, as DMR short data is
+static void data_raw(bool group, uint32_t from, const uint8_t *data, uint16_t len, void *ctx)
+{
+	dmrDataPacket_t *p = hostlink_net_packet_slot();
+
+	(void)ctx;
+	if (p == NULL || len > DMR_DATA_MAX_PACKET)
+		return;
+	memcpy(p->data, data, len);
+	p->length = len;
+	p->dpf = DMR_DPF_UNCONFIRMED;
+	p->sap = DMR_SAP_SHORT_DATA;
+	p->group = group;
+	p->dst = group ? IPGW_ALL_CALL_ID : data_own;
+	p->src = from;
+	p->privacy.present = false;
+	hostlink_net_packet_commit();
+}
+
+// The radio's address and the host's: what we answer ARP for
+static bool data_ours(uint32_t ip, void *ctx)
+{
+	(void)ctx;
+	return data_own != 0 && (ip == dmrDataIdAddress(false, data_own) || ip == dmrDataPeripheralAddress(data_own) ||
+				 ip == ipGatewayRadioIP() || ip == ipGatewayHostIP());
+}
+
+static const p25_data_hooks_t data_hooks = { data_frag, data_raw, data_ours, NULL };
+
+// From the provider's task: a packet's last block is in
+static void data_done(void *ctx)
+{
+	p25_data_rx_ready((p25_data_t *)ctx);
+}
+
+static void data_begin(const p25_engine_cfg_t *cfg, uint32_t own_id)
+{
+	p25_data_cfg_t dc;
+
+	data_cfg(cfg, &dc);
+	data_own = own_id & 0xFFFFFFu;
+	data_kind = P25_DATA_TX_NONE;
+	data_went = false;
+	data_slot = NULL;
+	p25_data_begin(&mem->data, &dc, &data_hooks, hal_millis());
+	p25_engine_data(&mem->eng, &mem->data.rx.pdu, data_done, &mem->data, &mem->data.rx_ready);
+	data_on = true;
+}
+
+// The air queue's bearer while packet data runs (docs/spec/p25-data.md 6)
+static bool bearer_active(void)
+{
+	return data_on;
+}
+
+static int bearer_send(const airqItem_t *it, uint32_t own)
+{
+	uint32_t src;
+
+	if (!data_on)
+		return 0;
+	if (it->kind == AIRQ_RAW)
+		return p25_data_send_raw(&mem->data, it->group, it->dst & 0xFFFFFFu, it->data, it->length);
+	// The source the gateway names (the radio's or the host's, else as it is), the destination unit by its ID, or
+	// through ARP when the gateway gave none (an address off the gateway's ranges)
+	src = it->srcIp == IPGW_AIR_SRC_OURS ? dmrDataIdAddress(false, own) :
+	      it->srcIp == IPGW_AIR_SRC_PERIPHERAL ? dmrDataPeripheralAddress(own) : it->srcIp;
+	return p25_data_send_ip(&mem->data, it->group, it->group ? 0 : it->dst & 0xFFFFFFu, src, it->dstIp, it->ttl,
+				it->protocol, it->data, it->length);
+}
+
+static bool bearer_busy(void)
+{
+	return data_on && p25_data_busy(&mem->data);
+}
+
+static bool bearer_ok(void)
+{
+	return data_on && p25_data_ok(&mem->data);
+}
+
+static const airqBearer_t bearer = { bearer_active, bearer_send, bearer_busy, bearer_ok };
+
+bool radio_p25_data_tick(uint32_t now_ms, bool channel_free)
+{
+	if (!data_on)
+		return false;
+	p25_data_tick(&mem->data, now_ms);
+	if (data_kind != P25_DATA_TX_NONE || p25_engine_tx_state(&mem->eng) != AIR_TX_IDLE)
+		return false;
+	// (a packet coming in holds the channel too)
+	if (mem->eng.rx.rx.in_pdu)
+		channel_free = false;
+	return p25_data_next(&mem->data, channel_free) != P25_DATA_TX_NONE;
+}
+
+bool radio_p25_data_start(void)
+{
+	p25_data_tx_kind_t k;
+	bool ok = false;
+
+	if (!data_on || p25_engine_tx_state(&mem->eng) != AIR_TX_IDLE)
+		return false;
+	k = p25_data_next(&mem->data, true);
+	if (k == P25_DATA_TX_RSP)
+		ok = p25_engine_tx_rsp(&mem->eng, &mem->data.rsp, mem->data.rsp_flags);
+	else if (k == P25_DATA_TX_SIDE)
+		ok = p25_engine_tx_pdu(&mem->eng, &mem->data.side);
+	else if (k == P25_DATA_TX_DATA)
+		ok = p25_engine_tx_pdu(&mem->eng, &mem->data.tx.pkt);
+	if (!ok) {
+		if (k != P25_DATA_TX_NONE)
+			p25_data_sent(&mem->data, k, false);
+		return false;
+	}
+	data_kind = (uint8_t)k;
+	data_went = false;
+	stats.data_bursts++;
+	return true;
+}
+
+void radio_p25_data_drop(void)
+{
+	if (data_on) {
+		p25_data_refused(&mem->data);
+		stats.data_refused++;
+	}
+}
+
+// The transmission primed for data is over (AIR_TX_DONE and the transmitter off), or never went
+static void data_tx_over(void)
+{
+	if (data_on && data_kind != P25_DATA_TX_NONE)
+		p25_data_sent(&mem->data, (p25_data_tx_kind_t)data_kind, data_went);
+	data_kind = P25_DATA_TX_NONE;
+	data_went = false;
+}
+
+static bool data_resolves(void)
+{
+	return data_on;
+}
+
+bool radio_p25_data_view(p25_data_stats_t *out)
+{
+	if (!data_on)
+		return false;
+	*out = mem->data.stats;
+	return true;
+}
+#endif
+
 void radio_p25_init(const hal_audio_t *audio)
 {
 	set = defaults;
 	mem = NULL;
 	nogo_n = 0;
 	nogo_full = false;
+#if CONFIG_P25_DATA
+	data_on = false;
+	airqSetBearer(&bearer);
+	ipGatewaySetAirResolves(data_resolves);
+#endif
 #if CONFIG_IMBE
 	p25VoiceInit(audio);
 #else
@@ -666,6 +890,10 @@ bool radio_p25_begin(const channel_t *ch, uint16_t number, uint32_t own_id)
 	if (trunk)
 		trunk_service(mem);
 #endif
+#if CONFIG_P25_DATA
+	if (!radio_p25_trunked())
+		data_begin(&cfg, own_id);
+#endif
 	memset(&call_base, 0, sizeof(call_base));
 	memset(&air_base, 0, sizeof(air_base));
 	rx_calls_base = tx_calls_base = filler_base = 0;
@@ -706,6 +934,11 @@ void radio_p25_end(void)
 		return;
 	}
 	p25_engine_end(&mem->eng);	// the provider calls nothing after its close
+#if CONFIG_P25_DATA
+	data_on = false;		// (the air queue's packet in hand ends as failed: bearer_busy is false now)
+	data_kind = P25_DATA_TX_NONE;
+	data_slot = NULL;
+#endif
 	p25_engine_view(&mem->eng, &ev);
 	count(&ev);
 	if (!radio_p25_trunked())
@@ -746,6 +979,14 @@ void radio_p25_apply(const channel_t *ch, uint16_t number, uint32_t own_id)
 	}
 	radio_p25_params(ch, number, own_id, &cfg);
 	p25_engine_set(&mem->eng, &cfg);
+#if CONFIG_P25_DATA
+	if (data_on) {
+		p25_data_cfg_t dc;
+
+		data_cfg(&cfg, &dc);
+		p25_data_set(&mem->data, &dc);
+	}
+#endif
 }
 
 // What the screen shows of the parameters: the NAC heard and what PTT calls. Those in force while the engine runs (a
@@ -868,7 +1109,13 @@ bool radio_p25_tx_prepare(void)
 
 bool radio_p25_tx_go(void)
 {
-	return mem != NULL && p25_engine_tx_go(&mem->eng);
+	bool ok = mem != NULL && p25_engine_tx_go(&mem->eng);
+
+#if CONFIG_P25_DATA
+	if (ok && data_kind != P25_DATA_TX_NONE)
+		data_went = true;
+#endif
+	return ok;
 }
 
 void radio_p25_tx_stop(void)
@@ -898,6 +1145,9 @@ void radio_p25_tx_clear(void)
 		voice_tx(false);
 		p25_engine_tx_clear(&mem->eng);
 	}
+#if CONFIG_P25_DATA
+	data_tx_over();
+#endif
 }
 
 const radio_air_ops_t radio_p25_air = {

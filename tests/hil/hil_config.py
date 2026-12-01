@@ -35,6 +35,9 @@ RIG = {
                              "(its inbound side; test_p25_trunk_tx)", True),
     "p25-voice-out-mhz": (float, "MHz: where a second bench transmitter plays the call the bench's control channel "
                                  "grants (the voice channel's outbound side; test_p25_trunk_rx)", True),
+    "p25-data-peer": (int, "the unit ID of a radio on --p25-mhz that takes P25 packet data from us and answers "
+                           "(test_p25_data_peer: a confirmed datagram it must acknowledge)", False),
+    "p25-data-peer-ip": (str, "that radio's IPv4 address: test_p25_data_peer resolves it with SCEP ARP first", False),
     "nxdn-mhz": (float, "MHz: the NXDN test frequency (the radio's VFO; test_nxdn_tx_off_air)", True),
     "noaa-mhz": (float, "MHz: a NOAA weather radio station heard at the rig (test_fm; receive only)", False),
     "vhf-fm-mhz": (float, "MHz: a VHF FM frequency the bench transmits on (test_fm: receive in the VHF band)", True),

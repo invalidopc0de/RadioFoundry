@@ -668,6 +668,9 @@ static void setTtl(uint8_t *f, uint8_t ttl)
 
 // Real IP addresses (docs/spec/usb-network.md 3.1): the host's TTL kept, the off-net route by the gateway ID, and from
 // the air an address that isn't the DMR ID's kept as it is
+static bool airResolvesNow;
+static bool airResolvesForTest(void) { return airResolvesNow; }
+
 static void testOffNet(void)
 {
 	uint8_t f[200];
@@ -730,7 +733,24 @@ static void testOffNet(void)
 	setTtl(f, 0);
 	in(f, n);
 	CHECK(air.calls == 6);
+	// An air that resolves addresses itself (P25's ARP): off-net unicast goes with ID 0, the address as it is,
+	// with or without a gateway ID; while it doesn't, the gateway ID decides as before
+	airResolvesNow = true;
+	ipGatewaySetAirResolves(airResolvesForTest);
+	in(f, hostUdp(f, GW_MAC, HOST_IP, OFF_NET, 5000, 161, text, sizeof(text)));
+	CHECK(air.calls == 7 && !air.group && air.dst == 0 && air.dstIp == OFF_NET && air.ttl == 63);
 	ipGatewaySetOffNetId(0);
+	in(f, hostUdp(f, GW_MAC, HOST_IP, OFF_NET, 5000, 161, text, sizeof(text)));
+	CHECK(air.calls == 8 && air.dst == 0 && air.dstIp == OFF_NET);
+	in(f, hostUdp(f, GW_MAC, HOST_IP, OFF_NET, IPGW_RAW_PORT, IPGW_RAW_PORT, text, sizeof(text)));
+	in(f, hostUdp(f, GW_MAC, HOST_IP, 0x7F000001u, 5000, 161, text, sizeof(text)));
+	CHECK(air.calls == 8 && raw.calls == 0);	// (still never raw data, nor addresses never routed)
+	in(f, hostUdp(f, GW_MAC, HOST_IP, IPGW_INDIVIDUAL_NET | 235, 5016, 5016, text, sizeof(text)));
+	CHECK(air.calls == 9 && air.dst == 235);	// (the ranges by their IDs)
+	airResolvesNow = false;
+	in(f, hostUdp(f, GW_MAC, HOST_IP, OFF_NET, 5000, 161, text, sizeof(text)));
+	CHECK(air.calls == 9);			// no gateway ID, and the air doesn't resolve: dropped
+	ipGatewaySetAirResolves(NULL);
 	air.calls = calls;
 
 	// From the air, to our ID for another address: we are its gateway, so the host gets it as it is

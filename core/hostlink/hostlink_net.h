@@ -38,6 +38,12 @@ void hostlink_net_set_air(const hostlink_net_air_t *air);
 // A packet the data service received (any task; copied): goes to the host when the network link is up. UDP to our
 // own DMR ID on a port a local service bound (ipGatewayUdpBindAir) goes to that service instead, link up or not
 void hostlink_net_packet(const dmrDataPacket_t *packet);
+// The same, put together in place (radio task): a packet received in pieces (P25 fragments, docs/spec/p25-data.md 5)
+// goes straight into the queue to the host. slot: the next free one (NULL: the queue is full, or the link not
+// started), to fill; commit: it is complete and goes as hostlink_net_packet's would. Nothing else may be queued between
+// the two
+dmrDataPacket_t *hostlink_net_packet_slot(void);
+void hostlink_net_packet_commit(void);
 
 // The host link task (hostlink.c): start once, then poll every pass while in network mode. bytes_in feeds UDP serial
 // bytes to the host link's protocol dispatch

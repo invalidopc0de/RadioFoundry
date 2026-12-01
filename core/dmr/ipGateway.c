@@ -51,6 +51,7 @@ DMR_DATA_BUFFER static uint8_t tx[IPGW_MAX_FRAME];
 static uint16_t ipId = 0;
 static uint16_t serialPeerPort = 0;		// host port of the serial protocol, 0 until the host has sent to IPGW_SERIAL_PORT
 static uint32_t fixedLink = 0;			// the radio's address on a fixed link, 0 = addressed by DMR ID
+static bool (*volatile airResolves)(void);	// ipGatewaySetAirResolves
 static volatile uint32_t offNetId = 0;	// the DMR ID off-net unicast goes to, 0 = dropped (set from the radio task)
 static ipGatewayLocalFn localTCP;			// the radio's own TCP, NULL without it
 static struct {
@@ -138,6 +139,11 @@ bool ipGatewaySetFixedLink(uint32_t radioIp)
 uint32_t ipGatewayFixedLink(void)
 {
 	return fixedLink;
+}
+
+void ipGatewaySetAirResolves(bool (*resolves)(void))
+{
+	airResolves = resolves;
 }
 
 void ipGatewaySetOffNetId(uint32_t id)
@@ -675,7 +681,7 @@ void ipGatewayEthernetIn(const uint8_t *frame, int length)
 		id = ID(PERIPHERAL, dst);
 		airIp = dmrDataPeripheralAddress(id);
 	}
-	else if ((offNetId != 0) && isOffNet(dst))
+	else if (((offNetId != 0) || ((airResolves != NULL) && airResolves())) && isOffNet(dst))
 	{
 		// Off-net unicast: to the gateway radio's ID, the real address in the full header. The radio routes it, so the
 		// TTL goes down by one and a packet at its last hop is dropped (no ICMP time exceeded: nothing is sent back)
@@ -686,7 +692,8 @@ void ipGatewayEthernetIn(const uint8_t *frame, int length)
 		ttl--;
 		group = false;
 		offNet = true;
-		id = offNetId;
+		// An air that resolves addresses takes the address itself (ID 0); else the gateway radio's ID
+		id = ((airResolves != NULL) && airResolves()) ? 0 : offNetId;
 		airIp = dst;
 	}
 	else

@@ -94,6 +94,21 @@ typedef struct
 
 typedef void (*airqDoneFn)(const airqItem_t *item, airqResult_t result);
 
+// Another air than the DMR data service's (docs/spec/p25-data.md 6): while active() says so (the channel is its mode),
+// the oldest packet goes to send() instead, with the same contract: true when taken, then read in place (item->data)
+// until busy() is false, and ok() says how it ended. False from send(): refused for now (busy, no channel to send
+// on), tried again until its wait is over; AIRQ_TOO_LONG ends one it can never carry. All in the radio task
+typedef struct
+{
+	bool (*active)(void);
+	// item: the packet's fields, data at item->data; ownId as airqTick has it. Returns 1 taken, 0 refused for now,
+	// -1 never (too long)
+	int (*send)(const airqItem_t *item, uint32_t ownId);
+	bool (*busy)(void);
+	bool (*ok)(void);
+} airqBearer_t;
+void airqSetBearer(const airqBearer_t *bearer);
+
 void airqInit(void);
 void airqSetDone(uint8_t owner, airqDoneFn done);
 bool airqPut(const airqItem_t *item);
