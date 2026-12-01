@@ -182,6 +182,16 @@ P25TRUNK := $(CORE)/p25/p25_tsbk.c $(CORE)/p25/p25_follow.c $(CORE)/p25/p25_engi
 p25TrunkTest: p25TrunkTest.c $(P25TRUNK) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h) $(ROOT)/hal/hal_air.h
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -o $@ p25TrunkTest.c $(P25TRUNK) -lm
 
+# P25 data packets: blocks, CRCs, packets through the transmit generator and the receiver (core/p25/p25_pdu.c)
+TESTS   += p25PduTest
+p25PduTest: p25PduTest.c $(CORE)/p25/p25_pdu.c $(CORE)/p25/p25_pdu.h $(CORE)/p25/p25_block.h $(P25) $(FEC)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_DATA=1 -o $@ p25PduTest.c $(CORE)/p25/p25_pdu.c $(P25) $(FEC)
+
+# P25 packet data link control: two stations on a lossy channel (core/p25/p25_llc.c)
+TESTS   += p25LlcTest
+p25LlcTest: p25LlcTest.c $(CORE)/p25/p25_llc.c $(CORE)/p25/p25_llc.h $(CORE)/p25/p25_pdu.c $(CORE)/p25/p25_pdu.h $(P25) $(FEC)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_DATA=1 -o $@ p25LlcTest.c $(CORE)/p25/p25_llc.c $(CORE)/p25/p25_pdu.c $(P25) $(FEC)
+
 # The P25 voice path: engine frames through the full-rate decoder to PCM blocks (core/p25/p25Voice.c)
 TESTS   += p25VoiceTest
 p25VoiceTest: p25VoiceTest.c $(CORE)/p25/p25Voice.c $(CORE)/p25/p25Voice.h $(MBE) $(wildcard $(CORE)/mbe/*.h) $(CORE)/dsp/miclimit.h
@@ -277,6 +287,8 @@ run: $(TESTS)
 	./nxdnTest | tail -1
 	./nxdnEngineTest | tail -1
 	./p25TrunkTest
+	./p25PduTest
+	./p25LlcTest
 	./p25VoiceTest
 	./hrc6000AirTest
 	./radioKeysTest

@@ -360,6 +360,11 @@
 #ifndef CONFIG_P25_TRUNK
 #define CONFIG_P25_TRUNK		0
 #endif
+// P25 packet data on conventional channels and IPv4 over it (docs/spec/p25-data.md): the IP gateway's air on a P25
+// channel
+#ifndef CONFIG_P25_DATA
+#define CONFIG_P25_DATA			0
+#endif
 #ifndef CONFIG_AIR_RAW
 #define CONFIG_AIR_RAW			0
 #endif
@@ -586,6 +591,9 @@
 #endif
 #if CONFIG_P25_TRUNK && !CONFIG_P25
 #error "CONFIG_P25_TRUNK needs CONFIG_P25"
+#endif
+#if CONFIG_P25_DATA && !(CONFIG_P25 && CONFIG_DMR_IP_GATEWAY)
+#error "CONFIG_P25_DATA needs CONFIG_P25 and CONFIG_DMR_IP_GATEWAY"
 #endif
 #if CONFIG_NXDN && !CONFIG_DMR
 #error "CONFIG_NXDN needs CONFIG_DMR (its voice is the DMR vocoder's)"
