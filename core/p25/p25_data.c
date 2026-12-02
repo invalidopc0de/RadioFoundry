@@ -252,7 +252,7 @@ static void got_arp(p25_data_t *d, const p25_llc_rx_out_t *o)
 
 	d->stats->arp_raw_len = (uint8_t)(o->frag_len < sizeof d->stats->arp_raw ? o->frag_len : sizeof d->stats->arp_raw);
 	memcpy(d->stats->arp_raw, o->frag, d->stats->arp_raw_len);
-	if (o->first != o->last || !p25_arp_parse(o->frag, o->frag_len, &reply, &sha, &spa, &tha, &tpa)) {
+	if (o->frag_first != o->frag_last || !p25_arp_parse(o->frag, o->frag_len, &reply, &sha, &spa, &tha, &tpa)) {
 		d->stats->arp_bad++;
 		return;
 	}
@@ -315,19 +315,19 @@ static void got_unit(p25_data_t *d)
 		return;
 	switch (o.sap) {
 	case P25_SAP_PACKET:
-		if (o.first && !got_ip_head(d, &o))
+		if (o.frag_first && !got_ip_head(d, &o))
 			return;
-		if (o.last)
+		if (o.frag_last)
 			d->stats->rx_datagrams++;
 		if (d->hooks.frag &&
-		    !d->hooks.frag(o.first, o.last, o.to == P25_LLID_ALL, o.from, o.frag, o.frag_len, d->hooks.ctx))
+		    !d->hooks.frag(o.frag_first, o.frag_last, o.to == P25_LLID_ALL, o.from, o.frag, o.frag_len, d->hooks.ctx))
 			d->stats->rx_host_refused++;
 		break;
 	case P25_SAP_ARP:
 		got_arp(d, &o);
 		break;
 	case P25_SAP_USER:
-		if (o.first && o.last && d->hooks.raw) {
+		if (o.frag_first && o.frag_last && d->hooks.raw) {
 			d->stats->rx_raw++;
 			d->hooks.raw(o.to == P25_LLID_ALL, o.from, o.frag, o.frag_len, d->hooks.ctx);
 		}

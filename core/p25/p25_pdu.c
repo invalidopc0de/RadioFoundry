@@ -157,13 +157,14 @@ static uint8_t data_octet(const p25_pdu_tx_t *t, uint16_t i)
 	if (i < t->ea)
 		return t->ea_hdr[i];
 	if (i < t->ea + t->len)
-		return p25_pdu_src_at(&t->src, (uint16_t)(t->off + i - t->ea));
+		return p25_pdu_src_at(&t->src, (uint16_t)(t->frag_at + i - t->ea));
 	if (i < end - 4)
 		return 0;
 	return (uint8_t)(t->crc >> (8 * (end - 1 - i)));
 }
 
-bool p25_pdu_tx_build(p25_pdu_tx_t *t, const p25_pdu_tx_hdr_t *h, const p25_pdu_src_t *src, uint16_t off, uint16_t len)
+bool p25_pdu_tx_build(p25_pdu_tx_t *t, const p25_pdu_tx_hdr_t *h, const p25_pdu_src_t *src, uint16_t frag_at,
+		      uint16_t len)
 {
 	uint8_t per = block_octets(h->confirmed), ea = h->ea ? (h->confirmed ? 4 : 12) : 0;
 	// The fragment with its second header (L), the blocks it takes with the CRC and the fewest pads (BAED-A 3.2.5
@@ -172,7 +173,7 @@ bool p25_pdu_tx_build(p25_pdu_tx_t *t, const p25_pdu_tx_hdr_t *h, const p25_pdu_
 	p25_pdu_hdr_t *hd = &t->hdr;
 	uint32_t crc = 0;
 
-	if (len > P25_PDU_FRAG_MAX || btf > 127 || off + len > src->n[0] + src->n[1])
+	if (len > P25_PDU_FRAG_MAX || btf > 127 || frag_at + len > src->n[0] + src->n[1])
 		return false;
 	memset(hd, 0, sizeof *hd);
 	hd->format = h->confirmed ? P25_PDU_FMT_CNF : P25_PDU_FMT_UNC;
@@ -189,7 +190,7 @@ bool p25_pdu_tx_build(p25_pdu_tx_t *t, const p25_pdu_tx_hdr_t *h, const p25_pdu_
 	hd->fsnf = h->confirmed ? h->fsnf : 0;
 	t->btf_full = (uint8_t)btf;
 	t->src = *src;
-	t->off = off;
+	t->frag_at = frag_at;
 	t->len = len;
 	t->ea = ea;
 	memset(t->ea_hdr, 0, sizeof t->ea_hdr);

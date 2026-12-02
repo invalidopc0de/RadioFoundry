@@ -23,9 +23,10 @@
 #define P25_DATA_TTL		64	// of the radio's own datagrams (the gateway's 0)
 
 typedef struct {
-	// A received datagram, or one fragment of a chain of them in order (first: drop what was partly put together;
-	// last: it is complete). group: to everyone. False: not taken (the chain goes)
-	bool (*frag)(bool first, bool last, bool group, uint32_t from, const uint8_t *data, uint16_t len, void *ctx);
+	// A received datagram, or one fragment of a chain of them in order (frag_first: drop what was partly put
+	// together; frag_last: it is complete). group: to everyone. False: not taken (the chain goes)
+	bool (*frag)(bool frag_first, bool frag_last, bool group, uint32_t from, const uint8_t *data, uint16_t len,
+		     void *ctx);
 	// Raw user data received (SAP 0, unconfirmed or confirmed)
 	void (*raw)(bool group, uint32_t from, const uint8_t *data, uint16_t len, void *ctx);
 	// An IPv4 address we answer ARP for (the radio's and the host's)

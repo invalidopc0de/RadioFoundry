@@ -131,11 +131,11 @@ static void took(station_t *s, const p25_llc_rx_out_t *o)
 {
 	if (!o->fragment)
 		return;
-	if (o->first)
+	if (o->frag_first)
 		s->asm_len = 0;
 	memcpy(s->asm_buf + s->asm_len, o->frag, o->frag_len);
 	s->asm_len = (uint16_t)(s->asm_len + o->frag_len);
-	if (!o->last)
+	if (!o->frag_last)
 		return;
 	s->msgs++;
 	s->last_len = s->asm_len;
@@ -373,7 +373,7 @@ static void test_asymmetric(void)
 	CHECK(su->tx.pkt.hdr.llid == A_ID && su->tx.pkt.hdr.sap == P25_SAP_PACKET && !su->tx.pkt.hdr.outbound,
 	      "inbound: our LLID, the real SAP");
 	send_data(&su->tx, &fne_rx, &of);
-	CHECK(of.fragment && of.first && of.last && of.frag_len == sizeof m && memcmp(of.frag, m, sizeof m) == 0 &&
+	CHECK(of.fragment && of.frag_first && of.frag_last && of.frag_len == sizeof m && memcmp(of.frag, m, sizeof m) == 0 &&
 	      of.from == 0, "the station has it");
 
 	// The station's outbound packet to us; our ACK is inbound with our LLID and X set
@@ -391,7 +391,7 @@ static void test_asymmetric(void)
 			at = (uint16_t)(at + n);
 		}
 		deliver(&su->rx, at, &os);
-		CHECK(os.fragment && os.last && os.frag_len == 40 && os.to == A_ID, "outbound packet taken");
+		CHECK(os.fragment && os.frag_last && os.frag_len == 40 && os.to == A_ID, "outbound packet taken");
 		CHECK(os.respond && os.rsp.kind == P25_RSP_ACK && os.rsp.llid == A_ID && os.rsp.x && !os.rsp.outbound,
 		      "inbound ACK");
 	}

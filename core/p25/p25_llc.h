@@ -54,7 +54,7 @@ typedef struct {
 	bool confirmed;
 	uint32_t dst;
 	uint8_t sap;
-	uint16_t len, off;	// the message and how much of it went in fragments before this one
+	uint16_t len, msg_done;	// the message and how much of it went in fragments before this one
 	uint16_t frag;		// the fragment in pkt
 	uint8_t fsn;		// of the fragment in pkt
 	uint8_t vs;		// V(S): N(S) of the last data packet
@@ -95,9 +95,10 @@ typedef struct {
 	p25_pdu_rsp_t rsp;
 	uint64_t flags;
 	// A fragment of a logical message, in sequence: frag_len octets at frag (valid until the next unit begins).
-	// first: it starts a message (drop any partly put together); last: it ends one. An only-in-chain one is both
+	// frag_first: it starts a message (drop any partly put together); frag_last: it ends one. An only-in-chain one is
+	// both
 	bool fragment;
-	bool first, last;
+	bool frag_first, frag_last;
 	const uint8_t *frag;
 	uint16_t frag_len;
 	uint32_t from, to;	// its source (0 when not carried: asymmetric) and destination LLID

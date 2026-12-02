@@ -53,6 +53,12 @@ A pointer the sources store into but that never holds a function of this build i
 A pointer with no store in sight is reported as unresolved. Unresolved calls don't fail the check, but each one could
 hide a deeper chain: add it to the table.
 
+Where a store's struct type can't be told (a value passed on through a field of another struct), the tool pools every
+field of that name, and what one field holds flows into the others. A new field with a common name (`off`, `first`)
+that carries data near a function pointer of the same name can then make an unrelated call look deep: a task goes
+over with a chain through `(pointer)` steps the code never takes. Compare the task's chain with `-v` before and after
+the change; renaming the new field to something specific (`frag_at`, `frag_first`) clears it.
+
 ### The table
 
 `tools/stack_check_edges.txt` holds what the sources and the graph can't show, for every board in one file:

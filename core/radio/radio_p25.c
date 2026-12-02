@@ -189,10 +189,11 @@ static void data_cfg(const p25_engine_cfg_t *c, p25_data_cfg_t *d)
 
 // A datagram's fragments straight into the queue to the host, as a DMR IP packet to our own ID (or to everyone): the
 // gateway then treats it as it does those (docs/spec/usb-network.md 3)
-static bool data_frag(bool first, bool last, bool group, uint32_t from, const uint8_t *data, uint16_t len, void *ctx)
+static bool data_frag(bool frag_first, bool frag_last, bool group, uint32_t from, const uint8_t *data, uint16_t len,
+		      void *ctx)
 {
 	(void)ctx;
-	if (first) {
+	if (frag_first) {
 		data_slot = hostlink_net_packet_slot();
 		if (data_slot != NULL)
 			data_slot->length = 0;
@@ -205,7 +206,7 @@ static bool data_frag(bool first, bool last, bool group, uint32_t from, const ui
 	}
 	memcpy(data_slot->data + data_slot->length, data, len);
 	data_slot->length = (uint16_t)(data_slot->length + len);
-	if (last) {
+	if (frag_last) {
 		data_slot->dpf = DMR_DPF_UNCONFIRMED;
 		data_slot->sap = DMR_SAP_IP;
 		data_slot->group = group;

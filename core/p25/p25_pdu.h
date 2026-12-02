@@ -111,9 +111,9 @@ typedef struct {
 	p25_pdu_hdr_t hdr;	// of the full packet
 	uint8_t btf_full;	// its data blocks
 	// The data blocks' octets, made as each block goes: the second header (ea octets), the fragment (len octets
-	// from octet off of src), pads, the packet CRC
+	// from octet frag_at of src), pads, the packet CRC
 	p25_pdu_src_t src;
-	uint16_t off, len;
+	uint16_t frag_at, len;
 	uint8_t ea;
 	uint8_t ea_hdr[12];
 	uint32_t crc;
@@ -128,8 +128,9 @@ typedef struct {
 	uint8_t dib[(P25_BLOCK_SYMS + 3) / 4];	// packed
 } p25_pdu_tx_t;
 
-// The packet for a fragment: len octets from octet off of src (at most P25_PDU_FRAG_MAX). False: too long
-bool p25_pdu_tx_build(p25_pdu_tx_t *t, const p25_pdu_tx_hdr_t *h, const p25_pdu_src_t *src, uint16_t off, uint16_t len);
+// The packet for a fragment: len octets from octet frag_at of src (at most P25_PDU_FRAG_MAX). False: too long
+bool p25_pdu_tx_build(p25_pdu_tx_t *t, const p25_pdu_tx_hdr_t *h, const p25_pdu_src_t *src, uint16_t frag_at,
+		      uint16_t len);
 // The same for a fragment in one piece
 bool p25_pdu_tx_build_buf(p25_pdu_tx_t *t, const p25_pdu_tx_hdr_t *h, const uint8_t *data, uint16_t len);
 // Start a transmission of it: the full packet (sel 0) or a selective retry of the blocks in sel (confirmed only)

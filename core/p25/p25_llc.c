@@ -33,12 +33,12 @@ static void finish(p25_llc_tx_t *t, p25_llc_result_t result)
 // The next fragment of the message as a data packet, ready to go
 static void next_fragment(p25_llc_tx_t *t)
 {
-	uint16_t left = (uint16_t)(t->len - t->off);
-	bool first = t->off == 0, last;
+	uint16_t left = (uint16_t)(t->len - t->msg_done);
+	bool first = t->msg_done == 0, last;
 	p25_pdu_tx_hdr_t h;
 
 	t->frag = left > P25_PDU_FRAG_MAX ? P25_PDU_FRAG_MAX : left;
-	last = t->off + t->frag == t->len;
+	last = t->msg_done + t->frag == t->len;
 	memset(&h, 0, sizeof h);
 	h.confirmed = t->confirmed;
 	h.ea = t->link.symmetric;
@@ -62,7 +62,7 @@ static void next_fragment(p25_llc_tx_t *t)
 		}
 		h.ns = t->vs;
 	}
-	p25_pdu_tx_build(&t->pkt, &h, &t->msg, t->off, t->frag);
+	p25_pdu_tx_build(&t->pkt, &h, &t->msg, t->msg_done, t->frag);
 	p25_pdu_tx_start(&t->pkt, t->link.nac, t->link.ss, 0);
 	t->txnum = 0;
 	t->state = P25_LLC_TX_READY;
@@ -77,7 +77,7 @@ bool p25_llc_tx_send(p25_llc_tx_t *t, uint32_t dst, uint8_t sap, bool confirmed,
 		return false;
 	t->msg = *msg;
 	t->len = len;
-	t->off = 0;
+	t->msg_done = 0;
 	t->dst = dst;
 	t->sap = sap;
 	t->confirmed = confirmed;
@@ -133,8 +133,8 @@ void p25_llc_tx_response(p25_llc_tx_t *t, const p25_pdu_rsp_t *r, uint64_t flags
 	t->stat_rsp_ok++;
 	if (r->kind == P25_RSP_ACK) {
 		t->syn = false;		// a resynchronization holds once answered (3.2.2)
-		t->off = (uint16_t)(t->off + t->frag);
-		if (t->off >= t->len)
+		t->msg_done = (uint16_t)(t->msg_done + t->frag);
+		if (t->msg_done >= t->len)
 			finish(t, P25_LLC_SENT);
 		else
 			next_fragment(t);
@@ -245,8 +245,8 @@ static void fragment(p25_llc_rx_t *r, p25_llc_rx_out_t *out, uint8_t fsnf, const
 		return;
 	}
 	out->fragment = true;
-	out->first = fsn == 0;
-	out->last = lic;
+	out->frag_first = fsn == 0;
+	out->frag_last = lic;
 	out->frag = data;
 	out->frag_len = len;
 	out->from = src;
