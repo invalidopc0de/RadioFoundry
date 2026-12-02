@@ -147,6 +147,7 @@ typedef struct {
 	uint8_t coasted;	// units in a row placed that way
 #if CONFIG_P25_TRUNK
 	bool trunk;		// trunking signaling (TSDU) and multi-block trunking packets are taken too (p25_tsbk.h)
+	bool tsdu;		// TSDUs alone are taken (a conventional channel's supplementary data); packets stay data
 #endif
 #if CONFIG_P25_DATA
 	// Packet data (p25_pdu.h, conventional channels): a packet's symbols go to pdu as they come in, and pdu_done is

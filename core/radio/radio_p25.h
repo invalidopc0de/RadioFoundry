@@ -95,6 +95,7 @@ typedef struct {
 	uint32_t trunk_bursts, trunk_burst_refused;
 	// Packet data transmissions (a packet, a response, an ARP message): keyed, and refused by the transmit checks
 	uint32_t data_bursts, data_refused;
+	uint32_t sd_bursts, sd_overflow;	// radio check and call alert blocks sent; received ones the queue lost
 } radio_p25_stats_t;
 
 #if CONFIG_P25
@@ -202,6 +203,11 @@ bool radio_p25_data_start(void);
 void radio_p25_data_drop(void);
 // Its counters, from power on (any task: a read that crosses a tick may mix; diagnostics only). True while it runs
 bool radio_p25_data_view(p25_data_stats_t *out);
+#if CONFIG_P25_SIGNALING
+// A call alert (alert) or radio check to unit dst on the P25 conventional channel (docs/spec/p25-signaling.md); its
+// result comes as the data service's event. Any task. False: not now (no conventional P25 channel, one waiting)
+bool radio_p25_sd_request(bool alert, uint32_t dst);
+#endif
 #if CONFIG_P25_TEXT
 // A text message on the P25 conventional channel (docs/spec/p25-data.md 10), to unit dst or (group) everyone; its result
 // comes as the data service's SMS event (sms_sent_elsewhere). Any task. False: not now (no packet data on this

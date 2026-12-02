@@ -32,6 +32,11 @@
 #include "p25/p25_text.h"
 #include "dmr/dmr_data_api.h"
 #endif
+#if CONFIG_P25_SIGNALING
+#include "p25/p25_sd.h"
+#include "p25/p25_block.h"
+#include "dmr/dmr_data_api.h"
+#endif
 #if CONFIG_P25_TRUNK
 #include "hal_time.h"
 #include "p25/p25_follow.h"
@@ -531,6 +536,94 @@ static void text_stop(void)
 }
 #endif
 
+#if CONFIG_P25_SIGNALING
+// Radio check and call alert on a conventional channel (docs/spec/p25-signaling.md). Blocks come in on the provider's
+// task (sd_unit) through a queue; the state machine, its requests and its transmissions are the radio task's
+#define SD_Q		4
+#define DATA_TX_SD	0x7Fu		// data_kind: a supplementary data block, not a p25_data_tx_kind_t
+static p25_sd_t sd;
+static bool sd_on;
+static uint8_t sd_q[SD_Q][P25_SD_BLOCK];
+static volatile uint8_t sd_qw, sd_qr;
+static struct {
+	volatile uint8_t want, done;
+	uint8_t what;
+	uint32_t dst;
+} sd_box;
+
+static void sd_unit(const p25_rx_unit_t *u, void *ctx)
+{
+	uint8_t blk[P25_SD_BLOCK];
+
+	(void)ctx;
+	if (u->duid != P25_DUID_TSDU)
+		return;
+	uint8_t n = u->nsyms <= p25_blocks_syms(1) ? 1 : u->nsyms <= p25_blocks_syms(2) ? 2 : 3;
+	for (uint8_t k = 0; k < n; k++) {
+		if (p25_block_get(u->air, k, blk) < 0)
+			continue;
+		if ((uint8_t)(sd_qw - sd_qr) >= SD_Q) {
+			stats.sd_overflow++;
+			return;
+		}
+		memcpy(sd_q[sd_qw % SD_Q], blk, P25_SD_BLOCK);
+		__atomic_signal_fence(__ATOMIC_SEQ_CST);
+		sd_qw++;
+	}
+}
+
+// The state machine's events as the data service's: the banners DMR's radio check and call alert have
+static void sd_event(uint8_t kind, uint32_t id, void *ctx)
+{
+	static const uint8_t map[] = {
+		[P25_SD_EV_ALERTED] = DMR_DATA_EV_CALL_ALERT,
+		[P25_SD_EV_CHECK_OK] = DMR_DATA_EV_RADIO_CHECK_OK,
+		[P25_SD_EV_CHECK_FAILED] = DMR_DATA_EV_RADIO_CHECK_FAILED,
+		[P25_SD_EV_ALERT_OK] = DMR_DATA_EV_CALL_ALERT_ACKED,
+		[P25_SD_EV_ALERT_FAILED] = DMR_DATA_EV_CALL_ALERT_FAILED,
+	};
+	(void)ctx;
+	if (kind < sizeof map && map[kind] != 0)
+		dmr_data_post_elsewhere(map[kind], id, hal_millis());
+}
+
+bool radio_p25_sd_request(bool alert, uint32_t dst)
+{
+	if (!sd_on || sd_box.want != sd_box.done || dst == 0)
+		return false;
+	sd_box.what = alert ? P25_SD_ALERT : P25_SD_CHECK;
+	sd_box.dst = dst & 0xFFFFFFu;
+	__atomic_signal_fence(__ATOMIC_SEQ_CST);
+	sd_box.want++;
+	return true;
+}
+
+// The radio task: blocks received, a request asked for, the timers. True: a block waits for the channel
+static bool sd_tick(uint32_t now_ms, bool channel_free)
+{
+	if (sd_qr != sd_qw) {
+		// The answers follow the radio's settings, as DMR's do (Settings > Connections)
+		static dmrDataSettings_t ds;	// static: off the radio task's stack
+		dmr_data_get_settings(&ds);
+		sd.answer_check = ds.radioCheckReply;
+		sd.answer_alert = ds.callAlertAck;
+	}
+	while (sd_qr != sd_qw) {
+		__atomic_signal_fence(__ATOMIC_SEQ_CST);
+		p25_sd_rx(&sd, sd_q[sd_qr % SD_Q], now_ms);
+		sd_qr++;
+	}
+	if (sd_box.want != sd_box.done) {
+		__atomic_signal_fence(__ATOMIC_SEQ_CST);
+		if (!p25_sd_request(&sd, sd_box.what, sd_box.dst, now_ms))
+			sd_event(sd_box.what == P25_SD_ALERT ? P25_SD_EV_ALERT_FAILED : P25_SD_EV_CHECK_FAILED,
+				 sd_box.dst, NULL);
+		sd_box.done = sd_box.want;
+	}
+	return p25_sd_tick(&sd, channel_free, now_ms);
+}
+#endif
+
 bool radio_p25_data_tick(uint32_t now_ms, bool channel_free)
 {
 	if (!data_on)
@@ -547,6 +640,10 @@ bool radio_p25_data_tick(uint32_t now_ms, bool channel_free)
 	// (a packet coming in holds the channel too)
 	if (mem->eng.rx.rx.in_pdu)
 		channel_free = false;
+#if CONFIG_P25_SIGNALING
+	if (sd_on && sd_tick(now_ms, channel_free))
+		return true;
+#endif
 	return p25_data_next(&mem->data, channel_free) != P25_DATA_TX_NONE;
 }
 
@@ -558,6 +655,20 @@ bool radio_p25_data_start(void)
 	if (!data_on || p25_engine_tx_state(&mem->eng) != AIR_TX_IDLE)
 		return false;
 	k = p25_data_next(&mem->data, true);
+#if CONFIG_P25_SIGNALING
+	// A block of ours (an answer owed first) after a packet's response, whose sender waits for it, before new data
+	const uint8_t *blk = (sd_on && k != P25_DATA_TX_RSP) ? p25_sd_next(&sd, hal_millis()) : NULL;
+	if (blk != NULL) {
+		if (!p25_engine_tx_burst(&mem->eng, blk)) {
+			p25_sd_sent(&sd, false, hal_millis());
+			return false;
+		}
+		data_kind = DATA_TX_SD;
+		data_went = false;
+		stats.sd_bursts++;
+		return true;
+	}
+#endif
 	if (k == P25_DATA_TX_RSP)
 		ok = p25_engine_tx_rsp(&mem->eng, &mem->data.rsp, mem->data.rsp_flags);
 	else if (k == P25_DATA_TX_SIDE || k == P25_DATA_TX_LOC)
@@ -577,6 +688,11 @@ bool radio_p25_data_start(void)
 
 void radio_p25_data_drop(void)
 {
+#if CONFIG_P25_SIGNALING
+	// The transmitter can't key: what of ours waited fails now, as it would on every retry
+	if (sd_on && p25_sd_next(&sd, hal_millis()) != NULL)
+		p25_sd_sent(&sd, false, hal_millis());
+#endif
 	if (data_on) {
 		p25_data_refused(&mem->data);
 		stats.data_refused++;
@@ -586,6 +702,12 @@ void radio_p25_data_drop(void)
 // The transmission primed for data is over (AIR_TX_DONE and the transmitter off), or never went
 static void data_tx_over(void)
 {
+#if CONFIG_P25_SIGNALING
+	if (data_kind == DATA_TX_SD) {
+		if (sd_on)
+			p25_sd_sent(&sd, data_went, hal_millis());
+	} else
+#endif
 	if (data_on && data_kind != P25_DATA_TX_NONE)
 		p25_data_sent(&mem->data, (p25_data_tx_kind_t)data_kind, data_went);
 	data_kind = P25_DATA_TX_NONE;
@@ -1154,6 +1276,20 @@ bool radio_p25_begin(const channel_t *ch, uint16_t number, uint32_t own_id)
 		p25_follow_begin(&t->f, &t->cfg, &follow_hooks, t, hal_millis());
 	}
 #endif
+#if CONFIG_P25_SIGNALING
+	// A conventional channel takes TSDUs too: radio check and call alert (docs/spec/p25-signaling.md)
+	p25_engine_hooks_t sh;
+	sd_on = false;
+	if (!trunk) {
+		sh = *hooks;
+		sh.rx_unit = sd_unit;
+		hooks = &sh;
+		cfg.tsdu = true;
+		sd_qw = sd_qr = 0;
+		sd_box.done = sd_box.want;
+		p25_sd_begin(&sd, cfg.unit_id, sd_event, NULL, hal_millis());
+	}
+#endif
 	if (!p25_engine_begin(&mem->eng, board.air, &cfg, hooks, NULL)) {
 #if CONFIG_P25_TRUNK
 		if (trunk)
@@ -1174,6 +1310,9 @@ bool radio_p25_begin(const channel_t *ch, uint16_t number, uint32_t own_id)
 #if CONFIG_P25_DATA
 	if (!radio_p25_trunked())
 		data_begin(&cfg, own_id);
+#endif
+#if CONFIG_P25_SIGNALING
+	sd_on = !trunk;
 #endif
 	memset(&call_base, 0, sizeof(call_base));
 	memset(&air_base, 0, sizeof(air_base));
@@ -1215,6 +1354,17 @@ void radio_p25_end(void)
 		return;
 	}
 	p25_engine_end(&mem->eng);	// the provider calls nothing after its close
+#if CONFIG_P25_SIGNALING
+	if (sd_on) {
+		sd_on = false;
+		p25_sd_end(&sd);	// a check or alert going fails: its banner says so
+		if (sd_box.want != sd_box.done) {
+			sd_box.done = sd_box.want;
+			sd_event(sd_box.what == P25_SD_ALERT ? P25_SD_EV_ALERT_FAILED : P25_SD_EV_CHECK_FAILED,
+				 sd_box.dst, NULL);
+		}
+	}
+#endif
 #if CONFIG_P25_TEXT
 	text_stop();
 #endif

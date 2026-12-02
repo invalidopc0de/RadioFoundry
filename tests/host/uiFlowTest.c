@@ -430,6 +430,13 @@ static const flow_t flows[] = {
 #endif
 	{ "8 radio check last caller", CALLER, "ctx 4", "checks=1", 2, false },
 	{ "8 radio check by name", "", "5 6 3 ctx 4", "checks=1", 5, false },
+#if CONFIG_P25_SIGNALING
+	// A P25 conventional channel: the same actions, as P25 supplementary data (p25-signaling.md), whatever DMR's data
+	// says; a trunked one refuses as DMR's do
+	{ "8 P25: radio check", "dlmode:p25 datadeny:not_dmr", "5 6 3 ctx 4", "checks=1", 5, false },
+	{ "8 P25: call alert", "dlmode:p25 datadeny:not_dmr", "5 6 3 ctx 5", "alerts=1", 5, false },
+	{ "8 P25: trunked refuses", "dlmode:p25 p25t:2 datadeny:not_dmr", "5 6 3 ctx 4", "checks=0", 5, false },
+#endif
 	// A channel that can't send data says why instead of sending; an encrypted one holds back text only
 	{ "8 radio check refused says why", "datadeny:aes_key " CALLER, "ctx 4", "checks=0 toast=AES_key_or_TX_disabled",
 	  2, false },

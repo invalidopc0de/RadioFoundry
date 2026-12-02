@@ -370,6 +370,10 @@
 #ifndef CONFIG_P25_LOCATION
 #define CONFIG_P25_LOCATION		0
 #endif
+// P25 radio check and call alert on conventional channels (core/p25/p25_sd.c, docs/spec/p25-signaling.md)
+#ifndef CONFIG_P25_SIGNALING
+#define CONFIG_P25_SIGNALING		0
+#endif
 // P25 text messages in user data (core/p25/p25_text.c, docs/spec/p25-data.md 10)
 #ifndef CONFIG_P25_TEXT
 #define CONFIG_P25_TEXT			0
@@ -611,6 +615,9 @@
 #endif
 #if CONFIG_P25_LOCATION && !CONFIG_P25_DATA
 #error "CONFIG_P25_LOCATION needs CONFIG_P25_DATA"
+#endif
+#if CONFIG_P25_SIGNALING && !(CONFIG_P25_DATA && CONFIG_P25_TRUNK && CONFIG_DMR_SIGNALING)
+#error "CONFIG_P25_SIGNALING needs CONFIG_P25_DATA, CONFIG_P25_TRUNK and CONFIG_DMR_SIGNALING"
 #endif
 #if CONFIG_P25_TEXT && !(CONFIG_P25_DATA && CONFIG_DMR_SMS)
 #error "CONFIG_P25_TEXT needs CONFIG_P25_DATA and CONFIG_DMR_SMS"

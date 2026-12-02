@@ -301,7 +301,7 @@ static void act_item(uint16_t i, ui_item_t *it)
 static bool data_ready(bool packet, char *buf, size_t len)
 {
 	const radio_view_t *v = ui_view();
-	if (packet && ui_svc_msg_on_p25())
+	if (packet ? ui_svc_msg_on_p25() : ui_svc_sig_on_p25())
 		return true;
 	uint8_t deny = packet ? v->packet_deny : v->data_deny;
 	if (deny == TXDENY_NONE)

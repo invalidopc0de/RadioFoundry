@@ -3067,6 +3067,14 @@ void sms_sent_elsewhere(uint32_t dst, bool group, dmr_sms_format_t format, const
 }
 #endif
 
+#if CONFIG_P25_SIGNALING
+void dmr_data_post_elsewhere(uint8_t kind, uint32_t id, uint32_t now_ms)
+{
+	now = now_ms;
+	post(kind, id);
+}
+#endif
+
 bool sms_send_confirmed(void)
 {
 	return sms.ack;

@@ -156,6 +156,10 @@ range.
 Your radio answers radio checks from others while **Settings > Connections > Answer radio checks** is on, the default.
 An answer is a short transmission the radio makes without you pressing PTT; turn the setting off if you don't want that.
 
+On a P25 conventional channel (where the radio has it, [feature matrix](../feature-matrix.md)) radio check and call
+alert work the same way, as the P25 standard sends them. The radio tries up to 6 times there, a fraction of a second
+apart, and only when the channel is free. Not on trunked P25 channels.
+
 Radio checks work both ways with commercial DMR portables. Radio checks between a newer and an older RadioFoundry
 build get no answer until both radios are updated.
 

@@ -43,6 +43,7 @@ typedef struct {
 	const uint8_t *silence;	// a voice frame of silence (P25_IMBE_BYTES), from the vocoder
 #if CONFIG_P25_TRUNK
 	bool trunk;		// trunking signaling is received too (a control channel, or a voice channel it granted)
+	bool tsdu;		// a conventional channel's TSDUs are received too (supplementary data): rx_unit gets them
 #endif
 } p25_engine_cfg_t;
 

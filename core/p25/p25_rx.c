@@ -29,6 +29,13 @@ static bool is_blocks(uint8_t duid)
 	return duid == P25_DUID_TSDU || duid == P25_DUID_PDU;
 }
 
+// The units this receiver reads as blocks: on a trunked channel TSDUs and trunking packets; on a conventional one with
+// supplementary data (rx->tsdu) TSDUs only, packets going to packet data
+static bool takes_blocks(const p25_rx_t *rx, uint8_t duid)
+{
+	return rx->trunk ? is_blocks(duid) : rx->tsdu && duid == P25_DUID_TSDU;
+}
+
 // The length of a unit of trunking blocks, which its NID does not give: a TSDU's blocks are read one at a time until
 // one says it is the last (a block whose CRC fails still gives its best guess of that flag), a packet's header block
 // says how many follow. Asked again (AIR_HEAD_AGAIN) as each block comes in
@@ -80,7 +87,7 @@ static uint16_t rx_head(const air_frame_t *f, void *ctx)
 
 #if CONFIG_P25_TRUNK
 	// Asked again for more of a unit of blocks: its NID was read the first time
-	if (f->nsyms > P25_HEAD_SYMS && rx->trunk && is_blocks(rx->cur_duid))
+	if (f->nsyms > P25_HEAD_SYMS && takes_blocks(rx, rx->cur_duid))
 		return blocks_head(f, rx->cur_duid);
 #endif
 #if CONFIG_P25_DATA
@@ -89,7 +96,7 @@ static uint16_t rx_head(const air_frame_t *f, void *ctx)
 #endif
 	errs = p25_nid_get(f->hard, &nac, &duid);
 #if CONFIG_P25_TRUNK
-	if (errs >= 0 && rx->trunk && is_blocks(duid)) {
+	if (errs >= 0 && takes_blocks(rx, duid)) {
 		if (rx->nac != P25_NAC_ANY && nac != rx->nac)
 			return 0;
 		rx->cur_nac = nac;
@@ -219,6 +226,7 @@ void p25_rx_init(p25_rx_t *rx, uint16_t nac, void (*unit)(const p25_rx_unit_t *u
 	rx->coasted = 0;
 #if CONFIG_P25_TRUNK
 	rx->trunk = false;
+	rx->tsdu = false;
 #endif
 #if CONFIG_P25_DATA
 	rx->pdu = NULL;

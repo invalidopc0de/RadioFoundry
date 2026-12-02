@@ -18,6 +18,7 @@ Past bugs, by subsystem: [gotchas.md](gotchas.md). Contributors read [docs/dev](
 | [aprs.md](aprs.md) | APRS on FM and over DMR |
 | [position.md](position.md) | The radio's position: sources, settings, who reads it |
 | [p25-location.md](p25-location.md) | P25 Tier 1 location: positions as NMEA in packet data, sent and shown on the calls heard |
+| [p25-signaling.md](p25-signaling.md) | P25 radio check and call alert on conventional channels, the contact actions DMR has |
 | [satellite.md](satellite.md) | PC-managed orbital data, satellite passes and Doppler frequency compensation |
 | [ui.md](ui.md) | The user interface as built: screens, keys, the drawing layer ([docs/ux](../ux/) has the design) |
 

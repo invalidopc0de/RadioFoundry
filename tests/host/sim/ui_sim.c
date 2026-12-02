@@ -2275,6 +2275,14 @@ bool ui_svc_msg_reply(uint16_t i, const char *text)
 {
 	return i < n_inbox && ui_svc_msg_send(inbox[i].m.src, false, text);
 }
+bool ui_svc_sig_on_p25(void)
+{
+#if CONFIG_P25_SIGNALING
+	return view.ch.mode == RADIO_MODE_P25 && view.ch.kind != CODEPLUG_KIND_P25_TRUNK;
+#else
+	return false;
+#endif
+}
 bool ui_svc_msg_on_p25(void)
 {
 #if CONFIG_P25_TEXT

@@ -11,7 +11,7 @@
 #include "dmr/dmr_data_api.h"
 #include "codeplug/codeplug.h"
 #include "hal_time.h"
-#if CONFIG_P25_TEXT
+#if CONFIG_P25_TEXT || CONFIG_P25_SIGNALING
 #include "codeplug/codeplug_modes.h"
 #endif
 
@@ -72,7 +72,7 @@ bool ui_svc_msg_delete(uint16_t i)
 	return sms_inbox_delete(i);
 }
 
-#if CONFIG_P25_TEXT
+#if CONFIG_P25_TEXT || CONFIG_P25_SIGNALING
 // On a P25 conventional channel text goes as P25 user data text (docs/spec/p25-data.md 10): to a unit, or a group
 // message to everyone (the format has no talk group)
 static bool p25_here(void)
@@ -86,6 +86,15 @@ static bool p25_here(void)
 bool ui_svc_msg_on_p25(void)
 {
 #if CONFIG_P25_TEXT
+	return p25_here();
+#else
+	return false;
+#endif
+}
+
+bool ui_svc_sig_on_p25(void)
+{
+#if CONFIG_P25_SIGNALING
 	return p25_here();
 #else
 	return false;
@@ -132,11 +141,19 @@ uint8_t ui_svc_ars_state(void)
 bool ui_svc_radio_check(uint32_t id)
 {
 	check_sent_ms = hal_millis();
+#if CONFIG_P25_SIGNALING
+	if (p25_here())
+		return radio_p25_sd_request(false, id);	// P25 conventional (docs/spec/p25-signaling.md)
+#endif
 	return dmr_signal_radio_check(id);
 }
 
 bool ui_svc_call_alert(uint32_t id)
 {
+#if CONFIG_P25_SIGNALING
+	if (p25_here())
+		return radio_p25_sd_request(true, id);
+#endif
 	return dmr_signal_call_alert(id);
 }
 

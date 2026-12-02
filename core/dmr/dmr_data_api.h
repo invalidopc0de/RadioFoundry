@@ -76,6 +76,12 @@ void sms_inbox_put(uint32_t src, uint32_t dst, bool group, dmr_sms_format_t form
 void sms_sent_elsewhere(uint32_t dst, bool group, dmr_sms_format_t format, const char *text, bool ok, uint32_t now_ms);
 #endif
 
+#if CONFIG_P25_SIGNALING
+// A radio check or call alert event from another air (P25: DMR_DATA_EV_CALL_ALERT, _ACKED, _FAILED,
+// RADIO_CHECK_OK, _FAILED), announced as the service's own. The radio task; now_ms its hal_millis
+void dmr_data_post_elsewhere(uint8_t kind, uint32_t id, uint32_t now_ms);
+#endif
+
 // --- CSBK signaling ---
 bool dmr_signal_call_alert(uint32_t dst);
 bool dmr_signal_radio_check(uint32_t dst);

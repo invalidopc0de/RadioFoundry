@@ -183,6 +183,13 @@ P25TRUNK := $(CORE)/p25/p25_tsbk.c $(CORE)/p25/p25_follow.c $(CORE)/p25/p25_engi
 p25TrunkTest: p25TrunkTest.c $(P25TRUNK) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h) $(ROOT)/hal/hal_air.h
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_HEARD=1 -o $@ p25TrunkTest.c $(P25TRUNK) -lm
 
+# P25 conventional radio check and call alert (CONFIG_P25_SIGNALING)
+TESTS   += p25SdTest
+p25SdTest: p25SdTest.c $(CORE)/p25/p25_sd.c $(CORE)/p25/p25_sd.h $(CORE)/p25/p25_block.c $(CORE)/p25/p25_unit.c $(FEC)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_DMR=1 -DCONFIG_DMR_SIGNALING=1 \
+		-DCONFIG_DMR_IP_GATEWAY=1 -DCONFIG_P25_DATA=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_SIGNALING=1 \
+		-o $@ p25SdTest.c $(CORE)/p25/p25_sd.c $(CORE)/p25/p25_block.c $(CORE)/p25/p25_unit.c $(FEC)
+
 # P25 text messages in user data (CONFIG_P25_TEXT)
 TESTS   += p25TextTest
 p25TextTest: p25TextTest.c $(CORE)/p25/p25_text.c $(CORE)/p25/p25_text.h
@@ -318,6 +325,7 @@ run: $(TESTS)
 	./p25HeardTest
 	./p25LocTest
 	./p25TextTest
+	./p25SdTest
 	./p25VoiceTest
 	./hrc6000AirTest
 	./radioKeysTest
@@ -800,7 +808,8 @@ TESTS   += uiFlowTestSatellite
 
 uiFlowTest: uiFlowTest.c $(UIDEPS)
 	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_HEARD=1 -DCONFIG_P25_DATA=1 \
-		-DCONFIG_P25_LOCATION=1 -DCONFIG_P25_TEXT=1 -DCONFIG_NXDN=1 -o $@ uiFlowTest.c $(UIAPP) -lz
+		-DCONFIG_P25_LOCATION=1 -DCONFIG_P25_TEXT=1 -DCONFIG_P25_SIGNALING=1 -DCONFIG_NXDN=1 \
+		-o $@ uiFlowTest.c $(UIAPP) -lz
 
 # The same flows built as a radio with only a monochrome screen builds them (CONFIG_UI_COLOR=n): no color rows;
 # without a translation (CONFIG_LANG_ES=n): the Language screen dims Spanish; and with the backlight tests
