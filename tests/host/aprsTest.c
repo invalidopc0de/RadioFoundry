@@ -713,6 +713,43 @@ static void test_nmea(void)
 	const char *ws = "$GPRMC,010203,A,3352.1300,S,15112.5600,W,0.0,,010125,,*3B";
 	ok = nmea_parse(ws, strlen(ws), &f);
 	CHECK(ok && f.lat < 0 && f.lon < -1500000000, "south west ok=%d %d %d", ok, f.lat, f.lon);
+
+	// GLL and VTG (P25 location reports, p25-location.md 3)
+	const char *gll = "$GPGLL,4916.45,N,12311.12,W,225444,A,*1D";
+	CHECK(nmea_parse(gll, strlen(gll), &f) && f.kind == NMEA_GLL && f.fix && f.utc_hms == 225444, "gll");
+	CHECK(f.lat == 492741666 && f.lon == -1231853333, "gll pos %d %d", f.lat, f.lon);
+	const char *gllv = "$GPGLL,,,,,,V,N*64";
+	ok = nmea_parse(gllv, strlen(gllv), &f);
+	CHECK(ok && f.kind == NMEA_GLL && !f.fix, "gll void (ok=%d)", ok);
+	const char *vtg = "$GPVTG,054.7,T,034.4,M,005.5,N,010.2,K*48";
+	CHECK(nmea_parse(vtg, strlen(vtg), &f) && f.kind == NMEA_VTG && !f.fix && f.course10 == 547 &&
+	      f.speed_kn10 == 55, "vtg %u %u", f.course10, f.speed_kn10);
+
+	// Built: any body with its checksum, and GGA from a position, read back
+	char line[NMEA_LINE_MAX + 1];
+	size_t n = nmea_build(line, sizeof line, "PP25,1234567,");
+	CHECK(n == 19 && strcmp(line, "$PP25,1234567,*37\r\n") == 0, "build: %s", line);
+	CHECK(nmea_build(line, 10, "PP25,1234567,") == 0, "build: too small");
+	n = nmea_build_gga(line, sizeof line, 481173000, 115166666, 545, 123519, 1);
+	CHECK(n > 0 && strcmp(line, "$GPGGA,123519.000,4807.0380,N,01131.0000,E,1,,,545.0,M,,,,*2A\r\n") == 0,
+	      "gga built: %s", line);
+	CHECK(nmea_parse(line, n, &f) && f.kind == NMEA_GGA && f.fix && f.lat == 481173000 && f.lon == 115166666 &&
+	      f.alt_dm == 5450 && f.utc_hms == 123519, "gga back %d %d %d", f.lat, f.lon, f.alt_dm);
+	// South, west, no time, no altitude, a minute that rounds up to the next degree
+	n = nmea_build_gga(line, sizeof line, -339999999, -1511999999, INT32_MIN, 0xFFFFFFFFu, 1);
+	CHECK(n > 0 && strncmp(line, "$GPGGA,,3400.0000,S,15112.0000,W,1,,,,M,,,,*", 44) == 0, "gga sw: %s", line);
+	CHECK(nmea_parse(line, n, &f) && f.lat == -340000000 && f.lon == -1512000000 && !f.utc_valid &&
+	      f.alt_dm == INT32_MIN, "gga sw back %d %d", f.lat, f.lon);
+	// Every position round trips within the 4 decimals of a minute (1.85 m; 1e-7 degree is 1.1 cm)
+	for (int32_t lat = -900000000; lat <= 900000000; lat += 123456789) {
+		for (int32_t lon = -1800000000; lon <= 1800000000; lon += 234567891) {
+			n = nmea_build_gga(line, sizeof line, lat, lon, -12, 10203, 2);
+			ok = n > 0 && nmea_parse(line, n, &f);
+			int32_t dl = f.lat - lat, dn = f.lon - lon;
+			CHECK(ok && dl < 17 && dl > -17 && dn < 17 && dn > -17 && f.alt_dm == -120,
+			      "round trip %d %d: %s", lat, lon, line);
+		}
+	}
 }
 
 // --- nmea_parse_unchecked: DMR APRS on UDP 10110 (#401), tested by classes (EP), edges (BVA) and properties (PBT) ---

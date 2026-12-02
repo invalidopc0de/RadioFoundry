@@ -340,7 +340,8 @@ bool position_now(int32_t *lat, int32_t *lon, uint32_t *err_m, bool *dmr_gps, ui
 void position_nmea(const char *s, size_t n, bool gps, uint32_t now_ms)
 {
 	nmea_fix_t x;
-	bool pos = nmea_parse(s, n, &x);
+	// RMC and GGA: the board GPS and the host send those (GLL and VTG are for P25 reports, p25-location.md)
+	bool pos = nmea_parse(s, n, &x) && (x.kind == NMEA_RMC || x.kind == NMEA_GGA);
 #if !CONFIG_GPS
 	if (gps) {
 		return;
