@@ -209,6 +209,47 @@ void p25_iden_encode(const p25_iden_t *i, uint8_t out[P25_CP_IDEN_LEN])
 	out[17] = i->type == P25_IDEN_TDMA ? i->slots : 0u;
 }
 
+#if CONFIG_DMR
+_Static_assert(P25_CP_GROUPS_MAX == CODEPLUG_LIST_LEN, "a trunked channel follows its whole RX group list");
+#endif
+
+// The talk groups of the channel's RX group list other than its own talk group (4): group contacts, the all-call
+// contact as talk group 65535; private contacts and repeats are left out. Not inlined: the list stays off the frame
+// of the caller, on the radio task's deepest path
+static void __attribute__((noinline)) trunk_groups(const channel_t *ch, p25_trunk_cfg_t *out)
+{
+#if CONFIG_DMR
+	listen_list_t list;
+	contact_t c;
+	if (ch->listen_list == 0u || !codeplug_listen_list(ch->listen_list, &list)) {
+		return;
+	}
+	for (uint8_t i = 0; i < list.count && i < CODEPLUG_LIST_LEN; i++) {
+		if (!codeplug_contact(list.contacts[i], &c)) {
+			continue;
+		}
+		uint16_t tg;
+		if (c.type == CONTACT_ALL_CALL) {
+			tg = (uint16_t)P25_CP_TG_ALL;
+		} else if (c.type == CONTACT_GROUP && c.id >= 1u && c.id <= 0xFFFFu) {
+			tg = (uint16_t)c.id;
+		} else {
+			continue;
+		}
+		bool have = tg == out->talk_group;
+		for (uint8_t k = 0; k < out->ngroups && !have; k++) {
+			have = out->groups[k] == tg;
+		}
+		if (!have) {
+			out->groups[out->ngroups++] = tg;
+		}
+	}
+#else
+	(void)ch;
+	(void)out;
+#endif
+}
+
 bool p25_trunk_load(uint16_t number, const channel_t *ch, p25_trunk_cfg_t *out)
 {
 	uint8_t b[24 + CODEPLUG_SYS_HDR];
@@ -247,6 +288,7 @@ bool p25_trunk_load(uint16_t number, const channel_t *ch, p25_trunk_cfg_t *out)
 	bool unit;
 	talk_target(ch, &tg, &unit);
 	out->talk_group = unit ? (uint16_t)P25_CP_TG_DEFAULT : (uint16_t)tg;
+	trunk_groups(ch, out);
 	uint8_t p[1 + CODEPLUG_TAG_HEAD_MAX];
 	int n = codeplug_tag_params(number, ch, p, 1);
 	out->follow_all = n >= 1 && (p[0] & P25_TCH_FOLLOW_ALL) != 0;

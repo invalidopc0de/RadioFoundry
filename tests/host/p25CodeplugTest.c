@@ -360,7 +360,37 @@ static void test_trunk_load(void)
 	      cfg.ctl[2].rx_hz == 851500000 && cfg.ctl_site[2] == 1);
 	CHECK(cfg.iden_set == 0x0009 && cfg.iden[0].tx_offset_hz == -45000000 && cfg.iden[3].type == P25_IDEN_TDMA &&
 	      cfg.iden[3].slots == 2);
-	CHECK(cfg.follow_all && cfg.talk_group == P25_CP_TG_DEFAULT && cfg.fallback == 20);
+	CHECK(cfg.follow_all && cfg.talk_group == P25_CP_TG_DEFAULT && cfg.fallback == 20 && cfg.ngroups == 0);
+
+	// The RX group list (4): its talk groups besides the channel's own, the all-call contact as 65535; private contacts,
+	// talk groups past 16 bits and repeats are left out
+	static const struct { const char *name; uint32_t id; uint8_t type; } cs[] = {
+		{ "Main", 100, CONTACT_GROUP }, { "Ops", 201, CONTACT_GROUP }, { "Joe", 5555, CONTACT_PRIVATE },
+		{ "Wide", 70000, CONTACT_GROUP }, { "All", 0xFFFFFF, CONTACT_ALL_CALL }, { "Ops again", 201, CONTACT_GROUP },
+		{ "Fire", 300, CONTACT_GROUP },
+	};
+	listen_list_t ll = { .name = "County", .count = 0 };
+	for (uint16_t i = 0; i < sizeof cs / sizeof cs[0]; i++) {
+		contact_t k = { .id = cs[i].id, .type = cs[i].type };
+		strcpy(k.name, cs[i].name);
+		CHECK(codeplug_set_contact((uint16_t)(i + 1), &k));
+		ll.contacts[ll.count++] = (uint16_t)(i + 1);
+	}
+	CHECK(codeplug_set_listen_list(3, &ll));
+	c.contact = 1;
+	c.listen_list = 3;
+	CHECK(codeplug_set_channel(21, &c) && codeplug_channel(21, &c) && c.kind == CODEPLUG_KIND_P25_TRUNK);
+	CHECK(p25_trunk_load(21, &c, &cfg) && cfg.talk_group == 100);
+	CHECK(cfg.ngroups == 3 && cfg.groups[0] == 201 && cfg.groups[1] == P25_CP_TG_ALL && cfg.groups[2] == 300);
+	// No TX contact: the list's first group talks, the rest are followed with it
+	c.contact = 0;
+	CHECK(codeplug_set_channel(21, &c) && codeplug_channel(21, &c));
+	CHECK(p25_trunk_load(21, &c, &cfg) && cfg.talk_group == 100 && cfg.ngroups == 3 && cfg.groups[0] == 201);
+	// A list that's gone: none
+	CHECK(codeplug_delete_listen_list(3));
+	CHECK(p25_trunk_load(21, &c, &cfg) && cfg.ngroups == 0 && cfg.talk_group == P25_CP_TG_DEFAULT);
+	c.listen_list = 0;
+	CHECK(codeplug_set_channel(21, &c) && codeplug_channel(21, &c));
 
 	// The channel's own "no fallback"; a fallback renamed under the system: none
 	t.flags = P25_TAG_NO_FALLBACK;

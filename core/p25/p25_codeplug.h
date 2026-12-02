@@ -111,9 +111,10 @@ void p25_iden_encode(const p25_iden_t *i, uint8_t out[P25_CP_IDEN_LEN]);
 #define P25_TAG_NO_FALLBACK	0x10u	// tag flag (a kind bit): no fallback on this channel
 
 // What following a system needs: the system, its sites' control channels in hunt order, the plan; the channel's
-// talk group, whether it follows every group, the fallback
+// talk group, its RX group list's, whether it follows every group, the fallback
 #define P25_CP_CTL_MAX		16u
 #define P25_CP_IDEN_MAX		16u
+#define P25_CP_GROUPS_MAX	32u	// CODEPLUG_LIST_LEN
 typedef struct {
 	p25_tsys_t sys;
 	uint32_t unit_id;
@@ -125,6 +126,8 @@ typedef struct {
 	p25_iden_t iden[P25_CP_IDEN_MAX];
 	uint16_t talk_group;
 	bool follow_all;
+	uint8_t ngroups;
+	uint16_t groups[P25_CP_GROUPS_MAX];	// the RX group list's talk groups other than talk_group, followed too
 	uint16_t fallback;		// channel number, 0 = none
 } p25_trunk_cfg_t;
 // Channel number's set-up from its tag, its system and its record ch; false when it isn't a live P25 trunked channel

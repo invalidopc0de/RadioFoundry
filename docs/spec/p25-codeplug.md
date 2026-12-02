@@ -155,5 +155,7 @@ channel's own fallback, else the system's; kind bit 4: no fallback on this chann
 |---|---|---|
 | 0 | 1 | Bit 0: follow every group of the system; clear: the talk group and the RX group list only. Bits 1-7: 0 |
 
-The talk group is the record's contact, the groups followed its RX group list (group IDs 1-65535). Following every
+The talk group is the record's contact, the groups followed its RX group list (group IDs 1-65535; the all-call
+contact is talk group 65535; private contacts and group IDs past 65535 are left out, and so is the talk group itself;
+`p25_trunk_load`'s `groups`, [p25-trunking.md](p25-trunking.md) 6). Following every
 group is the channel's choice, so one system can have a channel that follows all and others that follow a few.
