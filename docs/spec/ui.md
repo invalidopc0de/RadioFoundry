@@ -39,9 +39,17 @@ to the pixel, the board paints the insets when that color changes, and captures 
 240x320i10x5 11, at 128x64 5; the 160 px class shows 5 of them while a wide language is in use, whose lines are 16 px
 high (2.5). The 240 px class keeps 6 px between rows and a separate title row;
 `uiSim --layout` fails a class whose row pitch drops below these. A narrow portrait panel (120x160) keeps the 128 px
-class's small font (24 characters a line) and takes the 160 px class's channel and talk target fonts. Home's Activity region shows the last caller on two lines
-(name, then "TG 91 11s ago") where it has the rows for them, else one line where the name gives way first; a single
-line ("No calls heard yet") is centered in the region. While a hardware option is pending (`board_hwopt_pending`: one
+class's small font (24 characters a line) and takes the 160 px class's channel and talk target fonts. Home's Activity region, idle, lists the calls heard
+(`ui_calls.c`): every reception in every mode and on every channel, newest first, one a row, as many as the region
+holds, kept until power off (8 at most). A row is who and where as the mode tells it ("Q1ABC Joe TG 91", "Joe @ Main
+Ops", "ID 1234 @ TG 1", "FM signal", "AM signal"; the mode's word, "DMR call", until the caller is known), with "<channel
+name>: " (else "<number>: ") in front for a call on another channel than the one on screen, and its age on the right.
+A reception is the squelch open or a digital call coming in, not the squelch held open by hand (monitor); it is noted
+when it ends. The same text on the same channel again moves its row up. The age gives way first ("12s ago" to "12s",
+alike on every row), then the channel's name to its number, then the text is cut. The newest row is in the text
+color, the others dimmed; an APRS message newer than the newest call takes the first row. Before anything was heard:
+the last caller on two lines (name, then "TG 91 11s ago") on DMR, else one line ("No calls heard yet", "Last activity
+Xm ago"), a single line centered in the region. While a hardware option is pending (`board_hwopt_pending`: one
 the board asks for, or one waiting for a restart) the idle region says so first, in the warning color ("Set: Board
 revision", or "Restart to apply"), with "Transmit waits for it" under it where there is a second line, and the hint
 row gives the place to set it ("Settings>Advanced>Hardware") or "Turn the radio off and on". PTT then shows the same

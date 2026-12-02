@@ -156,7 +156,20 @@ static const flow_t flows[] = {
 	{ "P25 home: encrypted", "dlmode:p25", "p25rx:3101234,7,e", "shows=Encrypted:_not_played hides=ID_3101234", 0,
 	  false },
 	{ "P25 home: another talk group", "dlmode:p25", "p25rx:3101234,7,o", "shows=Other_TG:_not_played", 0, false },
-	{ "P25 home: the call ends", "dlmode:p25 p25rx:3101234,7", "p25rxend", "screen=home hides=ID_3101234", 0, false },
+	// The call ends: Home lists it with the calls heard (ui.md 2.1), the meter gone
+	{ "P25 home: the call ends", "dlmode:p25 p25rx:3101234,7", "p25rxend", "screen=home hides=dBm shows=ID_3101234_@_TG_7",
+	  0, false },
+	// Home's calls heard: every mode, newest first, as many rows as fit; another channel's named; the squelch held
+	// open by hand isn't a call
+	{ "Home calls: a DMR call", "", "call:9991234,91,g", "screen=home shows=TG_91", 0, false },
+	// (the newest row only: a one-row Home shows just it; wait for the reply window to close)
+	{ "Home calls: newest first", "call:9991234,91,g", "call:9995678,0,p wait:12000", "screen=home shows=_to_you", 0,
+	  false },
+	{ "Home calls: the same caller again moves up", "call:9991234,91,g call:9995678,0,p", "call:9991234,91,g wait:12000",
+	  "screen=home shows=TG_91", 0, false },
+	{ "Home calls: FM", "down", "fmrx fmrxend", "screen=home shows=FM_signal hides=Last_activity", 0, false },
+	{ "Home calls: another channel's named", "down fmrx fmrxend", "up", "screen=home shows=:_FM_signal", 1, false },
+	{ "Home calls: monitor isn't a call", "down", "mondown monup", "screen=home hides=FM_signal", 1, false },
 	// Dual watch with A on P25: the pane names the mode, no tone or bandwidth for it
 	{ "P25 dual watch: A in P25", "dlmode:p25", "quick 7", "dual=1 sel=A shows=P25 hides=No_tone hides=12.5k", 2, false },
 #if CONFIG_P25_TRUNK

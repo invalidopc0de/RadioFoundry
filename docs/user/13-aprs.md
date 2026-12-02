@@ -105,8 +105,8 @@ turned it on) passes packets on. Messages from internet stations (an APRS messag
 through a nearby iGate. They appear under the sender's callsign, and the acknowledgment goes back to that sender.
 
 When a message arrives, a banner ("APRS message from &lt;callsign&gt;") appears on the home screen for about 8 seconds.
-The home screen's last-activity area also shows the sender's callsign and how long ago the message came in, in place
-of the usual "Last activity Xm ago".
+The home screen's activity area also shows the sender's callsign and how long ago the message came in, on its first
+line while the message is newer than the last call heard.
 
 - It listens only on the APRS frequency, in FM, and the tuned frequency must equal the APRS **Frequency** exactly.
   On other FM channels nothing is decoded.

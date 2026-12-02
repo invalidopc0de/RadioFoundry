@@ -213,6 +213,21 @@ void ui_draw_bottom(const ui_state_t *s, const char *hint);
 // The banner, if one is up, over the lower part of the screen
 void ui_draw_banner(const ui_state_t *s);
 
+// The calls heard for Home's activity (ui_calls.c, ui.md 2.1): every mode and channel, newest first, kept until power
+// off. ui_calls_tick follows the radio view every UI tick
+#define UI_CALLS_MAX	8	// more than the tallest Home's activity shows
+typedef struct {
+	uint32_t ms;		// when it ended (the last over of the same caller)
+	uint16_t chan;		// its channel's number (0 with vfo)
+	bool vfo;
+	char name[CODEPLUG_NAME_LEN + 1];	// that channel's name, "VFO"
+	char text[40];		// who and where: "Joe TG 91", "Joe @ Main Ops", "ID 1234 @ TG 1", "FM signal"
+} ui_call_t;
+uint8_t ui_calls_count(void);
+const ui_call_t *ui_calls_get(uint8_t i);
+void ui_calls_tick(const radio_view_t *v, uint32_t now);
+void ui_calls_clear(void);
+
 // One row of a list screen
 #define UI_ITEM_DIM	0x01u	// not available here (shown, explained on SELECT)
 #define UI_ITEM_TEMP	0x02u	// a temporary change: dot

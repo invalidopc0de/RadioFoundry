@@ -2195,6 +2195,100 @@ static void draw_dmr_call(const radio_view_t *v, const ui_state_t *s)
 }
 #endif
 
+// One call line: the text on the left, its age on the right. The age gives way first ("12s ago", then "12s"; from
+// age_level, so every row's age reads alike), then the text's own shorter form (another channel's number for its
+// name), then the text is cut. Returns the age level the text fit whole with, -1 none. draw false: only measures
+static int call_row(const font_t *f, int y, int w, const char *text, const char *age, int age_level, color_t c,
+		    bool draw)
+{
+	char a[24], t[64], fit[48];
+	bool tmore = true;
+	for (int tl = 0; tmore; tl++) {
+		gfx_text_alt(text, tl, t, sizeof t, &tmore);
+		bool amore = true;
+		for (int al = age_level; amore; al++) {
+			gfx_text_alt(age, al, a, sizeof a, &amore);
+			int aw = gfx_text_width(f, a);
+			if (gfx_text_width(f, t) + f->w + aw <= w) {
+				if (draw) {
+					gfx_text(f, w - aw, y, a, ui_col.dim);
+					gfx_text(f, 0, y, t, c);
+				}
+				return tl == 0 ? al : -1;
+			}
+		}
+	}
+	// Nothing fits whole: the shortest age, the text cut to the rest
+	if (draw) {
+		int aw = gfx_text_width(f, a);
+		gfx_text(f, w - aw, y, a, ui_col.dim);
+		gfx_text_fit(f, text, w - aw - f->w, fit, sizeof fit);
+		gfx_text(f, 0, y, fit, c);
+	}
+	return -1;
+}
+
+// Activity on Home, idle, once anything was heard: the calls heard, newest first, one a row, as many as the area holds
+// (ui_calls.c): "Joe TG 91  12s ago", "Simplex: FM signal  2m" for another channel than this one. An APRS message
+// newer than the newest call takes the first row. The newest in the text color, the rest dimmed, as dual watch's list
+static void draw_calls(const radio_view_t *v, const ui_state_t *s, int y)
+{
+	const font_t *sm = ui_layout.small;
+	int w = gfx_width();
+	int rows = ui_layout.activity_h / sm->h;
+	char line[96], fit[48], age[24];
+	sbuf_t b;
+	if (rows <= 1) {
+		rows = 1;
+		y += (ui_layout.activity_h - sm->h) / 2;
+	}
+	int row = 0;
+#if CONFIG_APRS_RX
+	aprs_view_t aprs_v;
+	const ui_call_t *top = ui_calls_get(0);
+	if (ui_svc_aprs_view(&aprs_v) && aprs_v.last_msg_ms != 0 && top != NULL &&
+	    (int32_t)(aprs_v.last_msg_ms - top->ms) > 0) {
+		sb_init(&b, line, sizeof line);
+		sb_str(&b, TR(APRS_ACTIVITY_LAST_MSG, "APRS: "));
+		sb_str(&b, aprs_v.last_msg_from);
+		sb_chr(&b, ' ');
+		sb_age(&b, s->now_ms - aprs_v.last_msg_ms);
+		gfx_text_fit(sm, line, w, fit, sizeof fit);
+		gfx_text(sm, 0, y, fit, ui_col.fg);
+		row++;
+	}
+#endif
+	// Two passes: the first finds whether every row's text fits whole beside the long age; else every age is short
+	int age_level = 0;
+	for (int pass = 0; pass < 2; pass++) {
+		int r = row;
+		for (uint8_t i = 0; i < ui_calls_count() && r < rows; i++, r++) {
+			const ui_call_t *c = ui_calls_get(i);
+			// Another channel's: its name, else its number where the name doesn't fit ("Valley repeater: FM
+			// signal", "7: FM signal")
+			sb_init(&b, line, sizeof line);
+			bool here = c->vfo == v->vfo && (c->vfo || c->chan == v->channel_number);
+			if (!here) {
+				sb_str(&b, TEXT_ALT_OPEN);
+				sb_str(&b, c->name);
+				sb_str(&b, ": " TEXT_ALT_NEXT);
+				if (c->vfo)
+					sb_str(&b, "VFO");
+				else
+					sb_u32(&b, c->chan, 1);
+				sb_str(&b, ": " TEXT_ALT_CLOSE);
+			}
+			sb_str(&b, c->text);
+			sb_init(&b, age, sizeof age);
+			sb_age(&b, s->now_ms - c->ms);
+			int got = call_row(sm, y + r * sm->h, w, line, age, age_level, r == 0 ? ui_col.fg : ui_col.dim,
+					   pass == 1);
+			if (pass == 0 && got != 0)
+				age_level = 1;
+		}
+	}
+}
+
 #if CONFIG_AIR
 // A P25 or NXDN call coming in (air_call): whether one is heard now, and its fields
 typedef struct {
@@ -2374,6 +2468,10 @@ static void draw_activity(const radio_view_t *v, const ui_state_t *s)
 			break;
 		}
 #endif
+		if (ui_calls_count() > 0) {
+			draw_calls(v, s, y);
+			break;
+		}
 #if CONFIG_DMR
 		if (v->ch.mode == RADIO_MODE_DMR && v->dmr.active) {
 			draw_last_heard(v, s, y);	// hear all shows as "All" in the chips and in the hint

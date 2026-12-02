@@ -1974,6 +1974,7 @@ void ui_app_init(void)
 	ui_dual_reset();
 #endif
 	recent_n = 0;
+	ui_calls_clear();
 #if CONFIG_DMR
 	recent_seen_ms = 0;
 	recent_tx = false;
@@ -2618,6 +2619,7 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
 	}
 	zone_queued = queued;
 #endif
+	ui_calls_tick(v, now_ms);
 #if CONFIG_DMR
 	recent_update(v);
 	// "DMR modem off" only once it's been off a while: a channel or mode change (APRS on FM and back, a retune)

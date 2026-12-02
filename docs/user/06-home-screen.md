@@ -17,7 +17,7 @@ is OK.
 | Channel | The channel number and name, as large as they fit. In the VFO: the frequency |
 | Talk target | DMR: an arrow and where **PTT** goes, a talkgroup or person, as "TG 91 World"; a name too long to fit is cut ("TG 201 Main O…") before the name is dropped. FM channel: the frequency the channel listens on, then a repeater's offset when the row has room ("147.060 MHz +600k"), with no arrow. On FM, while you hold **PTT**, and in the VFO (where the large frequency is the receive frequency), an arrow and the transmit frequency. Trunked P25 channel: what the radio is doing ([P25 trunked channels](07-channels-zones-vfo.md#p25-trunked-channels)), and "RX only", in the warning color, while it waits on a system it can't transmit on. During the reply window: a return arrow in a filled box, and a countdown. To read the talkgroup's name first ("World TG 91"), turn on **Settings > Display > Talkgroup name first**, or give a side key **TG name / number** (Settings > Keys) |
 | Chips | DMR: timeslot, color code, "Rpt" on a repeater channel, power (the signal bars show when the repeater is heard). FM: tone, bandwidth, power, squelch level |
-| Activity | Idle: the last station heard and how long ago, or "No calls heard yet". A setting the radio needs before it can transmit comes first, in the warning color ("Set: Board revision", or "Restart to apply"), with the hint row saying where to set it. Receiving or transmitting: see below |
+| Activity | Idle: the calls heard, newest first, as many as fit, in every mode: "Q1ABC Joe TG 91 12s", "Joe @ Main Ops 2m", "Valley rpt: FM signal 5m" (a call on another channel starts with its name). Before anything was heard: "No calls heard yet". A setting the radio needs before it can transmit comes first, in the warning color ("Set: Board revision", or "Restart to apply"), with the hint row saying where to set it. Receiving or transmitting: see below |
 | Hint row | What the nearest keys do now |
 
 A field changed for now (a temporary change) is drawn in a highlight color on Home, and the hint row says
@@ -62,8 +62,18 @@ listen to), "Encrypted: not played" and "No codec: voice off". Hold **Monitor** 
 
 On FM, the activity region shows "Receiving" while the squelch is open, or "Squelch open" (monitor).
 
-Idle on a P25 channel, the activity region shows the last call heard, as on DMR: "Joe" and "@ Fire Disp 12s ago"
-([Calls heard](07-channels-zones-vfo.md#calls-heard)).
+Idle, the activity region lists the calls heard since the radio was switched on, newest first, as many as fit (one on
+a small screen, several on a tall one), from every channel and mode:
+
+- DMR: the caller and the talkgroup ("Q1ABC Joe TG 91"), or " to you" / " private".
+- P25: the caller and the talkgroup by name where the radio has them ("Joe @ Main Ops",
+  [Calls heard](07-channels-zones-vfo.md#calls-heard)), else their numbers ("ID 1234 @ TG 1").
+- NXDN: "ID 1234 @ TG 1".
+- FM and AM: "FM signal", "AM signal".
+
+A call on another channel than the one on screen starts with that channel's name, or its number where the name doesn't
+fit ("Valley rpt: FM signal", "7: FM signal"). The same caller again on the same channel moves its line up rather than
+adding one. Opening the squelch by hand (monitor) isn't a call. On the right, how long ago the call ended.
 
 ## Transmitting
 
