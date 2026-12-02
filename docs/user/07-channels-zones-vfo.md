@@ -381,6 +381,25 @@ The configured system identity still has to match; receive-only operation never 
 - Phase 2 (TDMA) voice channels are not followed, and are unlikely ever to be: the radios' RF transceiver components
   can't send or receive Phase 2's modulation (H-CPM, H-DQPSK).
 - Scan skips these channels and dual watch doesn't take them: a trunked channel follows its system instead.
+
+#### Calls heard
+
+On a radio that lists them ([feature matrix](../feature-matrix.md)), **OK**, **3** (Recent) on a P25 trunked channel
+opens **Calls heard**: the calls to the talkgroups the channel follows, newest first, one row per person and
+talkgroup.
+
+| Row | Means |
+|---|---|
+| Joe @ Fire Disp 12s ago | Joe talked on Fire Disp 12 seconds ago. Names come from your contacts, and a person's from the DMR ID database too |
+| 1234567 @ TG 201 1m ago | No name for either: the unit ID and the talkgroup number |
+| ? @ TG 201 | The radio joined the call late and hasn't learned who talks yet |
+| 3105555 @ Main Ops Encrypted 2m | The call was encrypted: not played ("ENC" where the screen is narrow) |
+| 3101234 @ TG 300 Missed 5m | The system put the call on a channel this radio can't receive (Phase 2, or one it doesn't know): not played |
+
+The same person on the same talkgroup again moves their row to the top. The list holds the last 12 and stays while
+you use other channels. Another trunked channel starts its own list, and switching the radio off clears it. Idle on the
+channel, Home's activity line shows the newest row.
+
 - Explicit network/site status acquisition has also been checked on a live system in receive-only mode.
 - The editor treats a system with a blocked network ID as listen only as soon as its WACN or system ID is typed. A
   notice under the identity fields names the WACN or system ID that matched, and **Transmit** locks to "Never (listen

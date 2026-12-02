@@ -605,6 +605,35 @@ bool radio_get_zone_pos(uint16_t *zone, uint16_t *pos, uint16_t *size);
 // must be short and take no other lock
 void radio_with_t3_view(void (*fn)(const radio_t3_view_t *x, void *ctx), void *ctx);
 #endif
+#if CONFIG_P25_HEARD
+// The calls heard on a P25 trunked channel (docs/spec/p25-trunking.md 10) with the names the codeplug and the DMR ID
+// database give them: the rows of p25_heard.h, each pointing into a table of names (one per ID, so a talk group's
+// name isn't repeated on every row)
+#define RADIO_P25_HEARD_MAX	12	// P25_HEARD_MAX
+#define RADIO_P25_HEARD_NAMES	(2 * RADIO_P25_HEARD_MAX)
+#define RADIO_P25_HEARD_NONE	0xFFu	// a row's name index: no ID
+typedef struct {
+	uint32_t src;		// the talker's unit ID, 0 not known yet
+	uint32_t ms;		// when last heard (hal_millis)
+	uint16_t tg;
+	uint8_t flags;		// P25_HEARD_*
+	uint8_t src_name, tg_name;	// index in names, RADIO_P25_HEARD_NONE without an ID
+} radio_p25_heard_row_t;
+typedef struct {
+	uint32_t id;		// 0: a free entry
+	bool group;
+	char name[CODEPLUG_NAME_LEN + 1];	// "" when the ID has none
+} radio_p25_heard_name_t;
+typedef struct {
+	uint16_t seq;		// moves on with every change
+	uint8_t n;
+	radio_p25_heard_row_t row[RADIO_P25_HEARD_MAX];	// newest first
+	radio_p25_heard_name_t names[RADIO_P25_HEARD_NAMES];
+} radio_p25_heard_view_t;
+// Runs fn on the calls heard as published with the view, under its lock (no copy: they are 0.7 KB); fn must be short
+// and take no other lock
+void radio_with_p25_heard(void (*fn)(const radio_p25_heard_view_t *x, void *ctx), void *ctx);
+#endif
 // Bumped on every visible change, so the UI can redraw only when needed
 uint32_t radio_view_serial(void);
 

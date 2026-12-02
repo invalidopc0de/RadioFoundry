@@ -383,3 +383,27 @@ of a live control channel settles them.
 | The system service broadcast's layout | view only |
 | The four flag bits ahead of the system ID in RFSS and adjacent site status | kept as sent, not used |
 | The multi-block packet header: format in octet 0, SAP in octet 1, MFID in octet 2, blocks to follow in octet 6, opcode in octet 7 | recognized and counted; one-block explicit network/RFSS bodies also validated and decoded |
+
+## 10. Calls heard
+
+Switch: `CONFIG_P25_HEARD` (with `CONFIG_P25_TRUNK`). A trunked channel lists the calls it heard, newest first, as
+"talker @ talk group". Every call to a group the channel follows is listed, whether it was played or not.
+
+| Part | Does |
+|---|---|
+| Follower (`p25_follow_hooks_t.heard`) | reports each call to a group it follows (`talk_group`, `groups`, or every group): the grant followed, refused as encrypted (`P25_HEARD_ENC`), or on a channel it can't use, TDMA or an unknown identifier (`P25_HEARD_MISSED`). A call joined on an update has no talker yet; the voice channel's link control reports it once. A call found encrypted on the voice channel is reported again as encrypted. Unit to unit calls, other groups and a grant's repeats are not reported |
+| Table (`core/p25/p25_heard.c`) | 12 rows of talker, talk group, flags and time. The same talker and group again moves its row to the top. A talker learned later goes on the group's row that had none. A report without a talker refreshes the group's newest row. Full: the oldest row goes |
+| Radio core (`radio_p25.c`) | holds the table in RAM (about 300 bytes with its copy). The hook writes it inside the follower; the radio task copies it while it is inside the follower itself (7). Kept while other channels run; another trunked channel starts its own; cleared at power on |
+| Names (`radio_sm_p25_heard`) | the radio task names each new ID as a call does (`find_name`: the channel's contacts, then all contacts, then, for a talker, the DMR ID database), once: a table of 24 names keeps the answers while their rows are listed, so a list of a dozen talkers doesn't read the flash on every change. A codeplug change names them all again. Published with the view (`radio_with_p25_heard`, about 0.8 KB; the radio task builds it in a copy of its own) |
+| UI | Menu > Recent on a trunked P25 channel opens Calls heard (`p25-heard`): a row per call, "Joe @ Fire Disp" or "1234567 @ TG 201" (a name where the codeplug or the DMR ID database has one, "?" for a talker not known yet), the age on the right, after "Encrypted" ("ENC" where narrow) or "Missed" for a call not played. Home's idle activity line shows the newest row as DMR's shows its last call |
+| Debug link | the `p25_heard` section ([debuglink.md](debuglink.md) 3.7) |
+
+Cost: about 2.3 to 2.5 KB of flash and 2.25 KB of RAM, by radio ([feature matrix](../feature-matrix.md)).
+
+Which groups a trunked channel follows: its talk group, its RX group list's talk groups (the all-call contact is
+talk group 65535; private contacts and talk groups past 65535 are left out), or every group when the channel says so.
+
+Tests: `p25HeardTest` (the table), `p25TrunkTest` (`testFollowHeard`: what the follower reports), `p25CodeplugTest`
+(the RX group list read into `groups`), `radioCoreTestP25T` (`test_p25_heard`: a list group followed and played, the
+rows and their names, a name read once, another group neither followed nor listed, the list kept across a channel
+change, the debug link section) and `uiFlowTest` (the screen, Home's line, Recent on DMR unchanged).

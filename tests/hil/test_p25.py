@@ -61,6 +61,11 @@ that isn't "any"; printed). For FOLLOW_WAIT_S it watches for a call it follows: 
 failed: traffic is the system's. Leaving the channel stops the follower (`p25t.on=0`). Skipped without
 CONFIG_P25_TRUNK, and where the board can't carry P25 (the channel stays parked).
 
+test_p25_heard (opt-in: --p25-trunk-channel NAME; nothing is sent): the same channel, until the follower follows a call
+(FOLLOW_WAIT_S; none in that time skips: traffic is the system's). The call must then be the newest of the calls heard
+(p25-trunking.md 10): `p25h.0.tg` its talk group, and once the call's talker is known (`p25t.src`), `p25h.0.src` it,
+within HEARD_WAIT_S. The rows are printed with their names. Skipped without CONFIG_P25_HEARD.
+
 test_p25_trunk_tx (opt-in: --allow-rf --allow-service-stop --allow-codeplug-write --p25-cc-mhz MHz --p25-cc-in-mhz MHz
 --p25-voice-mhz MHz; the bench and the radio transmit): the channel on view is made a stored P25 trunked channel over
 CPS (p25-codeplug.md 3, channel-modes.md 7): its record the stand-in on the control channel pair, a tag of kind 3 with
@@ -701,6 +706,50 @@ def test_p25_trunk_follow(radio, pytestconfig):
         radio.restore(snap)
     if radio.view(["channel"]).get("ch.kind") != str(KIND_P25_TRUNK):
         radio.wait_for(lambda x: x.get("p25t.on") == "0", 3.0, sections=("p25_trunk",), what="the follower stopped")
+
+
+HEARD_WAIT_S = 5.0
+
+
+@pytest.mark.feature("p25_heard")
+def test_p25_heard(radio, pytestconfig):
+    name = rig(pytestconfig, "p25-trunk-channel")
+    if "P25_HEARD" not in radio.features():
+        skip("not_built", "built without CONFIG_P25_HEARD")
+    p25_ready(radio)
+    snap = radio.snapshot()
+    try:
+        select_named(radio, name)
+        ch = radio.view(["core", "channel"])
+        if ch.get("ch.kind") != str(KIND_P25_TRUNK):
+            skip("state", f"channel {name!r} is kind {ch.get('ch.kind')}, not a P25 trunked one")
+        if ch.get("mode") != "p25":
+            skip("no_hw", "the channel is parked: the board's air interface can't carry P25")
+        radio.wait_for(lambda x: x.get("p25t.on") == "1" and x.get("p25t.state") == "2", CC_WAIT_S,
+                       sections=("p25_trunk",), what="the follower on the system's control channel")
+        follows0 = as_int(trunk_view(radio).get("p25t.follows")) or 0
+        end = time.time() + FOLLOW_WAIT_S
+        followed = None
+        while time.time() < end and followed is None:
+            v = trunk_view(radio)
+            if (as_int(v.get("p25t.follows")) or 0) > follows0 and v.get("p25t.unit_call") == "0":
+                followed = v
+            time.sleep(0.5)
+        if followed is None:
+            skip("state", f"no group call followed in {FOLLOW_WAIT_S:.0f} s: the system had no traffic")
+        tg = followed.get("p25t.tg")
+        v = radio.wait_for(lambda x: x.get("p25h.0.tg") == tg, HEARD_WAIT_S, sections=("p25_heard",),
+                           what=f"TG {tg} the newest call heard")
+        src = trunk_view(radio).get("p25t.src")
+        if src not in (None, "0"):
+            v = radio.wait_for(lambda x: x.get("p25h.0.tg") == tg and x.get("p25h.0.src") == src, HEARD_WAIT_S,
+                               sections=("p25_heard",), what=f"its talker {src} on the row")
+        print(f"\ncalls heard: {v.get('p25h.n')}")
+        for i in range(as_int(v.get("p25h.n")) or 0):
+            print(f"  {v.get(f'p25h.{i}.src_name') or v.get(f'p25h.{i}.src')} @ "
+                  f"{v.get(f'p25h.{i}.tg_name') or 'TG ' + str(v.get(f'p25h.{i}.tg'))} (flags {v.get(f'p25h.{i}.flags')})")
+    finally:
+        radio.restore(snap)
 
 
 # --- A trunked channel with transmit on, against a control channel the bench plays (p25-trunking.md 5, 8) ---

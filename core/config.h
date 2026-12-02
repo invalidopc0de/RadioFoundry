@@ -365,6 +365,11 @@
 #ifndef CONFIG_P25_DATA
 #define CONFIG_P25_DATA			0
 #endif
+// P25 trunked calls heard: "unit @ talk group" for each call to a followed group, on the Calls heard screen
+// (core/p25/p25_heard.c)
+#ifndef CONFIG_P25_HEARD
+#define CONFIG_P25_HEARD		0
+#endif
 #ifndef CONFIG_AIR_RAW
 #define CONFIG_AIR_RAW			0
 #endif
@@ -594,6 +599,9 @@
 #endif
 #if CONFIG_P25_DATA && !(CONFIG_P25 && CONFIG_DMR_IP_GATEWAY)
 #error "CONFIG_P25_DATA needs CONFIG_P25 and CONFIG_DMR_IP_GATEWAY"
+#endif
+#if CONFIG_P25_HEARD && !CONFIG_P25_TRUNK
+#error "CONFIG_P25_HEARD needs CONFIG_P25_TRUNK"
 #endif
 #if CONFIG_NXDN && !CONFIG_DMR
 #error "CONFIG_NXDN needs CONFIG_DMR (its voice is the DMR vocoder's)"

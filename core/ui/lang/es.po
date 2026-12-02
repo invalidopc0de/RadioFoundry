@@ -1863,6 +1863,21 @@ msgid "PTT talk  # more  Back"
 msgstr "PTT hablar  # más  Atrás"
 
 #: core/ui/ui_menus.c
+msgctxt "RECENT_VALUE_ENCRYPTED"
+msgid "Encrypted"
+msgstr "Encriptada"
+
+#: core/ui/ui_menus.c
+msgctxt "RECENT_VALUE_MISSED"
+msgid "Missed"
+msgstr "Perdida"
+
+#: core/ui/ui_menus.c
+msgctxt "TITLE_CALLS_HEARD"
+msgid "Calls heard"
+msgstr "Llamadas recibidas"
+
+#: core/ui/ui_menus.c
 msgctxt "ZONE_ROW_CREATE"
 msgid "Create New Zone"
 msgstr "Crear zona nueva"

@@ -407,7 +407,7 @@ static void h_tune(uint32_t hz, uint8_t what, uint32_t id, void *ctx)
 	tune_pending = true;
 }
 static void h_fallback(void *ctx) { (void)ctx; nfallback++; }
-static const p25_follow_hooks_t fhooks = { h_tune, h_fallback, NULL };
+static const p25_follow_hooks_t fhooks = { h_tune, h_fallback, NULL, NULL };
 
 static void mk_net(uint8_t b[P25_TSBK_BYTES], uint32_t wacn, uint16_t sysid)
 {
@@ -751,6 +751,116 @@ static void testFollowHand(void)
 	CHECK(view(&f).state == P25_FOLLOW_OFF, "off");
 }
 
+// The calls heard (the heard hook): every call to a group followed, the talker as soon as it is known, why a call
+// wasn't played; nothing for other groups or unit to unit calls
+static struct { uint16_t tg; uint32_t src; uint8_t flags; } heards[32];
+static unsigned nheards;
+static void h_heard(uint16_t tg, uint32_t src, uint8_t flags, void *ctx)
+{
+	(void)ctx;
+	if (nheards < 32)
+		heards[nheards++] = (typeof(heards[0])){ tg, src, flags };
+}
+static const p25_follow_hooks_t hhooks = { h_tune, NULL, NULL, h_heard };
+
+static bool heard_is(unsigned i, uint16_t tg, uint32_t src, uint8_t flags)
+{
+	return i < nheards && heards[i].tg == tg && heards[i].src == src && heards[i].flags == flags;
+}
+
+static void testFollowHeard(void)
+{
+	static const uint16_t groups[] = { 200, 300 };
+	static const p25_follow_cc_t cc[] = { { .hz = HZ_CC1, .site = 3 } };
+	static p25_follow_t f;
+	p25_follow_cfg_t cfg = { .wacn = WACN, .sysid = SYSID, .nac = NAC, .flags = P25_FOLLOW_SKIP_ENC, .unit_id = OUR_UNIT,
+				 .talk_group = 100, .ngroups = 2, .groups = groups, .ncc = 1, .cc = cc };
+	uint8_t b[P25_TSBK_BYTES];
+
+	ntunes = nheards = 0;
+	now_ms = 1000;
+	p25_follow_begin(&f, &cfg, &hhooks, NULL, now_ms);
+	retune(&f);
+	mk_net(b, WACN, SYSID);
+	p25_follow_tsbk(&f, b, NAC, now_ms);
+	CHECK(view(&f).state == P25_FOLLOW_CONTROL, "control channel held");
+	cc_alive = true;
+	mk_iden(b, P25_OP_IDEN_UP, 1, 0, 851006250, 50);
+	p25_follow_tsbk(&f, b, NAC, now_ms);
+
+	// A group of the list: followed, heard with its talker
+	mk_grant(b, P25_OP_GRP_V_GRANT, 0, 0x100A, 200, 5555);
+	p25_follow_tsbk(&f, b, NAC, now_ms);
+	CHECK(view(&f).state == P25_FOLLOW_VOICE && nheards == 1 && heard_is(0, 200, 5555, 0), "list group heard: %u", nheards);
+	retune(&f);
+	// The talker is known already: link control doesn't report it again
+	{
+		p25_call_t c = { .nac = NAC, .have_lc = true, .lc = { .lcf = P25_LCF_GROUP, .tgid = 200, .src = 5555 } };
+
+		p25_follow_call(&f, &c, now_ms);
+		CHECK(nheards == 1, "link control with the talker known: nothing new");
+	}
+	unit_duid(&f, P25_DUID_TDULC);
+	retune(&f);
+	// A group not followed: not heard
+	mk_grant(b, P25_OP_GRP_V_GRANT, 0, 0x100A, 400, 6666);
+	p25_follow_tsbk(&f, b, NAC, now_ms);
+	CHECK(view(&f).state == P25_FOLLOW_CONTROL && nheards == 1, "another group: not heard");
+	// Joined on an update (no talker), then link control names the talker
+	run_ms(&f, P25_FOLLOW_REJOIN_MS);
+	mk_grant(b, P25_OP_GRP_V_UPDT, 0, 0x100B, 300, 0);
+	p25_follow_tsbk(&f, b, NAC, now_ms);
+	CHECK(view(&f).state == P25_FOLLOW_VOICE && nheards == 2 && heard_is(1, 300, 0, 0), "update: heard, talker not known");
+	retune(&f);
+	{
+		p25_call_t c = { .nac = NAC, .have_lc = true, .lc = { .lcf = P25_LCF_GROUP, .tgid = 300, .src = 7777 } };
+
+		p25_follow_call(&f, &c, now_ms);
+		CHECK(nheards == 3 && heard_is(2, 300, 7777, 0), "talker from link control");
+		p25_follow_call(&f, &c, now_ms);
+		CHECK(nheards == 3, "once");
+	}
+	unit_duid(&f, P25_DUID_TDULC);
+	retune(&f);
+	run_ms(&f, P25_FOLLOW_REJOIN_MS);
+	// An encrypted grant of the talk group: skipped, heard as encrypted; its repeats aren't heard again
+	mk_grant(b, P25_OP_GRP_V_GRANT, P25_SVC_PROTECTED, 0x100C, 100, 8888);
+	p25_follow_tsbk(&f, b, NAC, now_ms);
+	CHECK(view(&f).state == P25_FOLLOW_CONTROL && nheards == 4 && heard_is(3, 100, 8888, P25_HEARD_ENC), "encrypted grant");
+	p25_follow_tsbk(&f, b, NAC, now_ms);
+	CHECK(nheards == 4, "its repeat: nothing new");
+	// Found encrypted on the voice channel: heard again as encrypted
+	mk_grant(b, P25_OP_GRP_V_GRANT, 0, 0x100D, 200, 9999);
+	p25_follow_tsbk(&f, b, NAC, now_ms);
+	CHECK(nheards == 5 && heard_is(4, 200, 9999, 0), "followed");
+	retune(&f);
+	{
+		p25_call_t c = { .nac = NAC, .have_alg = true, .algid = 0x84 };
+
+		p25_follow_call(&f, &c, now_ms);
+		CHECK(view(&f).state == P25_FOLLOW_CONTROL && nheards == 6 && heard_is(5, 200, 9999, P25_HEARD_ENC),
+		      "found encrypted");
+	}
+	retune(&f);
+	// A two-slot channel: heard, missed
+	mk_iden(b, P25_OP_IDEN_UP_TDMA, 2, 3, 769006250, 100);
+	p25_follow_tsbk(&f, b, NAC, now_ms);
+	mk_grant(b, P25_OP_GRP_V_GRANT, 0, 0x2003, 300, 1234);
+	p25_follow_tsbk(&f, b, NAC, now_ms);
+	CHECK(view(&f).state == P25_FOLLOW_CONTROL && nheards == 7 && heard_is(6, 300, 1234, P25_HEARD_MISSED), "two-slot");
+	// No identifier: missed
+	mk_grant(b, P25_OP_GRP_V_GRANT, 0, 0x500A, 200, 4321);
+	p25_follow_tsbk(&f, b, NAC, now_ms);
+	CHECK(nheards == 8 && heard_is(7, 200, 4321, P25_HEARD_MISSED), "no identifier");
+	// A unit to unit call to us: followed, not listed
+	mk_grant(b, P25_OP_UU_V_GRANT, 0, 0x100E, OUR_UNIT, 4242);
+	p25_follow_tsbk(&f, b, NAC, now_ms);
+	CHECK(view(&f).state == P25_FOLLOW_VOICE && nheards == 8, "unit call: not heard");
+	retune(&f);
+	cc_alive = false;
+	p25_follow_end(&f);
+}
+
 // Hold, a plan only, programmed identifiers and control channels by number, any system
 // ── The transmit side: registration, affiliation, voice requests ──
 static struct { uint32_t hz, at; uint8_t blk[P25_TSBK_BYTES]; } sends[64];
@@ -769,7 +879,7 @@ static bool h_send(uint32_t hz, const uint8_t blk[P25_TSBK_BYTES], void *ctx)
 	}
 	return true;
 }
-static const p25_follow_hooks_t ahooks = { h_tune, NULL, h_send };
+static const p25_follow_hooks_t ahooks = { h_tune, NULL, h_send, NULL };
 
 static p25_isp_t last_isp(void)
 {
@@ -2415,6 +2525,7 @@ int main(void)
 	testBlocks();
 	testChannels();
 	testFollowHand();
+	testFollowHeard();
 	testFollowOptions();
 	testAccess();
 	testAccessEarlyAnswers();

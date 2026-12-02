@@ -124,6 +124,43 @@ __attribute__((noinline)) void debuglink_view_p25_trunk(dl_text_t *t)
 #endif
 }
 
+#if CONFIG_P25_HEARD
+// Under the view lock: copied out as text, which takes no other lock
+static void heard_rows(const radio_p25_heard_view_t *x, void *ctx)
+{
+	dl_text_t *t = ctx;
+	char k[24];
+
+	dl_text(t, "p25h.n=%u\n", x->n);
+	for (uint8_t i = 0; i < x->n && i < RADIO_P25_HEARD_MAX; i++) {
+		const radio_p25_heard_row_t *r = &x->row[i];
+
+		dl_text(t, "p25h.%u.tg=%u\np25h.%u.src=%u\np25h.%u.flags=%u\n", i, r->tg, i, (unsigned)r->src, i, r->flags);
+		if (r->tg_name < RADIO_P25_HEARD_NAMES && x->names[r->tg_name].name[0] != '\0') {
+			dl_fmt(k, sizeof(k), "p25h.%u.tg_name", i);
+			dl_text_kv_str(t, k, x->names[r->tg_name].name);
+		}
+		if (r->src_name < RADIO_P25_HEARD_NAMES && x->names[r->src_name].name[0] != '\0') {
+			dl_fmt(k, sizeof(k), "p25h.%u.src_name", i);
+			dl_text_kv_str(t, k, x->names[r->src_name].name);
+		}
+		dl_text(t, "p25h.%u.ms=%u\n", i, (unsigned)r->ms);
+	}
+}
+#endif
+
+__attribute__((noinline)) void debuglink_view_p25_heard(dl_text_t *t)
+{
+#if CONFIG_P25_HEARD
+	// The calls heard on the trunked channel last run (p25-trunking.md 10), newest first: talk group, talker (0 not
+	// known), P25_HEARD_* flags, the names the radio found, when (hal_millis)
+	dl_text(t, "p25h.built=1\n");
+	radio_with_p25_heard(heard_rows, t);
+#else
+	dl_text(t, "p25h.built=0\n");
+#endif
+}
+
 void debuglink_p25_reset(void)
 {
 #if CONFIG_P25

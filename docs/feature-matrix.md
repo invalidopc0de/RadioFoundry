@@ -53,6 +53,7 @@ is `tools/bringup.py list --radio <id>`.
 | `rx_ext` | not recorded | not recorded | not recorded | not recorded | not written | not recorded | not written | not recorded |
 | `p25` | not recorded | not recorded | not recorded | not recorded | not written | not recorded | not recorded | partial, needs re-run |
 | `p25_trunk` | not recorded | not recorded | not recorded | not recorded | not written | not recorded | not recorded | not recorded |
+| `p25_heard` | not recorded | not recorded | not recorded | not recorded | off | not recorded | not recorded | not recorded |
 | `p25_data` | not recorded | not recorded | not recorded | not recorded | off | not recorded | not recorded | off |
 | `nxdn` | not recorded | not recorded | not recorded | not recorded | not written | not recorded | not recorded | partial, needs re-run |
 | `nxdn_scrambler` | not recorded | not recorded | not recorded | not recorded | not written | not recorded | not recorded | not recorded |
@@ -308,6 +309,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `P25` | ● | ● | ● | ● | … | ● | ● | ● |
 | `P25_TRUNK` | ● | ● | ● | ● | … | ● | ● | ● |
 | `P25_DATA` | ● | ● | ● | ● | ○ | ● | ● | ○ |
+| `P25_HEARD` | ● | ● | ● | ● | ○ | ● | ● | ● |
 | `NXDN` | ● | ● | ● | ● | … | ● | ● | ● |
 | `NXDN_SCRAMBLER` | ● | ● | ● | ● | … | ● | ● | ● |
 | `AIR_RAW` | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
@@ -349,6 +351,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | P25 channels in the codeplug: the conventional codec | `P25` | 56 | — | The codec only: a P25 channel is shown as a mode not in this build ([p25-codeplug.md](spec/p25-codeplug.md)). A stored P25 channel runs on its own parameters ([p25.md](spec/p25.md) 7) |
 | P25 trunked systems in the codeplug: the codec | `P25_TRUNK` | 13,888 | — | Needs `P25`; on top of it. Off on the MD-380 with `P25`. A trunked channel hunts its system's control channel and follows voice grants for its talk group; where the system allows transmit it registers, affiliates, asks for a voice channel on PTT and transmits on the grant ([p25-trunking.md](spec/p25-trunking.md)). Run on the DM-1701 and the DM-32UV against a control channel the SDR bench plays, not on a live system. RAM: 1,232 B on the DM-1701 |
 | P25 packet data: data packets on a conventional channel and IPv4 over them (SCEP, ARP) for the IP gateway | `P25_DATA` | 11,012 | — | Needs `P25` and `DMR_IP_GATEWAY`; off on the MD-380 with `P25`. The air queue's packets go to P25 while a conventional P25 channel runs ([p25-data.md](spec/p25-data.md)). Run on the DM-32UV against a Motorola XTS 2500: pings over P25 answered both ways. RAM: 552 B on the DM-1701; on the DM-32UV 192 B (the counters), the rest in the memory P25 borrows from the vocoder; 11,236 B of flash there |
+| P25 trunked calls heard: "talker @ talk group" for each call to a followed group, on the Calls heard screen and Home | `P25_HEARD` | 2,500 | — | Needs `P25_TRUNK`; off on the MD-380 with `P25`. The follower reports each call to a group it follows; the radio core keeps the last 12 with their names ([p25-trunking.md](spec/p25-trunking.md) 10). Host tested; built for the DM-32 (2,288 B, GCC 14.2), not yet run on a radio. RAM: 2,252 B on the DM-1701, 2,256 B on the DM-32 |
 | VFO (hand-tuned frequency) | `VFO` | 2,424 | 1,344 | Includes the DMR VFO and Copy to VFO ([dmr-voice.md](spec/dmr-voice.md) 2.2), which is about 750 B on the C-SKY radios |
 | FM VFO | `VFO_FM` | 0 | -28 |  |
 | DMR VFO (color code, slot, talk target typed in; mode change FM / DMR) | `VFO_DMR` | 1,072 | 276 | The VFO's mode, color code, slot and talk target are settings of the VFO, kept across power cycles ([dmr-voice.md](spec/dmr-voice.md) 2.1) |

@@ -83,6 +83,9 @@ static const debuglink_air_core_t bench_core;	// below
 #if CONFIG_DMR_TRUNK
 static radio_t3_view_t shared_t3;	// ... and the whole trunking view (radio_get_t3_view)
 #endif
+#if CONFIG_P25_HEARD
+static radio_p25_heard_view_t shared_p25h;	// ... and the P25 calls heard (radio_with_p25_heard)
+#endif
 static volatile bool dtmf_ready;	// shared_view.dtmf_ready, read without the lock (radio_dtmf_ready)
 #if CONFIG_DUAL_WATCH
 static channel_t shared_vfo[2];		// the VFOs' settings (radio_get_vfo), under view_lock
@@ -145,7 +148,14 @@ static void publish(void)
 	satellite_service_live_view_t satellite_live;
 	satellite_service_live_view(satellite_service, &satellite_live);
 #endif
+#if CONFIG_P25_HEARD
+	bool heard = radio_sm_p25_heard(&sm);	// before the lock: a new ID's name is read from flash
+#endif
 	xSemaphoreTake(view_lock, portMAX_DELAY);
+#if CONFIG_P25_HEARD
+	if (heard)
+		shared_p25h = radio_p25hv;
+#endif
 #if CONFIG_DMR_TRUNK
 	radio_sm_t3_brief(&sm);
 	shared_t3 = radio_t3v;
@@ -560,6 +570,19 @@ void radio_with_t3_view(void (*fn)(const radio_t3_view_t *x, void *ctx), void *c
 	}
 	xSemaphoreTake(view_lock, portMAX_DELAY);
 	fn(&shared_t3, ctx);
+	xSemaphoreGive(view_lock);
+}
+#endif
+
+#if CONFIG_P25_HEARD
+void radio_with_p25_heard(void (*fn)(const radio_p25_heard_view_t *x, void *ctx), void *ctx)
+{
+	if (view_lock == NULL) {
+		fn(&shared_p25h, ctx);	// all zero: the radio task hasn't started
+		return;
+	}
+	xSemaphoreTake(view_lock, portMAX_DELAY);
+	fn(&shared_p25h, ctx);
 	xSemaphoreGive(view_lock);
 }
 #endif

@@ -240,6 +240,13 @@ static bool group_wanted(const p25_follow_t *f, uint16_t tg, uint32_t now)
 	return false;
 }
 
+// A call to a group followed, to the caller's list of calls heard (unit to unit calls are not listed)
+static void heard(const p25_follow_t *f, uint16_t tg, uint32_t src, uint8_t flags)
+{
+	if (f->hooks->heard)
+		f->hooks->heard(tg, src, flags, f->ctx);
+}
+
 static void refuse(p25_follow_t *f, uint8_t why, uint16_t tg)
 {
 	f->view.refused = why;
@@ -276,6 +283,8 @@ static bool consider(p25_follow_t *f, uint8_t op, bool unit, uint16_t ch, uint16
 	if (has_svc && (svc & P25_SVC_PROTECTED) && (c->flags & P25_FOLLOW_SKIP_ENC)) {
 		count(&f->view.enc_skip);
 		refuse(f, P25_REFUSE_ENC, tg);
+		if (!unit)
+			heard(f, tg, src, P25_HEARD_ENC);
 		f->left_ch = ch;
 		f->left_tg = tg;
 		f->left_enc = true;
@@ -285,11 +294,15 @@ static bool consider(p25_follow_t *f, uint8_t op, bool unit, uint16_t ch, uint16
 	if (!(i->flags & IDEN_VALID) || !(hz = chan_hz(f, ch))) {
 		count(&f->view.no_iden);
 		refuse(f, P25_REFUSE_NO_IDEN, tg);
+		if (!unit)
+			heard(f, tg, src, P25_HEARD_MISSED);
 		return false;
 	}
 	if (i->flags & IDEN_TDMA) {
 		count(&f->view.tdma);
 		refuse(f, P25_REFUSE_TDMA, tg);
+		if (!unit)
+			heard(f, tg, src, P25_HEARD_MISSED);
 		return false;
 	}
 	f->view.state = P25_FOLLOW_VOICE;
@@ -302,6 +315,8 @@ static bool consider(p25_follow_t *f, uint8_t op, bool unit, uint16_t ch, uint16
 	f->left_ch = ch;
 	f->t_call = f->t_good = now;
 	count(&f->view.follows);
+	if (!unit)
+		heard(f, tg, src, f->view.enc ? P25_HEARD_ENC : 0u);
 	tune(f, hz, unit ? P25_FOLLOW_TUNE_UNIT : P25_FOLLOW_TUNE_GROUP, unit ? dst : tg);
 	return true;
 }
@@ -932,6 +947,8 @@ void p25_follow_call(p25_follow_t *f, const p25_call_t *c, uint32_t now)
 		count(&f->view.wrong_call);
 		leave(f, LEAVE_OTHER, now);
 	} else if (c->have_alg && c->algid != P25_ALGID_CLEAR) {
+		if (!f->view.enc && !f->view.unit_call)
+			heard(f, f->view.tg, f->view.src, P25_HEARD_ENC);
 		f->view.enc = true;
 		if (f->cfg->flags & P25_FOLLOW_SKIP_ENC) {
 			count(&f->view.enc_skip);
@@ -940,6 +957,8 @@ void p25_follow_call(p25_follow_t *f, const p25_call_t *c, uint32_t now)
 		}
 	} else if (c->have_lc && !f->view.src) {
 		f->view.src = c->lc.src;
+		if (!f->view.unit_call && f->view.src)
+			heard(f, f->view.tg, f->view.src, f->view.enc ? P25_HEARD_ENC : 0u);
 	}
 	view_end(f);
 }

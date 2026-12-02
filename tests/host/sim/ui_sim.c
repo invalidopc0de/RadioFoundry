@@ -33,6 +33,9 @@
 //                       (both not played); p25rxend ends it
 //   nxdnrx:<src>,<dst>[,e|p]    an NXDN call: e scrambled and muted, p scrambled and played
 //   chkind:<n>,p25|nxdn[,<name>]  a stored P25 or NXDN channel, with an optional name (_ = space)
+//   p25heard:<src>,<tg>[,e|m[,<src name>[,<tg name>]]]  a call heard on the trunked P25 channel (CONFIG_P25_HEARD
+//                       builds), newest first (the same talker and group again moves up): e encrypted, m missed, - neither;
+//                       the names as the radio found them (_ = space, - none); p25heardclear empties the list
 //   p25t:<state>[,<tg>[,<reg>[,<tx>[,<why>]]]]  the channel on view is a trunked P25 one (CONFIG_P25_TRUNK builds),
 //                       its follower in state 1 finding the system, 2 on the control channel, 3 following talk group
 //                       tg; reg the registration state (p25_reg_t, 8 blocked); tx 1 turns the transmit side on; why
@@ -1376,6 +1379,19 @@ void ui_svc_t3_poll(uint32_t id)
 	(void)id;
 	view.t3.polls++;
 }
+#if CONFIG_P25_HEARD
+// The calls heard on a P25 trunked channel ("p25heard:"), newest first
+static ui_p25_heard_t p25_heard[P25_HEARD_MAX];
+static uint8_t p25_heard_n;
+uint8_t ui_svc_p25_heard_count(void) { return p25_heard_n; }
+bool ui_svc_p25_heard_row(uint8_t i, ui_p25_heard_t *out)
+{
+	if (i >= p25_heard_n)
+		return false;
+	*out = p25_heard[i];
+	return true;
+}
+#endif
 // The digits staged for a gateway call ("dial" check), and the caller's number "t3cli:" gives the gateway 0xFFFEC0
 static char t3_dial_digits[17], t3_cli_digits[17];
 void ui_svc_t3_dial(const char *digits)
@@ -2750,6 +2766,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	view.p25.rx_nac = 0x293;	// the P25 settings' defaults (radio_p25.c): NAC 293, talk group 1
 	view.p25.talk = 1;
 #endif
+#if CONFIG_P25_HEARD
+	p25_heard_n = 0;
+#endif
 	board.radio = NULL;
 	ref_trim = false;
 	knob_radio = false;
@@ -3548,6 +3567,41 @@ static bool run_token(char *t, char *err, size_t len)
 		advance(300);
 		return true;
 	}
+#if CONFIG_P25_HEARD
+	if (strcmp(t, "p25heardclear") == 0) {
+		p25_heard_n = 0;
+		changed();
+		return true;
+	}
+	if (strcmp(t, "p25heard") == 0) {
+		unsigned src = 0, tg = 0;
+		char kind[2] = "-", sname[CODEPLUG_NAME_LEN + 1] = "-", tname[CODEPLUG_NAME_LEN + 1] = "-";
+		if (arg == NULL || sscanf(arg, "%u,%u,%1[^,],%16[^,],%16s", &src, &tg, kind, sname, tname) < 2 || tg == 0) {
+			snprintf(err, len, "bad %s", t);
+			return false;
+		}
+		ui_p25_heard_t r = { .src = src, .tg = (uint16_t)tg, .ms = now_ms,
+				     .flags = kind[0] == 'e' ? P25_HEARD_ENC : kind[0] == 'm' ? P25_HEARD_MISSED : 0 };
+		for (char *p = sname; *p; p++)
+			*p = *p == '_' ? ' ' : *p;
+		for (char *p = tname; *p; p++)
+			*p = *p == '_' ? ' ' : *p;
+		snprintf(r.src_name, sizeof r.src_name, "%s", strcmp(sname, "-") ? sname : "");
+		snprintf(r.tg_name, sizeof r.tg_name, "%s", strcmp(tname, "-") ? tname : "");
+		uint8_t i = 0;
+		while (i < p25_heard_n && (p25_heard[i].src != src || p25_heard[i].tg != tg))
+			i++;
+		if (i == p25_heard_n && p25_heard_n < P25_HEARD_MAX)
+			p25_heard_n++;
+		if (i >= p25_heard_n)
+			i = (uint8_t)(p25_heard_n - 1);
+		memmove(&p25_heard[1], &p25_heard[0], i * sizeof p25_heard[0]);
+		p25_heard[0] = r;
+		changed();
+		advance(100);
+		return true;
+	}
+#endif
 #if CONFIG_P25_TRUNK
 	if (strcmp(t, "p25t") == 0) {
 		unsigned st = 0, tg = 0, reg = 0, tx = 0, why = 0;

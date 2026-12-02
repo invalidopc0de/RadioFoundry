@@ -87,6 +87,11 @@ switch = "P25_TRUNK"
 spec = "docs/spec/p25-trunking.md"
 source = ["core/p25/p25_follow.c", "core/p25/p25_tsbk.c", "core/radio/radio_p25.c"]
 
+[feature.p25_heard]
+switch = "P25_HEARD"
+spec = "docs/spec/p25-trunking.md"
+source = ["core/p25/p25_heard.c", "core/p25/p25_follow.c", "core/radio/radio_p25.c", "core/ui/ui_menus.c"]
+
 [feature.p25_data]
 switch = "P25_DATA"
 spec = "docs/spec/p25-data.md"

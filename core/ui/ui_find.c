@@ -460,7 +460,10 @@ static void find_select(uint16_t i, bool hold)
 		ui_open_setting((uint8_t)(r->ref >> 8), (uint8_t)r->ref);
 		break;
 	case FR_PLACE:
-		ui_push((uint8_t)r->ref, 0);
+		if ((uint8_t)r->ref == SCR_RECENT)
+			ui_open_recent();
+		else
+			ui_push((uint8_t)r->ref, 0);
 		break;
 	default:
 		break;

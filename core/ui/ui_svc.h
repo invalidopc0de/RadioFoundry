@@ -181,6 +181,20 @@ void ui_svc_t3_dial(const char *digits);
 bool ui_svc_t3_cli(uint32_t gw, char *out, size_t len);
 #endif
 
+#if CONFIG_P25_HEARD
+#include "p25/p25_heard.h"
+// --- Calls heard on a P25 trunked channel (docs/spec/p25-trunking.md 10), newest first ---
+typedef struct {
+	uint32_t src;		// the talker's unit ID, 0 not known yet
+	uint32_t ms;		// when last heard (the UI's clock)
+	uint16_t tg;
+	uint8_t flags;		// P25_HEARD_* (p25_heard.h): encrypted, missed
+	char src_name[CODEPLUG_NAME_LEN + 1], tg_name[CODEPLUG_NAME_LEN + 1];	// "" without one
+} ui_p25_heard_t;
+uint8_t ui_svc_p25_heard_count(void);
+bool ui_svc_p25_heard_row(uint8_t i, ui_p25_heard_t *out);	// false past the last
+#endif
+
 // --- Beeps (radio-features): the radio sounds key beeps only when its key_beep setting is on ---
 typedef enum { UI_BEEP_KEY, UI_BEEP_ERROR, UI_BEEP_MESSAGE, UI_BEEP_BATTERY_LOW, UI_BEEP_CALL_ALERT } ui_beep_t;
 void ui_svc_beep(uint8_t beep);

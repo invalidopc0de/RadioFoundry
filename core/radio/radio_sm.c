@@ -1707,6 +1707,77 @@ static void find_name(radio_sm_t *sm, uint32_t id, bool group, char *out)
 	memcpy(out, n->name, CODEPLUG_NAME_LEN + 1);
 }
 
+#if CONFIG_P25_HEARD
+_Static_assert(RADIO_P25_HEARD_MAX == P25_HEARD_MAX, "the view holds every call heard");
+radio_p25_heard_view_t radio_p25hv;
+static bool p25hv_stale;	// the codeplug changed: every name looked up again
+
+// The entry of id in the names already looked up, marked used; RADIO_P25_HEARD_NONE if it isn't there (or id is 0)
+static uint8_t p25hv_name(uint32_t id, bool group, bool *used)
+{
+	if (id == 0)
+		return RADIO_P25_HEARD_NONE;
+	for (uint8_t i = 0; i < RADIO_P25_HEARD_NAMES; i++) {
+		const radio_p25_heard_name_t *e = &radio_p25hv.names[i];
+		if (e->id == id && e->group == group) {
+			used[i] = true;
+			return i;
+		}
+	}
+	return RADIO_P25_HEARD_NONE;
+}
+
+// A new ID: looked up into an entry no row uses (there is always one: two IDs a row)
+static uint8_t p25hv_add(radio_sm_t *sm, uint32_t id, bool group, bool *used)
+{
+	uint8_t i = 0;
+	while (i < RADIO_P25_HEARD_NAMES - 1 && used[i])
+		i++;
+	radio_p25_heard_name_t *e = &radio_p25hv.names[i];
+	e->id = id;
+	e->group = group;
+	find_name(sm, id, group, e->name);
+	used[i] = true;
+	return i;
+}
+
+bool radio_sm_p25_heard(radio_sm_t *sm)
+{
+	static p25_heard_t h;	// static: off the radio task's stack
+	if (radio_p25_heard_seq() == radio_p25hv.seq && !p25hv_stale)
+		return false;
+	radio_p25_heard(&h);
+	if (p25hv_stale)
+		memset(radio_p25hv.names, 0, sizeof(radio_p25hv.names));
+	p25hv_stale = false;
+	bool used[RADIO_P25_HEARD_NAMES] = { false };
+	radio_p25hv.seq = h.seq;
+	radio_p25hv.n = h.n;
+	// The rows, with the names already looked up; then the IDs new to the table, each looked up once (find_name
+	// keeps only a few itself: a list of a dozen talkers would read the flash on every change)
+	for (uint8_t i = 0; i < h.n; i++) {
+		radio_p25_heard_row_t *r = &radio_p25hv.row[i];
+		r->src = h.row[i].src;
+		r->ms = h.row[i].ms;
+		r->tg = h.row[i].tg;
+		r->flags = h.row[i].flags;
+		r->src_name = p25hv_name(r->src, false, used);
+		r->tg_name = p25hv_name(r->tg, true, used);
+	}
+	for (uint8_t i = 0; i < h.n; i++) {
+		radio_p25_heard_row_t *r = &radio_p25hv.row[i];
+		// an ID added for an earlier row is found now
+		if (r->src != 0 && r->src_name == RADIO_P25_HEARD_NONE &&
+		    (r->src_name = p25hv_name(r->src, false, used)) == RADIO_P25_HEARD_NONE)
+			r->src_name = p25hv_add(sm, r->src, false, used);
+		if (r->tg_name == RADIO_P25_HEARD_NONE && (r->tg_name = p25hv_name(r->tg, true, used)) == RADIO_P25_HEARD_NONE)
+			r->tg_name = p25hv_add(sm, r->tg, true, used);
+	}
+	changed(sm);
+	return true;
+}
+#endif
+
 // The channel's talk target and listen list from the codeplug contacts, with their names for the screens
 static void dmr_load_channel(radio_sm_t *sm)
 {
@@ -8252,6 +8323,9 @@ static void reload(radio_sm_t *sm, uint32_t now_ms)
 	// would otherwise stay a bare ID on the screens until it fell out of the cache
 	memset(sm->lookups, 0, sizeof(sm->lookups));
 	sm->lookup_next = 0;
+#endif
+#if CONFIG_P25_HEARD
+	p25hv_stale = true;
 #endif
 	uint16_t number = sm->have_channels && sm->view.zone_pos < sm->zone.count ? sm->zone.channels[sm->view.zone_pos] : 0;
 	bool vfo = sm->view.vfo;

@@ -10,6 +10,51 @@
 #include "codeplug/codeplug_modes.h"
 #include "ui/fmt.h"
 
+#if CONFIG_P25_HEARD
+typedef struct {
+	uint8_t i, n;
+	bool ok;
+	ui_p25_heard_t *out;
+} heard_ctx_t;
+
+// Under the view lock: one row and its names copied out
+static void heard_get(const radio_p25_heard_view_t *x, void *ctx)
+{
+	heard_ctx_t *c = ctx;
+	c->n = x->n;
+	if (c->out == NULL || c->i >= x->n || c->i >= RADIO_P25_HEARD_MAX) {
+		return;
+	}
+	const radio_p25_heard_row_t *r = &x->row[c->i];
+	c->out->src = r->src;
+	c->out->ms = r->ms;
+	c->out->tg = r->tg;
+	c->out->flags = r->flags;
+	c->out->src_name[0] = c->out->tg_name[0] = '\0';
+	if (r->src_name < RADIO_P25_HEARD_NAMES) {
+		str_copy(c->out->src_name, sizeof c->out->src_name, x->names[r->src_name].name);
+	}
+	if (r->tg_name < RADIO_P25_HEARD_NAMES) {
+		str_copy(c->out->tg_name, sizeof c->out->tg_name, x->names[r->tg_name].name);
+	}
+	c->ok = true;
+}
+
+uint8_t ui_svc_p25_heard_count(void)
+{
+	heard_ctx_t c = { 0 };
+	radio_with_p25_heard(heard_get, &c);
+	return c.n;
+}
+
+bool ui_svc_p25_heard_row(uint8_t i, ui_p25_heard_t *out)
+{
+	heard_ctx_t c = { .i = i, .out = out };
+	radio_with_p25_heard(heard_get, &c);
+	return c.ok;
+}
+#endif
+
 #if CONFIG_DMR_TRUNK
 int ui_svc_t3_channel(uint16_t num, const channel_t *ch, bool *usable)
 {

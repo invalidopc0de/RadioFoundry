@@ -184,6 +184,23 @@ static const flow_t flows[] = {
 	{ "P25 trunked: PTT refused on a blocked system", "dlmode:p25", "p25t:2,0,8,1,11",
 	  "shows=RX-only_system:_no_TX shows=Pick_another_channel hides=Release_PTT", 0, false },
 #endif
+#if CONFIG_P25_HEARD
+	// Calls heard on a trunked channel (p25-trunking.md 10): Menu > Recent there lists them as "talker @ talk group",
+	// each by name where the radio has one; Home's idle line shows the last one
+	{ "P25 calls heard: none yet", "dlmode:p25 p25t:2", "ok 3", "screen=p25-heard shows=No_calls_heard_yet", 2, false },
+	{ "P25 calls heard: names, else IDs", "dlmode:p25 p25t:2 p25heard:1234567,201 p25heard:9991234,3100,-,Joe,Fire_Disp",
+	  "ok 3", "screen=p25-heard shows=Joe_@_Fire_Disp shows=1234567_@_TG_201", 2, false },
+	{ "P25 calls heard: why a call wasn't played", "dlmode:p25 p25t:2 p25heard:5,7,e p25heard:6,8,m", "ok 3",
+	  "screen=p25-heard shows=Missed shows=6_@_TG_8 shows=5_@_TG_7", 2, false },
+	{ "P25 calls heard: a talker not known yet", "dlmode:p25 p25t:3,201 p25heard:0,201", "ok 3",
+	  "screen=p25-heard shows=?_@_TG_201", 2, false },
+	{ "P25 calls heard: Home shows the last", "dlmode:p25 p25t:2 p25heard:1234567,201 p25heard:9991234,3100,-,Joe,Fire_Disp",
+	  "", "screen=home shows=Joe shows=@_Fire_Disp hides=Last_activity", 0, false },
+	{ "P25 calls heard: Home, none yet", "dlmode:p25 p25t:2", "", "screen=home shows=No_calls_heard_yet", 0, false },
+	{ "P25 calls heard: Find's Recent", "dlmode:p25 p25t:2 7 3 2 3 6 8", "ok", "screen=p25-heard", 1, false },
+	{ "P25 calls heard: Recent on DMR is DMR's", "", "ok 3", "screen=recent", 2, false },
+	{ "P25 calls heard: Find's Recent on DMR", "7 3 2 3 6 8", "ok", "screen=recent", 1, false },
+#endif
 #if CONFIG_CHANNEL_EDIT && CONFIG_DMR_AES
 	// The AES key row (dmr-voice.md 5.1): shown on a DMR channel once the codeplug holds AES keys; OK steps through
 	// them (system / key ID) and None, Save keeps the choice

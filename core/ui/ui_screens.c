@@ -1986,6 +1986,55 @@ static void draw_last_heard(const radio_view_t *v, const ui_state_t *s, int y)
 	gfx_text(sm, 0, y, fit, ui_col.fg);
 }
 
+#if CONFIG_P25_HEARD
+// Activity on Home, P25 trunked idle: the last call heard, as DMR's. Two lines where they fit (the talker, then the
+// talk group and when), else one: "Joe" / "@ Fire Disp 12s", or "Joe @ Fire Disp 12s"
+static void draw_p25_last_heard(const ui_state_t *s, int y)
+{
+	const font_t *sm = ui_layout.small;
+	int w = gfx_width();
+	char who[24], where[48], fit[48];
+	sbuf_t b;
+	ui_p25_heard_t r;
+	if (!ui_svc_p25_heard_row(0, &r)) {
+		gfx_text(sm, 0, y + (ui_layout.activity_h - sm->h) / 2, TR(EMPTY_NO_CALLS_HEARD, "No calls heard yet"),
+			ui_col.dim);
+		return;
+	}
+	sb_init(&b, who, sizeof who);
+	if (r.src_name[0])
+		sb_str(&b, r.src_name);
+	else if (r.src != 0)
+		sb_u32(&b, r.src, 1);
+	else
+		sb_chr(&b, '?');
+	sb_init(&b, where, sizeof where);
+	sb_str(&b, "@ ");
+	if (r.tg_name[0]) {
+		sb_str(&b, r.tg_name);
+	} else {
+		sb_str(&b, "TG ");
+		sb_u32(&b, r.tg, 1);
+	}
+	sb_chr(&b, ' ');
+	sb_age(&b, s->now_ms - r.ms);
+	if (ui_layout.activity_h >= 2 * sm->h) {
+		gfx_text_fit(sm, who, w, fit, sizeof fit);
+		gfx_text(sm, 0, y, fit, ui_col.fg);
+		gfx_text_fit(sm, where, w, fit, sizeof fit);
+		gfx_text(sm, 0, y + sm->h, fit, ui_col.dim);
+		return;
+	}
+	// One line: where and when on the right, the talker before it, as draw_last_heard
+	y += (ui_layout.activity_h - sm->h) / 2;
+	gfx_text_fit(sm, where, w - 7 * sm->w, fit, sizeof fit);
+	int ww = gfx_text_width(sm, fit);
+	gfx_text(sm, w - ww, y, fit, ui_col.dim);
+	gfx_text_fit(sm, who, w - ww - sm->w, fit, sizeof fit);
+	gfx_text(sm, 0, y, fit, ui_col.fg);
+}
+#endif
+
 // One text line of the call screens, if it still fits above the hint row; returns the next y
 static int call_line(const font_t *f, int y, const char *text, color_t c)
 {
@@ -2328,6 +2377,12 @@ static void draw_activity(const radio_view_t *v, const ui_state_t *s)
 #if CONFIG_DMR
 		if (v->ch.mode == RADIO_MODE_DMR && v->dmr.active) {
 			draw_last_heard(v, s, y);	// hear all shows as "All" in the chips and in the hint
+			break;
+		}
+#endif
+#if CONFIG_P25_HEARD
+		if (v->ch.mode == RADIO_MODE_P25 && v->ch.kind == CODEPLUG_KIND_P25_TRUNK) {
+			draw_p25_last_heard(s, y);
 			break;
 		}
 #endif

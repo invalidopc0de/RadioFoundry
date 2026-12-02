@@ -119,6 +119,19 @@ static void hub_item(uint16_t i, ui_item_t *it)
 	}
 }
 
+void ui_open_recent(void)
+{
+#if CONFIG_P25_HEARD
+	// A P25 trunked channel: its calls, not the DMR ones
+	const radio_view_t *v = ui_view();
+	if (v->ch.mode == RADIO_MODE_P25 && v->ch.kind == CODEPLUG_KIND_P25_TRUNK) {
+		ui_push(SCR_P25_HEARD, 0);
+		return;
+	}
+#endif
+	ui_push(SCR_RECENT, 0);
+}
+
 static void hub_select(uint16_t i, bool hold)
 {
 	static const uint8_t scr[] = { SCR_RECENT, SCR_CONTACTS, SCR_MESSAGES, SCR_RECENT, SCR_ZONES, SCR_CHANNELS,
@@ -133,6 +146,10 @@ static void hub_select(uint16_t i, bool hold)
 		ui_target_t t;
 		ui_recent_target(ui_recent_get(0), &t);
 		ui_open_actions(&t);
+		return;
+	}
+	if (e == HUB_RECENT) {
+		ui_open_recent();
 		return;
 	}
 	if (!CONFIG_CHANNEL_LIST && e == HUB_CHANNELS) {
@@ -1181,6 +1198,55 @@ static const ui_scr_def_t recent_screen = {
 	.count = recent_count, .item = recent_item, .select = recent_select, .context = recent_context,
 	.target = recent_target,
 };
+
+// ======================= P25 trunked: the calls heard (CONFIG_P25_HEARD, p25-trunking.md 10) =======================
+#if CONFIG_P25_HEARD
+static uint16_t p25h_count(void) { return ui_svc_p25_heard_count(); }
+
+// "Joe @ Fire Disp", "1234567 @ TG 201": the talker and the talk group, each by name where the codeplug has one ("?"
+// while the talker isn't known). Two names fit the label whole. The value: why it wasn't played, and how long ago.
+// Nothing to pick: the list is to read
+static void p25h_item(uint16_t i, ui_item_t *it)
+{
+	ui_p25_heard_t r;
+	if (!ui_svc_p25_heard_row((uint8_t)i, &r))
+		return;
+	sbuf_t b;
+	sb_init(&b, it->label, sizeof it->label);
+	if (r.src_name[0])
+		sb_str(&b, r.src_name);
+	else if (r.src != 0)
+		sb_u32(&b, r.src, 1);
+	else
+		sb_chr(&b, '?');
+	sb_str(&b, " @ ");
+	if (r.tg_name[0]) {
+		sb_str(&b, r.tg_name);
+	} else {
+		sb_str(&b, "TG ");
+		sb_u32(&b, r.tg, 1);
+	}
+	sbuf_t vb;
+	sb_init(&vb, it->value, sizeof it->value);
+	// Not played: why, before the age ("Encrypted 12s ago", "ENC 12s" where it is narrow; the groups shorten together)
+	if (r.flags & P25_HEARD_ENC) {
+		sb_str(&vb, TEXT_ALT_OPEN);
+		sb_str(&vb, TR(RECENT_VALUE_ENCRYPTED, "Encrypted"));
+		sb_str(&vb, TEXT_ALT_NEXT "ENC" TEXT_ALT_CLOSE " ");
+	} else if (r.flags & P25_HEARD_MISSED) {
+		sb_str(&vb, TR(RECENT_VALUE_MISSED, "Missed"));
+		sb_chr(&vb, ' ');
+	}
+	sb_age(&vb, ui_st.now_ms - r.ms);
+}
+
+static const ui_scr_def_t p25_heard_screen = {
+	.name = "p25-heard", .flags = SF_LIST | SF_FIELD, .prefix = TRN(TITLE_CALLS_HEARD, "Calls heard"),
+	.hint = TRN(HINT_BACK, "Back"),
+	.empty = TRN(EMPTY_NO_CALLS_HEARD, "No calls heard yet"),
+	.count = p25h_count, .item = p25h_item,
+};
+#endif
 
 // ======================= Channels: VFO, the zones; a zone's channels =======================
 
@@ -8254,6 +8320,9 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 #endif
 #if CONFIG_BACKLIGHT_TEST
 	[SCR_BL_TEST] = &bl_test_screen,
+#endif
+#if CONFIG_P25_HEARD
+	[SCR_P25_HEARD] = &p25_heard_screen,
 #endif
 #if CONFIG_REF_TRIM
 	[SCR_REF_TRIM] = &trim_screen,

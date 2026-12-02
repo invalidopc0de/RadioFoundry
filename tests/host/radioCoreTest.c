@@ -310,6 +310,7 @@ static struct {
 	bool on;
 	uint32_t cc_hz, voice_hz;
 	uint16_t grant_tg, grant_ch;	// a group voice grant sent, 0: none
+	uint32_t grant_src;		// ... its talker, 0: 1001
 	bool grant_enc;
 	bool iden2;			// identifier 2 (out of the radio's bands) sent too
 	uint32_t units, rot;
@@ -8011,7 +8012,7 @@ static void site_unit(void)
 		m.u.grant.svc = site.grant_enc ? P25_SVC_PROTECTED : 0;
 		m.u.grant.ch = site.grant_ch;
 		m.u.grant.tg = site.grant_tg;
-		m.u.grant.src = 1001;
+		m.u.grant.src = site.grant_src != 0 ? site.grant_src : 1001;
 		p25_tsbk_make(&m, b[n++]);
 	}
 	while (n < 2) {
@@ -8316,6 +8317,124 @@ static void test_p25_trunk(void)
 }
 #endif
 
+#if CONFIG_P25_HEARD
+// A call on the site: the far radio talks as src to group tg on the voice channel the site grants; true if the radio
+// followed it there and played it, back on the control channel after
+static bool heard_call(uint32_t src, uint16_t tg)
+{
+	const radio_p25_view_t *v = &sm.view.p25;
+	far_begin(TS_NAC, src, false, tg);
+	site.grant_tg = tg;
+	site.grant_src = src;
+	site.grant_ch = 0x100A;
+	CHECK(p25_engine_tx_prepare(&far_eng) && p25_engine_tx_go(&far_eng));
+	far_tx = true;
+	run(800);
+	bool played = hw.rx_hz == TS_VOICE && v->trunk == RADIO_P25_TRUNK_VOICE && (v->flags & RADIO_P25_PLAYED) &&
+		      v->dst == tg && v->src == src;
+	run(400);
+	p25_engine_tx_stop(&far_eng);
+	site.grant_tg = 0;
+	run(600);
+	CHECK(!far_tx && hw.rx_hz == TS_CC1 && v->trunk == RADIO_P25_TRUNK_CONTROL);
+	run(P25_FOLLOW_REJOIN_MS);
+	return played;
+}
+
+// The radio task's accessor (radio_task.c is not in this test): the view as radio_sm_p25_heard last made it
+void radio_with_p25_heard(void (*fn)(const radio_p25_heard_view_t *x, void *ctx), void *ctx) { fn(&radio_p25hv, ctx); }
+
+static const char *heard_name(uint8_t i)
+{
+	return i == RADIO_P25_HEARD_NONE ? "-" : radio_p25hv.names[i].name;
+}
+
+// Calls heard on a trunked channel (docs/spec/p25-trunking.md 10): the RX group list's talk groups followed with the
+// channel's own, each call a row "talker @ talk group" with the names of both, a name looked up once; another group
+// neither followed nor listed; the list kept while another channel runs
+static void test_p25_heard(void)
+{
+	const radio_p25_heard_view_t *x = &radio_p25hv;
+	static char buf[2048];
+
+	CHECK(strstr(build_modes_now(), "P25_HEARD,") != NULL);	// the HIL tests read it (radio.features())
+
+	setup_codeplug_p25();
+	add(3, "P25T sys", TS_CC1, RADIO_MODE_DMR, true, 2);
+	chans[3].kind = CODEPLUG_KIND_P25_TRUNK;
+	chans[3].system = 0;
+	memset(&stored_trunk, 0, sizeof stored_trunk);
+	stored_trunk.sys = (p25_tsys_t){ .wacn = TS_WACN, .sysid = TS_SYSID, .cc_nac = TS_NAC };
+	stored_trunk.unit_id = 4321;
+	stored_trunk.ctl_count = 1;
+	stored_trunk.ctl[0] = (p25_ctl_t){ .chan = 0x1001, .rx_hz = TS_CC1 };
+	stored_trunk.ctl_site[0] = 7;
+	stored_trunk.iden_set = 1u << 1;
+	stored_trunk.iden[1] = (p25_iden_t){ .base_hz = TS_BASE, .spacing_hz = 12500, .type = P25_IDEN_FDMA };
+	stored_trunk.talk_group = 201;
+	stored_trunk.ngroups = 1;
+	stored_trunk.groups[0] = 3100;	// the RX group list's other talk group
+	memset(&site, 0, sizeof site);
+	site.cc_hz = TS_CC1;
+	site.voice_hz = TS_VOICE;
+	site.on = true;
+	start();
+	p25_defaults();
+	aud.feed = true;
+
+	req(RREQ_ZONE_POS, 2);
+	run(1500);
+	CHECK(sm.view.p25.trunk == RADIO_P25_TRUNK_CONTROL);
+	radio_sm_p25_heard(&sm);
+	CHECK(x->n == 0);
+
+	// The RX group list's talk group: followed, played, listed with both names
+	CHECK(heard_call(9991234, 3100));
+	CHECK(radio_sm_p25_heard(&sm) && x->n == 1 && x->row[0].tg == 3100 && x->row[0].src == 9991234 &&
+	      x->row[0].flags == 0);
+	CHECK(strcmp(heard_name(x->row[0].src_name), "Joe") == 0 && strcmp(heard_name(x->row[0].tg_name), "TG USA") == 0);
+	CHECK(!radio_sm_p25_heard(&sm));	// nothing new
+	// The channel's own talk group, a talker the DMR ID database names
+	CHECK(heard_call(9995555, 201));
+	CHECK(radio_sm_p25_heard(&sm) && x->n == 2 && x->row[0].tg == 201 && x->row[0].src == 9995555 &&
+	      x->row[1].tg == 3100);
+	CHECK(strcmp(heard_name(x->row[0].src_name), "QD9XYZ Robert Lo") == 0 &&
+	      strcmp(heard_name(x->row[0].tg_name), "Main Ops") == 0);
+	// The first talker again: its row to the top, no name looked up again
+	uint32_t finds = contact_finds, lookups = iddb_lookups;
+	CHECK(heard_call(9991234, 3100));
+	CHECK(radio_sm_p25_heard(&sm) && x->n == 2 && x->row[0].tg == 3100 && x->row[0].src == 9991234 &&
+	      x->row[1].src == 9995555);
+	CHECK(strcmp(heard_name(x->row[0].src_name), "Joe") == 0 && strcmp(heard_name(x->row[1].tg_name), "Main Ops") == 0);
+	CHECK(contact_finds == finds && iddb_lookups == lookups);
+	// A talker with no name anywhere: the ID alone
+	CHECK(heard_call(1002, 3100));
+	CHECK(radio_sm_p25_heard(&sm) && x->n == 3 && x->row[0].src == 1002 && heard_name(x->row[0].src_name)[0] == '\0' &&
+	      strcmp(heard_name(x->row[0].tg_name), "TG USA") == 0);
+
+	// A group on no list: not followed, not listed
+	CHECK(!heard_call(1003, 300));
+	CHECK(!radio_sm_p25_heard(&sm) && x->n == 3);
+
+	// The debug link's view of them
+	dl_text_t t;
+	dl_text_init(&t, buf, sizeof buf);
+	debuglink_view_p25_heard(&t);
+	CHECK(strstr(buf, "p25h.n=3\np25h.0.tg=3100\np25h.0.src=1002\np25h.0.flags=0\np25h.0.tg_name=TG USA\n") != NULL);
+	CHECK(strstr(buf, "p25h.1.src=9991234\np25h.1.flags=0\np25h.1.tg_name=TG USA\np25h.1.src_name=Joe\n") != NULL);
+
+	// Another channel and back: the list stays
+	req(RREQ_ZONE_POS, 0);
+	req(RREQ_ZONE_POS, 2);
+	run(1500);
+	radio_sm_p25_heard(&sm);
+	CHECK(x->n == 3 && x->row[0].src == 1002);
+	far_stop();
+	site.on = false;
+	req(RREQ_ZONE_POS, 0);
+}
+#endif
+
 #if CONFIG_P25_TRUNK
 // The transmit side on a trunked channel (docs/spec/p25-trunking.md 5, 7): registration and affiliation through the
 // site's inbound receiver, PTT's request, the grant, the call on the voice channel heard by the far radio, the return;
@@ -8591,6 +8710,9 @@ static void test_p25(void)
 {
 #if CONFIG_P25_TRUNK
 	test_p25_trunk();
+#if CONFIG_P25_HEARD
+	test_p25_heard();
+#endif
 	test_p25_trunk_tx();
 	test_p25_trunk_wacn_nogo();
 	test_p25_conv_wacn_nogo();

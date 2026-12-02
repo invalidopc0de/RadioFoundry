@@ -62,6 +62,9 @@ listen to), "Encrypted: not played" and "No codec: voice off". Hold **Monitor** 
 
 On FM, the activity region shows "Receiving" while the squelch is open, or "Squelch open" (monitor).
 
+Idle on a P25 trunked channel, the activity region shows the last call heard, as on DMR: "Joe" and "@ Fire Disp
+12s ago" ([Calls heard](07-channels-zones-vfo.md#calls-heard)).
+
 ## Transmitting
 
 While you hold **PTT**, the screen shows TALKING, the target, the timeslot and color code (DMR), the time on air and

@@ -30,8 +30,13 @@ const char *build_start_now(void) { return lang_code(lang_find(0)); }
 #else
 #define P25_DATA_FEATURE	""
 #endif
+#if CONFIG_P25_HEARD
+#define P25_HEARD_FEATURE	"P25_HEARD,"
+#else
+#define P25_HEARD_FEATURE	""
+#endif
 #if CONFIG_P25_TRUNK
-#define P25_FEATURES	"P25,P25_TRUNK," P25_DATA_FEATURE
+#define P25_FEATURES	"P25,P25_TRUNK," P25_DATA_FEATURE P25_HEARD_FEATURE
 #elif CONFIG_P25
 #define P25_FEATURES	"P25," P25_DATA_FEATURE
 #endif

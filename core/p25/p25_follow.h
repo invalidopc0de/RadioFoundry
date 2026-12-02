@@ -15,6 +15,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "p25_heard.h"
 #include "p25_tsbk.h"
 #include "fec/rx_seen.h"
 
@@ -106,6 +107,10 @@ typedef struct {
 	// Send blk (a sealed inbound block) on hz, the control channel's inbound frequency, as soon as it can, then
 	// receive on the control channel again. False: it can't transmit now (counted; the request is sent again later)
 	bool (*send)(uint32_t hz, const uint8_t blk[P25_TSBK_BYTES], void *ctx);
+	// A call to a group it follows (cfg's talk group, groups or every group): followed, or not for flags
+	// (P25_HEARD_*: encrypted, a channel it can't follow). src 0: the talker isn't known yet; it comes again with the
+	// talker once the voice channel's link control names it. May be NULL
+	void (*heard)(uint16_t tg, uint32_t src, uint8_t flags, void *ctx);
 } p25_follow_hooks_t;
 
 enum { P25_FOLLOW_OFF, P25_FOLLOW_HUNT, P25_FOLLOW_CONTROL, P25_FOLLOW_VOICE };

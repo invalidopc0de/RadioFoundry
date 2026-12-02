@@ -112,6 +112,13 @@ static radio_p25_trunk_view_t tview;	// the radio task's copy, for any task
 static uint8_t twhy;			// RADIO_TRUNK_WHY_* of the last PTT refused or request failed
 static bool ttx;			// the follower's transmit side is on
 #endif
+#if CONFIG_P25_HEARD
+// The calls heard on the trunked channel last run (docs/spec/p25-trunking.md 10), kept across other channels until
+// another trunked one runs. live: the follower's heard hook writes it from either task, one at a time (enter_*);
+// copy: the radio task's, taken while it is inside the follower
+static p25_heard_t heard_live, heard_copy;
+static uint16_t heard_chan;		// the channel number they are of, 0 none
+#endif
 
 // Frequencies of systems heard naming a blocked WACN or system ID since power on (RAM only, cleared by
 // radio_p25_init): a trunked channel with any of them as a control channel starts with its transmit side blocked
@@ -381,6 +388,11 @@ void radio_p25_init(const hal_audio_t *audio)
 	airqSetBearer(&bearer);
 	ipGatewaySetAirResolves(data_resolves);
 #endif
+#if CONFIG_P25_HEARD
+	p25_heard_clear(&heard_live);
+	heard_copy = heard_live;
+	heard_chan = 0;
+#endif
 #if CONFIG_IMBE
 	p25VoiceInit(audio);
 #else
@@ -569,7 +581,20 @@ static bool trunk_send(uint32_t hz, const uint8_t blk[P25_TSBK_BYTES], void *ctx
 	return true;
 }
 
-static const p25_follow_hooks_t follow_hooks = { trunk_tune, NULL, trunk_send };	// no fallback yet (p25-trunking.md 7)
+#if CONFIG_P25_HEARD
+// The follower's heard hook (inside it, from either task)
+static void trunk_heard(uint16_t tg, uint32_t src, uint8_t flags, void *ctx)
+{
+	(void)ctx;
+	p25_heard_note(&heard_live, tg, src, flags, hal_millis());
+}
+#define TRUNK_HEARD	trunk_heard
+#else
+#define TRUNK_HEARD	NULL
+#endif
+
+// No fallback yet (p25-trunking.md 7)
+static const p25_follow_hooks_t follow_hooks = { trunk_tune, NULL, trunk_send, TRUNK_HEARD };
 
 // The follower's configuration from the codeplug's (p25-trunking.md 6), and the engine's: the system's NAC, our unit
 // ID, trunking signaling on, what PTT calls. tx: the channel allows transmitting (its tag); the system's listen only
@@ -669,6 +694,10 @@ static void trunk_service(p25_mem_t *m)
 		p25_follow_ptt(&t->f, t->ptt, now);
 	}
 	p25_follow_tick(&t->f, now);
+#if CONFIG_P25_HEARD
+	if (heard_copy.seq != heard_live.seq)
+		heard_copy = heard_live;	// the provider's task is out of the follower, and so out of the table
+#endif
 	leave(&t->in_radio);
 	// The copy other tasks read (radio_p25_trunk_view); the provider's task may be writing the follower's view, which
 	// p25_follow_view waits out
@@ -680,6 +709,18 @@ static void trunk_service(p25_mem_t *m)
 	if (tview.v.reg == P25_REG_BLOCKED && !t->nogo_kept)
 		nogo_keep(t);
 }
+
+#if CONFIG_P25_HEARD
+void radio_p25_heard(p25_heard_t *out)
+{
+	*out = heard_copy;
+}
+
+uint16_t radio_p25_heard_seq(void)
+{
+	return heard_copy.seq;
+}
+#endif
 
 void radio_p25_trunk_view(radio_p25_trunk_view_t *out)
 {
@@ -850,6 +891,14 @@ bool radio_p25_begin(const channel_t *ch, uint16_t number, uint32_t own_id)
 		}
 		trunk_params(&mem->trunk, &mem->load, !ch->rx_only, ch->accept_bad_crc, &cfg);
 		ttx = (mem->trunk.cfg.flags & P25_FOLLOW_TX) != 0;
+#if CONFIG_P25_HEARD
+		if (number != heard_chan) {
+			// Another trunked channel: its own calls (the follower isn't running, so the table is the radio task's)
+			p25_heard_clear(&heard_live);
+			heard_copy = heard_live;
+			heard_chan = number;
+		}
+#endif
 	} else
 #endif
 		radio_p25_params(ch, number, own_id, &cfg);

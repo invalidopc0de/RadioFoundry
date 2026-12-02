@@ -636,6 +636,12 @@ typedef struct {
 // Start-up: the codeplug and the settings (core/settings): the saved zone, channel or VFO, else zone 0 and its
 // first channel (or the VFO); FM receive. Every request notes the position and the VFO in the settings, and
 // radio_sm_poll re-reads the codeplug when codeplug_serial() moves
+#if CONFIG_P25_HEARD
+// The P25 calls heard with their names (radio.h), made by radio_sm_p25_heard before the view is published: true when
+// they changed
+extern radio_p25_heard_view_t radio_p25hv;
+bool radio_sm_p25_heard(radio_sm_t *sm);
+#endif
 #if CONFIG_DMR_TRUNK
 // The whole trunking view; view.t3 is its brief, made by radio_sm_t3_brief before the view is published
 extern radio_t3_view_t radio_t3v;
