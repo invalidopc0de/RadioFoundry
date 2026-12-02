@@ -183,6 +183,12 @@ P25TRUNK := $(CORE)/p25/p25_tsbk.c $(CORE)/p25/p25_follow.c $(CORE)/p25/p25_engi
 p25TrunkTest: p25TrunkTest.c $(P25TRUNK) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h) $(ROOT)/hal/hal_air.h
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_HEARD=1 -o $@ p25TrunkTest.c $(P25TRUNK) -lm
 
+# P25 text messages in user data (CONFIG_P25_TEXT)
+TESTS   += p25TextTest
+p25TextTest: p25TextTest.c $(CORE)/p25/p25_text.c $(CORE)/p25/p25_text.h
+	$(CC) $(CFLAGS) -Wshadow -DCONFIG_DMR=1 -DCONFIG_P25=1 -DCONFIG_DMR_IP_GATEWAY=1 -DCONFIG_P25_DATA=1 \
+		-DCONFIG_P25_TEXT=1 -o $@ p25TextTest.c $(CORE)/p25/p25_text.c
+
 # P25 Tier 1 location (CONFIG_P25_LOCATION): the NMEA report built and read
 TESTS   += p25LocTest
 p25LocTest: p25LocTest.c $(CORE)/p25/p25_loc.c $(CORE)/p25/p25_loc.h $(NMEALIB)
@@ -311,6 +317,7 @@ run: $(TESTS)
 	./p25DataTest
 	./p25HeardTest
 	./p25LocTest
+	./p25TextTest
 	./p25VoiceTest
 	./hrc6000AirTest
 	./radioKeysTest
@@ -793,7 +800,7 @@ TESTS   += uiFlowTestSatellite
 
 uiFlowTest: uiFlowTest.c $(UIDEPS)
 	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_HEARD=1 -DCONFIG_P25_DATA=1 \
-		-DCONFIG_P25_LOCATION=1 -DCONFIG_NXDN=1 -o $@ uiFlowTest.c $(UIAPP) -lz
+		-DCONFIG_P25_LOCATION=1 -DCONFIG_P25_TEXT=1 -DCONFIG_NXDN=1 -o $@ uiFlowTest.c $(UIAPP) -lz
 
 # The same flows built as a radio with only a monochrome screen builds them (CONFIG_UI_COLOR=n): no color rows;
 # without a translation (CONFIG_LANG_ES=n): the Language screen dims Spanish; and with the backlight tests

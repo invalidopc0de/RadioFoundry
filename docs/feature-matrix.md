@@ -312,6 +312,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `P25_DATA` | ● | ● | ● | ● | ○ | ● | ● | ○ |
 | `P25_HEARD` | ● | ● | ● | ● | ○ | ● | ● | ● |
 | `P25_LOCATION` | ● | ● | ● | ● | ○ | ● | ● | ○ |
+| `P25_TEXT` | ● | ● | ● | ● | ○ | ● | ● | ○ |
 | `NXDN` | ● | ● | ● | ● | … | ● | ● | ● |
 | `NXDN_SCRAMBLER` | ● | ● | ● | ● | … | ● | ● | ● |
 | `AIR_RAW` | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
@@ -355,6 +356,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | P25 packet data: data packets on a conventional channel and IPv4 over them (SCEP, ARP) for the IP gateway | `P25_DATA` | 11,012 | — | Needs `P25` and `DMR_IP_GATEWAY`; off on the MD-380 with `P25`. The air queue's packets go to P25 while a conventional P25 channel runs ([p25-data.md](spec/p25-data.md)). Run on the DM-32UV against a Motorola XTS 2500: pings over P25 answered both ways. RAM: 552 B on the DM-1701; on the DM-32UV 192 B (the counters), the rest in the memory P25 borrows from the vocoder; 11,236 B of flash there |
 | P25 calls heard: "talker @ talk group" for each group call heard on a P25 channel, on the Calls heard screen and Home | `P25_HEARD` | 2,500 | — | Needs `P25`; off on the MD-380 with `P25`. A trunked channel lists the calls to the groups it follows, a conventional one every group call on its NAC; the radio core keeps the last 12 with their names ([p25-trunking.md](spec/p25-trunking.md) 10). Host tested; built for the DM-32 (2,512 B, GCC 14.2), not yet run on a radio. The DM-1701 figures are from before conventional channels were added (224 B of flash more on the DM-32). RAM: 2,252 B on the DM-1701, 2,284 B on the DM-32 |
 | P25 Tier 1 location: our position as NMEA in packet data, others' on the calls heard | `P25_LOCATION` | — | — | Needs `P25_DATA`; off on the MD-380 with `P25`. After a transmission, on an interval or when asked, to everyone, the channel's talk group or one unit ([p25-location.md](spec/p25-location.md)). Host tested; built for the DM-32 (4,276 B of flash, 1,696 B of RAM, GCC 14.2), not yet run on a radio. Not measured on the ARM radios |
+| P25 text messages: typed text to a unit or everyone in user data, in the Messages inbox | `P25_TEXT` | — | — | Needs `P25_DATA` and `DMR_SMS`. Conventional channels; sent as "Sent", no delivery report yet ([p25-data.md](spec/p25-data.md) 10). Host tested; built for the DM-32 (744 B of flash, 528 B of RAM, GCC 14.2); format from another make's messages, not yet run on a radio. Not measured on the ARM radios |
 | VFO (hand-tuned frequency) | `VFO` | 2,424 | 1,344 | Includes the DMR VFO and Copy to VFO ([dmr-voice.md](spec/dmr-voice.md) 2.2), which is about 750 B on the C-SKY radios |
 | FM VFO | `VFO_FM` | 0 | -28 |  |
 | DMR VFO (color code, slot, talk target typed in; mode change FM / DMR) | `VFO_DMR` | 1,072 | 276 | The VFO's mode, color code, slot and talk target are settings of the VFO, kept across power cycles ([dmr-voice.md](spec/dmr-voice.md) 2.1) |

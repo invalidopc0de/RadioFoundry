@@ -3033,6 +3033,23 @@ bool sms_send(uint32_t dst, bool group, const char *text, bool ack_requested, dm
 	return ok;
 }
 
+#if CONFIG_P25_TEXT
+void sms_inbox_put(uint32_t src, uint32_t dst, bool group, dmr_sms_format_t format, const char *text)
+{
+	inboxStore(src, dst, group, 0, (uint8_t)format, text);
+}
+
+void sms_sent_elsewhere(uint32_t dst, bool ok)
+{
+	lock();
+	sms.ack = false;	// nothing confirmed it: the UI says it went on air
+	unlock();
+	if (ok)
+		stats.smsSent++;
+	post(ok ? DMR_DATA_EV_SMS_SENT : DMR_DATA_EV_SMS_FAILED, dst);
+}
+#endif
+
 bool sms_send_confirmed(void)
 {
 	return sms.ack;

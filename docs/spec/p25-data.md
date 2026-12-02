@@ -123,7 +123,7 @@ unit's, as the fixed station), and (symmetric, X clear) the destination as its s
 |---|---|---|
 | 4 Packet Data | an IPv4 datagram, unchanged | confirmed to a unit (the setting, 7; always when longer than 512 octets), unconfirmed to everyone |
 | 5 ARP | SCEP ARP: the Ethernet ARP payload, hardware type 33, protocol type 4 (the Packet Data SAP, BAEB-C tables 4, 5; not Ethernet's 0x0800, which an XTS 2500 ignores), 3-octet LLIDs (22 octets) | unconfirmed; a request to everyone, a reply to the requester |
-| 0 User data | the gateway's raw port | unconfirmed |
+| 0 User data | text messages (10, `CONFIG_P25_TEXT`), else the gateway's raw port | unconfirmed |
 | 48 Location Service | a Tier 1 location report, NMEA text (`CONFIG_P25_LOCATION`, [p25-location.md](p25-location.md)); also to the channel's talk group address | unconfirmed, sent beside the data link's packet as an ARP message is |
 
 Sending a datagram: the IPv4 header (20 octets, no options, DF clear, an identification counter, TTL the gateway's or
@@ -199,7 +199,7 @@ which we answer for the radio's and the host's addresses.
 | Radio | Result |
 |---|---|
 | Motorola XTS 2500, direct packet data, unit 1234567 at 12.18.214.135 | works both ways: every confirmed packet acknowledged, its ARP request for the host answered, its replies taken and acknowledged, pings from the host about 730 ms. Needs "Auto Generate Target IP Address" off: on, it sends to a unit it works out from the destination address by its own rule (for 13.48.115.39, unit 0xD30732: the address shifted right by 4) instead of asking with ARP |
-| BK BKR 5000, direct and FNE data | hears our packets, never transmits packet data (no response, no ARP, no registration, nothing from its own host). Its channel's "OTAR/Data Enabled" was likely off; not retried |
+| BK BKR 5000, direct and FNE data | IP: hears our packets, never sent packet data (no response, no ARP, no registration, nothing from its own host); its channel's "OTAR/Data Enabled" was likely off, not retried. Later, with data on: its text messages (10) and Tier 1 location reports ([p25-location.md](p25-location.md)) both ways, unconfirmed with enhanced addressing |
 
 ## 8. Tests
 
@@ -221,3 +221,37 @@ which we answer for the radio's and the host's addresses.
 - Fragments over 512 octets: we send 512 and take up to 528 (the image).
 - Another make's own unit-from-address rules (7.1): a peer that uses one is set to ask with ARP instead.
 - Static ARP bindings: a peer without SCEP ARP is reached by its unit ID (12.x.y.z).
+
+## 10. Text messages
+
+Switch: `CONFIG_P25_TEXT` (with `P25_DATA` and `DMR_SMS`, on with them). Typed text radio to radio on a conventional
+channel, as radios of another make send it: no TIA-102 document defines free text (the standard's Short Message,
+BAEA-C 2.2.1, is a pre-programmed number). The format is what a BK BKR 5000 sent, taken off the air with the
+`p25_data_diag` capture (7), and its service manual's description of the feature.
+
+| Part | Value |
+|---|---|
+| Packet | one unconfirmed data packet, user data SAP 0, enhanced addressing (direct or repeated data); messages of 50 and 60 characters each came whole in one |
+| Destination | the unit (its LLID), or everyone (`$FFFFFF`) |
+| Data | a type octet, the text in 8-bit characters, a NUL: `01 48 45 4c 4c 4f 20 31 32 33 00` is "HELLO 123" to one unit, `02 ...` the same to everyone |
+
+Receiving (`radio_p25.c`, `data_raw`): user data that reads as text (`p25_text_parse`: type 1 or 2, then printable
+ASCII or Latin-1 up to a NUL or the end) goes to the Messages inbox (`sms_inbox_put`, format `DMR_SMS_FORMAT_P25`)
+and is announced as any message (the banner, the unread count). Other user data goes to the host's raw port as before.
+
+Sending: Messages on a P25 conventional channel (`ui_svc_msg_on_p25`): a message to a contact or ID goes to that unit
+(type 1), one to a talk group to everyone (type 2: the format has no talk group); a reply to a P25 message goes back
+as one. The UI task hands it to the radio task (`radio_p25_text_send`, one at a time); packet data sends it as its job
+when free (`p25_data_send_raw`), checking the transmitter as it keys. The result is the data service's
+(`sms_sent_elsewhere`): "Sent" once on air, never "Delivered", or failed (refused, or the channel left before it went).
+Text is cut to 143 characters. DMR's data checks (`packet_deny`) don't apply on a P25 channel; a trunked one refuses as
+DMR's do.
+
+| Not done | Why |
+|---|---|
+| The delivery acknowledgement a radio sends for text to it (its manual says the sender shows received or failed) | its form not captured yet: needs a message from us to it, and what it answers |
+| Pre-programmed messages (sent as their number) | not wanted |
+| Text on trunked channels | packet data is conventional only (9) |
+
+Tests: `p25TextTest` (the two messages as received, built and read back; Latin-1, cut, other user data refused) and
+`uiFlowTest` (a message from the contacts on a P25 channel; refused on a trunked one).

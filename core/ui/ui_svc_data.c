@@ -11,6 +11,9 @@
 #include "dmr/dmr_data_api.h"
 #include "codeplug/codeplug.h"
 #include "hal_time.h"
+#if CONFIG_P25_TEXT
+#include "codeplug/codeplug_modes.h"
+#endif
 
 static dmrDataMessage_t inbox_message;	// shared by the UI task; too big for its stack
 
@@ -67,8 +70,32 @@ bool ui_svc_msg_delete(uint16_t i)
 	return sms_inbox_delete(i);
 }
 
+#if CONFIG_P25_TEXT
+// On a P25 conventional channel text goes as P25 user data text (docs/spec/p25-data.md 10): to a unit, or a group
+// message to everyone (the format has no talk group)
+static bool p25_here(void)
+{
+	static channel_t ch;	// static: off the UI task's stack
+	radio_get_channel_profile(&ch);
+	return ch.mode == RADIO_MODE_P25 && ch.kind != CODEPLUG_KIND_P25_TRUNK;
+}
+#endif
+
+bool ui_svc_msg_on_p25(void)
+{
+#if CONFIG_P25_TEXT
+	return p25_here();
+#else
+	return false;
+#endif
+}
+
 bool ui_svc_msg_send(uint32_t dst, bool group, const char *text)
 {
+#if CONFIG_P25_TEXT
+	if (p25_here())
+		return radio_p25_text_send(dst, group, text);
+#endif
 	// A message to a person asks for the acknowledgment ("Delivered") where its format has one; a group message
 	// can't. The format (ETSI IP text, ETSI short data or TMS) is the radio's setting (dmrDataSettings_t smsFormat)
 	return sms_send(dst, group, text, !group, DMR_SMS_FORMAT_DEFAULT);
@@ -76,7 +103,13 @@ bool ui_svc_msg_send(uint32_t dst, bool group, const char *text)
 
 bool ui_svc_msg_reply(uint16_t i, const char *text)
 {
-	return sms_inbox_get(i, &inbox_message) && sms_send(inbox_message.src, false, text, true, (dmr_sms_format_t)inbox_message.format);
+	if (!sms_inbox_get(i, &inbox_message))
+		return false;
+#if CONFIG_P25_TEXT
+	if (inbox_message.format == DMR_SMS_FORMAT_P25)
+		return radio_p25_text_send(inbox_message.src, false, text);
+#endif
+	return sms_send(inbox_message.src, false, text, true, (dmr_sms_format_t)inbox_message.format);
 }
 
 static uint32_t check_sent_ms;

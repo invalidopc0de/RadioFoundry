@@ -370,6 +370,10 @@
 #ifndef CONFIG_P25_LOCATION
 #define CONFIG_P25_LOCATION		0
 #endif
+// P25 text messages in user data (core/p25/p25_text.c, docs/spec/p25-data.md 10)
+#ifndef CONFIG_P25_TEXT
+#define CONFIG_P25_TEXT			0
+#endif
 // P25 calls heard: "unit @ talk group" for each group call heard on a P25 channel (a trunked one: to a followed group),
 // on the Calls heard screen (core/p25/p25_heard.c)
 #ifndef CONFIG_P25_HEARD
@@ -607,6 +611,9 @@
 #endif
 #if CONFIG_P25_LOCATION && !CONFIG_P25_DATA
 #error "CONFIG_P25_LOCATION needs CONFIG_P25_DATA"
+#endif
+#if CONFIG_P25_TEXT && !(CONFIG_P25_DATA && CONFIG_DMR_SMS)
+#error "CONFIG_P25_TEXT needs CONFIG_P25_DATA and CONFIG_DMR_SMS"
 #endif
 #if CONFIG_P25_HEARD && !CONFIG_P25
 #error "CONFIG_P25_HEARD needs CONFIG_P25"

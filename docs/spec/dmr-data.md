@@ -150,6 +150,7 @@ All three are read whatever the setting.
 | ETSI IP text (5.3) | `ETSI_IP` (2) | UDP 5016, UTF-16BE, full IPv4 header, SAP 4 | individual: the ETSI response to the confirmed packet (12); group: nothing |
 | ETSI defined short data (5.2) | `ETSI` (1) | DD_HEAD, SAP 10, ISO 8859-1 | the ETSI response (A bit) |
 | Motorola TMS (5.1), `CONFIG_DMR_TMS` | `TMS` (0) | UDP 4007, UTF-16LE with the TMS header | the TMS ACK |
+| P25 user data text, `CONFIG_P25_TEXT` | `P25` (4) | on a P25 conventional channel: user data SAP 0, a type octet, 8-bit text ([p25-data.md](p25-data.md) 10) | nothing yet |
 
 ### 5.1 Motorola TMS (`CONFIG_DMR_TMS`)
 

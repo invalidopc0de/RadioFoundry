@@ -378,6 +378,12 @@ static const flow_t flows[] = {
 	{ "5 private call by ID", "", "9 9 9 9 9 9 9 down ptt", "txid=9999999 txpriv=1", 9, false },
 	{ "6 canned reply to last caller", CALLER, "ctx 3 ok", "sent=1 text=OK", 4, false },
 	{ "6 canned to contact by name", "", "5 6 3 ctx 3 ok", "sent=1 text=OK", 6, false },
+#if CONFIG_P25_TEXT
+	// A P25 conventional channel: text goes as P25 text (p25-data.md 10), whatever DMR's data says; DMR's still refuses
+	{ "6 message on a P25 channel", "dlmode:p25 datadeny:not_dmr", "5 6 3 ctx 3 ok", "sent=1 text=OK", 6, false },
+	{ "6 message on a trunked P25 channel refused", "dlmode:p25 p25t:2 datadeny:not_dmr", "5 6 3 ctx 3",
+	  "sent=0 screen=actions", 5, false },
+#endif
 	{ "6 custom message opens editor", "", "5 6 3 ctx 3 down down down down ok",
 	  "screen=message-text", 10, false },
 	{ "6 custom message sends typed text", "", "5 6 3 ctx 3 down down down down ok 4 4 wait:1100 4 4 4 ok",

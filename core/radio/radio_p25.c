@@ -28,6 +28,10 @@
 #include "p25/p25_loc.h"
 #include "position/position.h"
 #endif
+#if CONFIG_P25_TEXT
+#include "p25/p25_text.h"
+#include "dmr/dmr_data_api.h"
+#endif
 #if CONFIG_P25_TRUNK
 #include "hal_time.h"
 #include "p25/p25_follow.h"
@@ -286,6 +290,18 @@ static bool data_frag(bool frag_first, bool frag_last, bool group, uint32_t from
 // Raw user data: to the host's raw port, as DMR short data is
 static void data_raw(bool group, uint32_t from, const uint8_t *data, uint16_t len, void *ctx)
 {
+#if CONFIG_P25_TEXT
+	// A text message (docs/spec/p25-data.md 10): the Messages inbox, not the host
+	{
+		static char text[P25_TEXT_MAX + 1];	// static: off the radio task's stack
+		bool all;
+		if (p25_text_parse(data, len, &all, text, sizeof text)) {
+			all = all || group;
+			sms_inbox_put(from, all ? P25_LLID_ALL : data_own, all, DMR_SMS_FORMAT_P25, text);
+			return;
+		}
+	}
+#endif
 	dmrDataPacket_t *p = hostlink_net_packet_slot();
 
 	(void)ctx;
@@ -454,11 +470,78 @@ static bool bearer_ok(void)
 
 static const airqBearer_t bearer = { bearer_active, bearer_send, bearer_busy, bearer_ok };
 
+#if CONFIG_P25_TEXT
+// A text message to send (docs/spec/p25-data.md 10): the UI task writes it and moves want; the radio task hands it to
+// packet data (text_tick) and moves done. One at a time
+static struct {
+	volatile uint8_t want, done;
+	uint32_t dst;
+	bool group;
+	char text[P25_TEXT_MAX + 1];
+} text_box;
+static bool text_job;		// packet data's job is our text
+static uint32_t text_dst;
+
+bool radio_p25_text_send(uint32_t dst, bool group, const char *text)
+{
+	if (!data_on || text_box.want != text_box.done || text_job || text == NULL || text[0] == '\0')
+		return false;
+	text_box.dst = group ? P25_LLID_ALL : dst & 0xFFFFFFu;
+	text_box.group = group;
+	strncpy(text_box.text, text, sizeof(text_box.text) - 1u);
+	text_box.text[sizeof(text_box.text) - 1u] = '\0';
+	__atomic_signal_fence(__ATOMIC_SEQ_CST);
+	text_box.want++;
+	return true;
+}
+
+// The radio task, every data tick: the message waiting goes to packet data; once that job is over, its result
+static void text_tick(void)
+{
+	if (text_job) {
+		if (!p25_data_busy(&mem->data)) {
+			text_job = false;
+			sms_sent_elsewhere(text_dst, p25_data_ok(&mem->data));
+		}
+		return;
+	}
+	if (text_box.want == text_box.done)
+		return;
+	__atomic_signal_fence(__ATOMIC_SEQ_CST);
+	static uint8_t b[P25_TEXT_MAX + 2];	// packet data reads it in place until the job ends
+	size_t n = p25_text_build(b, text_box.group, text_box.text);
+	int r = n == 0 ? -1 : p25_data_send_raw(&mem->data, text_box.group, text_box.dst, b, (uint16_t)n);
+	if (r == 0)
+		return;		// packet data has another job: next tick
+	text_box.done = text_box.want;
+	if (r < 0) {
+		sms_sent_elsewhere(text_box.dst, false);
+		return;
+	}
+	text_job = true;
+	text_dst = text_box.dst;
+}
+
+// Packet data stops (another channel): a message waiting or going fails
+static void text_stop(void)
+{
+	if (text_box.want != text_box.done || text_job) {
+		uint32_t dst = text_job ? text_dst : text_box.dst;
+		text_box.done = text_box.want;
+		text_job = false;
+		sms_sent_elsewhere(dst, false);
+	}
+}
+#endif
+
 bool radio_p25_data_tick(uint32_t now_ms, bool channel_free)
 {
 	if (!data_on)
 		return false;
 	p25_data_tick(&mem->data, now_ms);
+#if CONFIG_P25_TEXT
+	text_tick();
+#endif
 	if (data_kind != P25_DATA_TX_NONE || p25_engine_tx_state(&mem->eng) != AIR_TX_IDLE)
 		return false;
 #if CONFIG_P25_LOCATION
@@ -1135,6 +1218,9 @@ void radio_p25_end(void)
 		return;
 	}
 	p25_engine_end(&mem->eng);	// the provider calls nothing after its close
+#if CONFIG_P25_TEXT
+	text_stop();
+#endif
 #if CONFIG_P25_DATA
 	data_on = false;		// (the air queue's packet in hand ends as failed: bearer_busy is false now)
 	data_kind = P25_DATA_TX_NONE;

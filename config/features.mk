@@ -352,6 +352,10 @@ CONFIG_P25_DATA ?= $(if $(and $(filter y,$(CONFIG_P25)),$(filter y,$(CONFIG_DMR_
 # packet on the Location Service SAP after a transmission, on an interval or on request, and other radios' positions
 # on the calls heard. Needs P25_DATA
 CONFIG_P25_LOCATION ?= $(CONFIG_P25_DATA)
+# P25 text messages in user data (core/p25/p25_text.c, docs/spec/p25-data.md 10): typed text to a unit or everyone, as
+# radios of another make send it on conventional channels, in the Messages inbox and sent from it. Needs P25_DATA and
+# DMR_SMS (the inbox and the composer)
+CONFIG_P25_TEXT ?= $(if $(and $(filter y,$(CONFIG_P25_DATA)),$(filter y,$(CONFIG_DMR_SMS))),y,n)
 # P25 calls heard: each group call heard on a P25 channel (on a trunked one, to a followed talk group) as "unit @ talk
 # group", newest first, on the Calls heard screen (core/p25/p25_heard.c, docs/spec/p25-trunking.md 10). Needs P25
 CONFIG_P25_HEARD ?= $(CONFIG_P25)
@@ -366,7 +370,7 @@ CONFIG_SATELLITE_TLE ?= $(if $(filter y,$(CONFIG_DEBUGLINK)),y,n)
 
 FEATURES := USB_SERIAL_REQUEST FM SUBTONE DMR DMR_PRIVACY DMR_AES DMR_TALKER_ALIAS DMR_GPS DMR_SMS DMR_TMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY DMR_ROAMING DMR_TRUNK DMR_TRUNK_TX DMR_TRUNK_SUPL DMR_TRUNK_GW VOICE_CAPTURE DMR_IP_GATEWAY ZONE_SHARE DMR_UDP_COMPRESS NET_TCP NET_KISS NET_HTTP NET_HTTP_GZIP NET_WEBCTL NET_RIGCTL NET_APRSIS NET_USRP MDNS TFTP TFTP_IDDB IDDB_COMPACT DMR_CONTROL_STATION SNMP SFR SFR_DUALPATH_RX SFR_CWID TASK_STACKS \
 	USB HOSTLINK USB_NETWORK NET_PPP HOTSPOT HOTSPOT_SPLIT DEBUGLINK DEBUGLINK_DMRIP CPS_OPENFW CPS_FAST VFO VFO_FM VFO_DMR DIAG BACKLIGHT_TEST FONT_XL FONT_AA FONT_BIG LANG_ES LANG_IT LANG_FR LANG_ZH CJK_GLYPHS LANG_DEFAULT_ES LANG_DEFAULT_IT LANG_DEFAULT_FR LANG_DEFAULT_ZH UI_COLOR UI_SETTINGS SCAN DUAL_WATCH BEEP SIG_TONES FM_TX_TONES DTMF \
-	RX_EXT VOX REF_TRIM BATTERY_SAVE VIBRATE GPS AUDIO_PROBE STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN CRASH_REPORT WATCHDOG SUPPORT_INFO FAULT_TRACE AM_RX BCAST_FM APRS APRS_AFSK APRS_DMR APRS_RX APRS_IGATE GPS_SKY SATELLITE_TLE KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT VOLUME_BAR P25 P25_TRUNK P25_DATA P25_HEARD P25_LOCATION NXDN NXDN_SCRAMBLER AIR_RAW MBE2400
+	RX_EXT VOX REF_TRIM BATTERY_SAVE VIBRATE GPS AUDIO_PROBE STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN CRASH_REPORT WATCHDOG SUPPORT_INFO FAULT_TRACE AM_RX BCAST_FM APRS APRS_AFSK APRS_DMR APRS_RX APRS_IGATE GPS_SKY SATELLITE_TLE KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT VOLUME_BAR P25 P25_TRUNK P25_DATA P25_HEARD P25_LOCATION P25_TEXT NXDN NXDN_SCRAMBLER AIR_RAW MBE2400
 
 # The panel's width in pixels: the display class the board's board.toml names (hardware.gallery = "160x128", the width
 # first). Empty when it names none, which counts as a narrow panel
@@ -436,6 +440,7 @@ $(if $(and $(call feature_on,P25_TRUNK),$(if $(call feature_on,P25),,x)),$(error
 $(if $(and $(call feature_on,P25_DATA),$(if $(and $(call feature_on,P25),$(call feature_on,DMR_IP_GATEWAY)),,x)),$(error CONFIG_P25_DATA=y needs CONFIG_P25=y and CONFIG_DMR_IP_GATEWAY=y))
 $(if $(and $(call feature_on,P25_HEARD),$(if $(call feature_on,P25),,x)),$(error CONFIG_P25_HEARD=y needs CONFIG_P25=y))
 $(if $(and $(call feature_on,P25_LOCATION),$(if $(call feature_on,P25_DATA),,x)),$(error CONFIG_P25_LOCATION=y needs CONFIG_P25_DATA=y))
+$(if $(and $(call feature_on,P25_TEXT),$(if $(and $(call feature_on,P25_DATA),$(call feature_on,DMR_SMS)),,x)),$(error CONFIG_P25_TEXT=y needs CONFIG_P25_DATA=y and CONFIG_DMR_SMS=y))
 $(if $(and $(call feature_on,P25),$(if $(call feature_on,DMR),,x)),$(error CONFIG_P25=y needs CONFIG_DMR=y (its talk groups are the codeplug's contacts)))
 $(if $(and $(call feature_on,NXDN),$(if $(call feature_on,DMR),,x)),$(error CONFIG_NXDN=y needs CONFIG_DMR=y (its voice is the DMR vocoder's)))
 $(if $(and $(call feature_on,AIR_RAW),$(if $(call feature_on,DEBUGLINK),,x)),$(error CONFIG_AIR_RAW=y needs CONFIG_DEBUGLINK=y))

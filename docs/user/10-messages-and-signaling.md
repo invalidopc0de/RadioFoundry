@@ -89,6 +89,17 @@ The APRS destination is a callsign, not a DMR ID. A new outgoing message replace
 Sending is refused if the callsign or text is invalid or the APRS RF path is unavailable. **Tools > APRS** shows the
 configured frequency and any blocking reason. Received APRS messages appear in Messages; replies go over APRS.
 
+## P25 text messages
+
+On a P25 conventional channel (where the radio has it, [feature matrix](../feature-matrix.md)), Messages sends and
+receives text the way P25 radios of other makes do it (tried with a BK BKR 5000): radio to radio, or to everyone.
+
+- Received messages land in the same **Messages** inbox, with the same banner.
+- Send as on DMR. A message to a contact or an ID goes to that radio; one to a talkgroup goes to every radio on the
+  channel (P25 text has no talkgroup). A reply to a P25 message goes back over P25.
+- The radio says "Sent" once the message is on the air. It can't yet tell you it was delivered.
+- Up to 143 characters. Not on trunked P25 channels.
+
 ## Message formats
 
 **Settings > Connections > Message format** picks the encoding of new DMR messages. The setting does not affect

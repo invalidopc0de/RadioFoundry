@@ -296,10 +296,13 @@ static void act_item(uint16_t i, ui_item_t *it)
 }
 
 // The channel can send DMR data now (packet: text, else signaling); otherwise the reason is shown, as PTT shows it, and
-// nothing is sent: never a "No answer" for a send that didn't go. buf: the caller's toast buffer (static)
+// nothing is sent: never a "No answer" for a send that didn't go. buf: the caller's toast buffer (static). Text on a
+// P25 conventional channel goes as P25 text (CONFIG_P25_TEXT): its packet data checks the transmitter as it keys
 static bool data_ready(bool packet, char *buf, size_t len)
 {
 	const radio_view_t *v = ui_view();
+	if (packet && ui_svc_msg_on_p25())
+		return true;
 	uint8_t deny = packet ? v->packet_deny : v->data_deny;
 	if (deny == TXDENY_NONE)
 		return true;

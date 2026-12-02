@@ -202,6 +202,12 @@ bool radio_p25_data_start(void);
 void radio_p25_data_drop(void);
 // Its counters, from power on (any task: a read that crosses a tick may mix; diagnostics only). True while it runs
 bool radio_p25_data_view(p25_data_stats_t *out);
+#if CONFIG_P25_TEXT
+// A text message on the P25 conventional channel (docs/spec/p25-data.md 10), to unit dst or (group) everyone; its result
+// comes as the data service's SMS event (sms_sent_elsewhere). Any task. False: not now (no packet data on this
+// channel, one still going, no text)
+bool radio_p25_text_send(uint32_t dst, bool group, const char *text);
+#endif
 // The i-th newest data fragment received (0 the newest) as it came, and how many were (p25_data_diag); false past them
 bool radio_p25_data_cap(uint8_t i, p25_data_cap_t *out, uint32_t *count);
 #endif
