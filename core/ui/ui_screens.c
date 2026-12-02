@@ -1987,7 +1987,7 @@ static void draw_last_heard(const radio_view_t *v, const ui_state_t *s, int y)
 }
 
 #if CONFIG_P25_HEARD
-// Activity on Home, P25 trunked idle: the last call heard, as DMR's. Two lines where they fit (the talker, then the
+// Activity on Home, P25 idle: the last call heard, as DMR's. Two lines where they fit (the talker, then the
 // talk group and when), else one: "Joe" / "@ Fire Disp 12s", or "Joe @ Fire Disp 12s"
 static void draw_p25_last_heard(const ui_state_t *s, int y)
 {
@@ -2381,7 +2381,7 @@ static void draw_activity(const radio_view_t *v, const ui_state_t *s)
 		}
 #endif
 #if CONFIG_P25_HEARD
-		if (v->ch.mode == RADIO_MODE_P25 && v->ch.kind == CODEPLUG_KIND_P25_TRUNK) {
+		if (v->ch.mode == RADIO_MODE_P25) {
 			draw_p25_last_heard(s, y);
 			break;
 		}

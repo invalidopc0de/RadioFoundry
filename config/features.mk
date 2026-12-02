@@ -348,9 +348,9 @@ CONFIG_P25_TRUNK ?= $(CONFIG_P25)
 # packets, confirmed and unconfirmed, and IPv4 over them (SCEP with its ARP), so the IP gateway reaches the air on a P25
 # channel as it does on a DMR one. Needs P25 and DMR_IP_GATEWAY
 CONFIG_P25_DATA ?= $(if $(and $(filter y,$(CONFIG_P25)),$(filter y,$(CONFIG_DMR_IP_GATEWAY))),y,n)
-# P25 trunked calls heard: each call to a followed talk group as "unit @ talk group", newest first, on the Calls heard
-# screen (core/p25/p25_heard.c, docs/spec/p25-trunking.md 10). Needs P25_TRUNK
-CONFIG_P25_HEARD ?= $(CONFIG_P25_TRUNK)
+# P25 calls heard: each group call heard on a P25 channel (on a trunked one, to a followed talk group) as "unit @ talk
+# group", newest first, on the Calls heard screen (core/p25/p25_heard.c, docs/spec/p25-trunking.md 10). Needs P25
+CONFIG_P25_HEARD ?= $(CONFIG_P25)
 # the GPS status screen: satellites on a sky plot and signal bars, fix quality, grid locator (core/position/nmea_sky.c,
 # core/ui/ui_gps.c, docs/spec/position.md 3). Needs GPS; off, Tools > Position is a page of text
 CONFIG_GPS_SKY ?= $(CONFIG_GPS)
@@ -430,7 +430,7 @@ $(if $(and $(call feature_on,NXDN_SCRAMBLER),$(if $(call feature_on,NXDN),,x)),$
 $(if $(and $(call feature_on,AIR_RAW),$(if $(call feature_on,AIR),,x)),$(error CONFIG_AIR_RAW=y needs CONFIG_P25=y or CONFIG_NXDN=y (an air-framed mode)))
 $(if $(and $(call feature_on,P25_TRUNK),$(if $(call feature_on,P25),,x)),$(error CONFIG_P25_TRUNK=y needs CONFIG_P25=y))
 $(if $(and $(call feature_on,P25_DATA),$(if $(and $(call feature_on,P25),$(call feature_on,DMR_IP_GATEWAY)),,x)),$(error CONFIG_P25_DATA=y needs CONFIG_P25=y and CONFIG_DMR_IP_GATEWAY=y))
-$(if $(and $(call feature_on,P25_HEARD),$(if $(call feature_on,P25_TRUNK),,x)),$(error CONFIG_P25_HEARD=y needs CONFIG_P25_TRUNK=y))
+$(if $(and $(call feature_on,P25_HEARD),$(if $(call feature_on,P25),,x)),$(error CONFIG_P25_HEARD=y needs CONFIG_P25=y))
 $(if $(and $(call feature_on,P25),$(if $(call feature_on,DMR),,x)),$(error CONFIG_P25=y needs CONFIG_DMR=y (its talk groups are the codeplug's contacts)))
 $(if $(and $(call feature_on,NXDN),$(if $(call feature_on,DMR),,x)),$(error CONFIG_NXDN=y needs CONFIG_DMR=y (its voice is the DMR vocoder's)))
 $(if $(and $(call feature_on,AIR_RAW),$(if $(call feature_on,DEBUGLINK),,x)),$(error CONFIG_AIR_RAW=y needs CONFIG_DEBUGLINK=y))

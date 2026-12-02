@@ -50,7 +50,7 @@ typedef enum {
 	SCR_BL_TEST,			// Settings > Advanced > Backlight tests
 #endif
 #if CONFIG_P25_HEARD
-	SCR_P25_HEARD,			// the calls heard on a P25 trunked channel (Menu > Recent there)
+	SCR_P25_HEARD,			// the calls heard on a P25 channel (Menu > Recent there)
 #endif
 	SCR_COUNT
 } ui_scr_t;
@@ -135,7 +135,7 @@ ui_frame_t *ui_frame(void);
 uint8_t ui_depth(void);
 void ui_push(uint8_t scr, uint16_t arg);
 void ui_pop(void);
-// Recent (the hub's 3, Find's "Recent"): on a P25 trunked channel with CONFIG_P25_HEARD its calls heard, else Recent
+// Recent (the hub's 3, Find's "Recent"): on a P25 channel with CONFIG_P25_HEARD its calls heard, else Recent
 void ui_open_recent(void);
 #if CONFIG_BACKLIGHT_TEST
 // The backlight tests: hold the light at a percent (0-100) against the dim and off times, or -1 to let it go

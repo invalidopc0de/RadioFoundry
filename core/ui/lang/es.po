@@ -1873,6 +1873,11 @@ msgid "Missed"
 msgstr "Perdida"
 
 #: core/ui/ui_menus.c
+msgctxt "RECENT_VALUE_OTHER_TG"
+msgid "Other TG"
+msgstr "Otro TG"
+
+#: core/ui/ui_menus.c
 msgctxt "TITLE_CALLS_HEARD"
 msgid "Calls heard"
 msgstr "Llamadas recibidas"

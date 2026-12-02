@@ -386,16 +386,19 @@ of a live control channel settles them.
 
 ## 10. Calls heard
 
-Switch: `CONFIG_P25_HEARD` (with `CONFIG_P25_TRUNK`). A trunked channel lists the calls it heard, newest first, as
-"talker @ talk group". Every call to a group the channel follows is listed, whether it was played or not.
+Switch: `CONFIG_P25_HEARD` (with `CONFIG_P25`). A P25 channel, or the VFO in P25, lists the calls it heard, newest
+first, as "talker @ talk group", whether they were played or not. A trunked channel lists the calls to the groups it
+follows; a conventional one every group call on its NAC. The list is shared, not trunking's own, and is specified here
+beside the follower that feeds most of it.
 
 | Part | Does |
 |---|---|
-| Follower (`p25_follow_hooks_t.heard`) | reports each call to a group it follows (`talk_group`, `groups`, or every group): the grant followed, refused as encrypted (`P25_HEARD_ENC`), or on a channel it can't use, TDMA or an unknown identifier (`P25_HEARD_MISSED`). A call joined on an update has no talker yet; the voice channel's link control reports it once. A call found encrypted on the voice channel is reported again as encrypted. Unit to unit calls, other groups and a grant's repeats are not reported |
+| Follower (`p25_follow_hooks_t.heard`), trunked | reports each call to a group it follows (`talk_group`, `groups`, or every group): the grant followed, refused as encrypted (`P25_HEARD_ENC`), or on a channel it can't use, TDMA or an unknown identifier (`P25_HEARD_MISSED`). A call joined on an update has no talker yet; the voice channel's link control reports it once. A call found encrypted on the voice channel is reported again as encrypted. Unit to unit calls, other groups and a grant's repeats are not reported |
+| Radio core (`radio_p25_poll`), conventional | notes each group call on the NAC once its link control gives the talk group and the talker, again when the talker or what it plays changes, and once more when the call ends, so its age counts from the end. Encrypted (`P25_HEARD_ENC`), or not played because the squelch is selective and it is another talk group (`P25_HEARD_OTHER`). Unit calls and calls on another NAC are not listed |
 | Table (`core/p25/p25_heard.c`) | 12 rows of talker, talk group, flags and time. The same talker and group again moves its row to the top. A talker learned later goes on the group's row that had none. A report without a talker refreshes the group's newest row. Full: the oldest row goes |
-| Radio core (`radio_p25.c`) | holds the table in RAM (about 300 bytes with its copy). The hook writes it inside the follower; the radio task copies it while it is inside the follower itself (7). Kept while other channels run; another trunked channel starts its own; cleared at power on |
+| Radio core (`radio_p25.c`) | holds the table in RAM (about 300 bytes with its copy). On a trunked channel the hook writes it inside the follower and the radio task copies it while it is inside the follower itself (7); on a conventional channel the radio task writes it alone. Kept while channels of other modes run; another P25 channel (the VFO counts as one) starts its own; cleared at power on |
 | Names (`radio_sm_p25_heard`) | the radio task names each new ID as a call does (`find_name`: the channel's contacts, then all contacts, then, for a talker, the DMR ID database), once: a table of 24 names keeps the answers while their rows are listed, so a list of a dozen talkers doesn't read the flash on every change. A codeplug change names them all again. Published with the view (`radio_with_p25_heard`, about 0.8 KB; the radio task builds it in a copy of its own) |
-| UI | Menu > Recent on a trunked P25 channel opens Calls heard (`p25-heard`): a row per call, "Joe @ Fire Disp" or "1234567 @ TG 201" (a name where the codeplug or the DMR ID database has one, "?" for a talker not known yet), the age on the right, after "Encrypted" ("ENC" where narrow) or "Missed" for a call not played. Home's idle activity line shows the newest row as DMR's shows its last call |
+| UI | Menu > Recent (and Find's Recent) on a P25 channel or the VFO in P25 opens Calls heard (`p25-heard`): a row per call, "Joe @ Fire Disp" or "1234567 @ TG 201" (a name where the codeplug or the DMR ID database has one, "?" for a talker not known yet), the age on the right, after "Encrypted" ("ENC" where narrow), "Missed" or "Other TG" for a call not played. Home's idle activity line shows the newest row as DMR's shows its last call |
 | Debug link | the `p25_heard` section ([debuglink.md](debuglink.md) 3.7) |
 
 Cost: about 2.3 to 2.5 KB of flash and 2.25 KB of RAM, by radio ([feature matrix](../feature-matrix.md)).
@@ -406,4 +409,7 @@ talk group 65535; private contacts and talk groups past 65535 are left out), or 
 Tests: `p25HeardTest` (the table), `p25TrunkTest` (`testFollowHeard`: what the follower reports), `p25CodeplugTest`
 (the RX group list read into `groups`), `radioCoreTestP25T` (`test_p25_heard`: a list group followed and played, the
 rows and their names, a name read once, another group neither followed nor listed, the list kept across a channel
-change, the debug link section) and `uiFlowTest` (the screen, Home's line, Recent on DMR unchanged).
+change, the debug link section), `radioCoreTestP25` (`test_p25_heard_conv`: calls played and not, another talk group
+marked, another NAC not listed, the age from the call's end, kept across an FM channel, cleared by another P25
+channel) and `uiFlowTest` (the screen on trunked and conventional channels and the VFO, Home's line, Recent on DMR
+unchanged).

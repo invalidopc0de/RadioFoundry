@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// Calls heard on a P25 trunked channel (docs/spec/p25-trunking.md 10): one row per talker and talk group, newest first,
-// as "unit @ talk group". The follower's heard hook (p25_follow.h) fills it with the calls to the groups it follows.
-// Build switch CONFIG_P25_HEARD.
+// Calls heard on a P25 channel (docs/spec/p25-trunking.md 10): one row per talker and talk group, newest first, as
+// "unit @ talk group". On a trunked channel the follower's heard hook (p25_follow.h) fills it with the calls to the
+// groups it follows; on a conventional one the radio core, with every group call on the NAC. Build switch
+// CONFIG_P25_HEARD.
 //
 // Pure: no RTOS call, no codeplug. Names are the radio core's to add. The caller places the table and keeps one task
 // at a time in it.
@@ -17,6 +18,7 @@
 // The heard hook's flags and a row's
 #define P25_HEARD_ENC		0x01u	// the call is encrypted: not played
 #define P25_HEARD_MISSED	0x02u	// granted on a channel this radio can't follow (TDMA, an unknown identifier)
+#define P25_HEARD_OTHER		0x04u	// conventional: to a talk group the channel doesn't play
 
 typedef struct {
 	uint32_t src;		// the talker's unit ID, 0 not known yet

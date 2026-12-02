@@ -7122,6 +7122,78 @@ static void p25_defaults(void)
 	radio_req_p25_settings(&s);
 }
 
+#if CONFIG_P25_HEARD
+// The radio task's accessor (radio_task.c is not in this test): the view as radio_sm_p25_heard last made it
+void radio_with_p25_heard(void (*fn)(const radio_p25_heard_view_t *x, void *ctx), void *ctx) { fn(&radio_p25hv, ctx); }
+
+static const char *heard_name(uint8_t i)
+{
+	return i == RADIO_P25_HEARD_NONE ? "-" : radio_p25hv.names[i].name;
+}
+
+// Calls heard on a conventional channel (docs/spec/p25-trunking.md 10): every group call on the NAC, played or not, as
+// "talker @ talk group" with their names, the age from the call's end; kept while an FM channel runs, cleared by
+// another P25 channel
+static void test_p25_heard_conv(void)
+{
+	const radio_p25_heard_view_t *x = &radio_p25hv;
+
+	setup_codeplug_p25();
+	add(5, "P25 two", 446200000, RADIO_MODE_P25, false, 2);	// zone Local, position 4
+	start();
+	p25_defaults();
+	aud.feed = true;
+	req(RREQ_ZONE_POS, 2);
+	CHECK(sm.view.ch.mode == RADIO_MODE_P25 && radio_p25_running() && !radio_p25_trunked());
+	radio_sm_p25_heard(&sm);
+	CHECK(x->n == 0);
+
+	// A call to talk group 201 (every call of the NAC plays): listed with both names when it ends
+	far_begin(P25_NAC_DEFAULT, 9991234, false, 201);
+	far_call(600);
+	run(200);
+	CHECK(radio_sm_p25_heard(&sm) && x->n == 1 && x->row[0].tg == 201 && x->row[0].src == 9991234 &&
+	      x->row[0].flags == 0);
+	CHECK(strcmp(heard_name(x->row[0].src_name), "Joe") == 0 && strcmp(heard_name(x->row[0].tg_name), "Main Ops") == 0);
+	uint32_t end = x->row[0].ms;
+	CHECK(hal_millis() - end < 400);	// noted again as the call ended
+	CHECK(!radio_sm_p25_heard(&sm));
+	// The selective squelch on talk group 5: a call to 77 shown, not played, listed as another talk group
+	radio_p25_settings_t s;
+	radio_p25_settings(&s);
+	s.rx_tgid = 5;
+	radio_req_p25_settings(&s);
+	far_begin(P25_NAC_DEFAULT, 1003, false, 77);
+	far_call(600);
+	run(200);
+	CHECK(radio_sm_p25_heard(&sm) && x->n == 2 && x->row[0].tg == 77 && x->row[0].src == 1003 &&
+	      x->row[0].flags == P25_HEARD_OTHER && x->row[1].tg == 201);
+	// ... and talk group 5: played
+	far_begin(P25_NAC_DEFAULT, 1003, false, 5);
+	far_call(600);
+	run(200);
+	CHECK(radio_sm_p25_heard(&sm) && x->n == 3 && x->row[0].tg == 5 && x->row[0].flags == 0);
+	// Another NAC: not heard, not listed
+	far_begin(0x123, 1004, false, 5);
+	far_call(400);
+	run(200);
+	CHECK(!radio_sm_p25_heard(&sm) && x->n == 3);
+	p25_defaults();
+
+	// An FM channel and back: the list stays. Another P25 channel: a list of its own
+	req(RREQ_ZONE_POS, 0);
+	req(RREQ_ZONE_POS, 2);
+	radio_sm_p25_heard(&sm);
+	CHECK(x->n == 3 && x->row[0].tg == 5);
+	req(RREQ_ZONE_POS, 4);
+	CHECK(sm.view.ch.mode == RADIO_MODE_P25 && sm.view.channel_number == 5);
+	radio_sm_p25_heard(&sm);
+	CHECK(x->n == 0);
+	far_stop();
+	req(RREQ_ZONE_POS, 0);
+}
+#endif
+
 static void test_p25_rx(void)
 {
 	static char buf[4096];
@@ -8317,7 +8389,7 @@ static void test_p25_trunk(void)
 }
 #endif
 
-#if CONFIG_P25_HEARD
+#if CONFIG_P25_HEARD && CONFIG_P25_TRUNK
 // A call on the site: the far radio talks as src to group tg on the voice channel the site grants; true if the radio
 // followed it there and played it, back on the control channel after
 static bool heard_call(uint32_t src, uint16_t tg)
@@ -8339,14 +8411,6 @@ static bool heard_call(uint32_t src, uint16_t tg)
 	CHECK(!far_tx && hw.rx_hz == TS_CC1 && v->trunk == RADIO_P25_TRUNK_CONTROL);
 	run(P25_FOLLOW_REJOIN_MS);
 	return played;
-}
-
-// The radio task's accessor (radio_task.c is not in this test): the view as radio_sm_p25_heard last made it
-void radio_with_p25_heard(void (*fn)(const radio_p25_heard_view_t *x, void *ctx), void *ctx) { fn(&radio_p25hv, ctx); }
-
-static const char *heard_name(uint8_t i)
-{
-	return i == RADIO_P25_HEARD_NONE ? "-" : radio_p25hv.names[i].name;
 }
 
 // Calls heard on a trunked channel (docs/spec/p25-trunking.md 10): the RX group list's talk groups followed with the
@@ -8718,6 +8782,9 @@ static void test_p25(void)
 	test_p25_conv_wacn_nogo();
 #endif
 	test_p25_rx();
+#if CONFIG_P25_HEARD
+	test_p25_heard_conv();
+#endif
 	test_p25_stored();
 #if CONFIG_SCAN
 	test_p25_scan();

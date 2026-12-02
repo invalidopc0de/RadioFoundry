@@ -33,8 +33,9 @@
 //                       (both not played); p25rxend ends it
 //   nxdnrx:<src>,<dst>[,e|p]    an NXDN call: e scrambled and muted, p scrambled and played
 //   chkind:<n>,p25|nxdn[,<name>]  a stored P25 or NXDN channel, with an optional name (_ = space)
-//   p25heard:<src>,<tg>[,e|m[,<src name>[,<tg name>]]]  a call heard on the trunked P25 channel (CONFIG_P25_HEARD
-//                       builds), newest first (the same talker and group again moves up): e encrypted, m missed, - neither;
+//   p25heard:<src>,<tg>[,e|m|o[,<src name>[,<tg name>]]]  a call heard on the P25 channel (CONFIG_P25_HEARD builds),
+//                       newest first (the same talker and group again moves up): e encrypted, m missed, o another
+//                       talk group (conventional), - none of them;
 //                       the names as the radio found them (_ = space, - none); p25heardclear empties the list
 //   p25t:<state>[,<tg>[,<reg>[,<tx>[,<why>]]]]  the channel on view is a trunked P25 one (CONFIG_P25_TRUNK builds),
 //                       its follower in state 1 finding the system, 2 on the control channel, 3 following talk group
@@ -3581,7 +3582,8 @@ static bool run_token(char *t, char *err, size_t len)
 			return false;
 		}
 		ui_p25_heard_t r = { .src = src, .tg = (uint16_t)tg, .ms = now_ms,
-				     .flags = kind[0] == 'e' ? P25_HEARD_ENC : kind[0] == 'm' ? P25_HEARD_MISSED : 0 };
+				     .flags = kind[0] == 'e' ? P25_HEARD_ENC : kind[0] == 'm' ? P25_HEARD_MISSED :
+					      kind[0] == 'o' ? P25_HEARD_OTHER : 0 };
 		for (char *p = sname; *p; p++)
 			*p = *p == '_' ? ' ' : *p;
 		for (char *p = tname; *p; p++)

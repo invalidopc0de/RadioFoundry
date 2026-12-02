@@ -112,12 +112,6 @@ typedef struct {
 	p25_follow_view_t v;
 } radio_p25_trunk_view_t;
 void radio_p25_trunk_view(radio_p25_trunk_view_t *out);
-#if CONFIG_P25_HEARD
-// The calls heard on the trunked channel last run (p25_heard.h, docs/spec/p25-trunking.md 10), as the radio task last
-// copied them: radio task. Their seq moves on with every change
-void radio_p25_heard(p25_heard_t *out);
-uint16_t radio_p25_heard_seq(void);	// ... just their seq
-#endif
 
 // Transmitting on a trunked channel (radio task; docs/spec/p25-trunking.md 7). The follower's transmit side is on
 bool radio_p25_trunk_tx(void);
@@ -134,6 +128,14 @@ void radio_p25_trunk_talk_end(void);
 uint32_t radio_p25_trunk_burst_hz(void);
 bool radio_p25_trunk_burst_start(void);
 void radio_p25_trunk_burst_drop(void);
+#endif
+
+#if CONFIG_P25_HEARD
+#include "p25/p25_heard.h"
+// The calls heard on the P25 channel last run (p25_heard.h, docs/spec/p25-trunking.md 10), as the radio task last
+// copied them: radio task. Their seq moves on with every change
+void radio_p25_heard(p25_heard_t *out);
+uint16_t radio_p25_heard_seq(void);	// ... just their seq
 #endif
 
 void radio_p25_init(const hal_audio_t *audio);	// the PCM stream the voice plays on

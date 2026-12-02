@@ -1875,6 +1875,11 @@ msgid "Missed"
 msgstr "未接"
 
 #: core/ui/ui_menus.c
+msgctxt "RECENT_VALUE_OTHER_TG"
+msgid "Other TG"
+msgstr "其他通话组"
+
+#: core/ui/ui_menus.c
 msgctxt "TITLE_CALLS_HEARD"
 msgid "Calls heard"
 msgstr "已收听通话"

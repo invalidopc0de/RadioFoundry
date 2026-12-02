@@ -122,9 +122,8 @@ static void hub_item(uint16_t i, ui_item_t *it)
 void ui_open_recent(void)
 {
 #if CONFIG_P25_HEARD
-	// A P25 trunked channel: its calls, not the DMR ones
-	const radio_view_t *v = ui_view();
-	if (v->ch.mode == RADIO_MODE_P25 && v->ch.kind == CODEPLUG_KIND_P25_TRUNK) {
+	// A P25 channel (or the VFO in P25): its calls, not the DMR ones
+	if (ui_view()->ch.mode == RADIO_MODE_P25) {
 		ui_push(SCR_P25_HEARD, 0);
 		return;
 	}
@@ -1199,7 +1198,7 @@ static const ui_scr_def_t recent_screen = {
 	.target = recent_target,
 };
 
-// ======================= P25 trunked: the calls heard (CONFIG_P25_HEARD, p25-trunking.md 10) =======================
+// ======================= P25: the calls heard (CONFIG_P25_HEARD, p25-trunking.md 10) =======================
 #if CONFIG_P25_HEARD
 static uint16_t p25h_count(void) { return ui_svc_p25_heard_count(); }
 
@@ -1235,6 +1234,9 @@ static void p25h_item(uint16_t i, ui_item_t *it)
 		sb_str(&vb, TEXT_ALT_NEXT "ENC" TEXT_ALT_CLOSE " ");
 	} else if (r.flags & P25_HEARD_MISSED) {
 		sb_str(&vb, TR(RECENT_VALUE_MISSED, "Missed"));
+		sb_chr(&vb, ' ');
+	} else if (r.flags & P25_HEARD_OTHER) {
+		sb_str(&vb, TR(RECENT_VALUE_OTHER_TG, "Other TG"));
 		sb_chr(&vb, ' ');
 	}
 	sb_age(&vb, ui_st.now_ms - r.ms);

@@ -10,6 +10,9 @@
 #include "p25/p25_codeplug.h"
 #include "codeplug/codeplug_modes.h"
 #include "radio/radio_bands.h"
+#if CONFIG_P25_HEARD
+#include "hal_time.h"
+#endif
 #if CONFIG_IMBE
 #include "p25/p25Voice.h"
 #endif
@@ -113,11 +116,54 @@ static uint8_t twhy;			// RADIO_TRUNK_WHY_* of the last PTT refused or request f
 static bool ttx;			// the follower's transmit side is on
 #endif
 #if CONFIG_P25_HEARD
-// The calls heard on the trunked channel last run (docs/spec/p25-trunking.md 10), kept across other channels until
-// another trunked one runs. live: the follower's heard hook writes it from either task, one at a time (enter_*);
-// copy: the radio task's, taken while it is inside the follower
+// The calls heard on the P25 channel last run (docs/spec/p25-trunking.md 10), kept across other modes' channels until
+// another P25 channel runs. live: on a trunked channel the follower's heard hook writes it from either task, one at a
+// time (enter_*), on a conventional one the radio task; copy: the radio task's, taken while it is inside the follower
+// (trunked) or as it writes (conventional)
 static p25_heard_t heard_live, heard_copy;
-static uint16_t heard_chan;		// the channel number they are of, 0 none
+static uint16_t heard_chan;		// the channel number they are of (the VFO's 0)
+// A conventional call in progress as last noted: a change of talker, group or played state notes it again
+static struct {
+	bool in;
+	uint16_t tg;
+	uint32_t src;
+	uint8_t flags;
+} conv_last;
+
+void radio_p25_heard(p25_heard_t *out)
+{
+	*out = heard_copy;
+}
+
+uint16_t radio_p25_heard_seq(void)
+{
+	return heard_copy.seq;
+}
+
+// A conventional channel (radio task): every group call on the NAC once its talk group and talker are in, and once
+// more at its end, so its age counts from there. Played or not: encrypted, or to a talk group the channel doesn't play
+static void conv_heard(const p25_engine_view_t *ev, const radio_p25_view_t *n)
+{
+	if (!ev->rx_active) {
+		if (conv_last.in)
+			p25_heard_note(&heard_live, conv_last.tg, conv_last.src, conv_last.flags, hal_millis());
+		conv_last.in = false;
+	} else if (ev->rx.have_lc && ev->rx.lc.lcf == P25_LCF_GROUP) {
+		uint8_t flags = (n->flags & RADIO_P25_ENC) ? P25_HEARD_ENC :
+			(n->flags & RADIO_P25_PLAYED) ? 0u : P25_HEARD_OTHER;
+		uint16_t tg = ev->rx.lc.tgid;
+		uint32_t src = ev->rx.lc.src;
+		if (conv_last.in && conv_last.tg == tg && conv_last.src == src && conv_last.flags == flags)
+			return;
+		conv_last.in = true;
+		conv_last.tg = tg;
+		conv_last.src = src;
+		conv_last.flags = flags;
+		p25_heard_note(&heard_live, tg, src, flags, hal_millis());
+	}
+	if (heard_copy.seq != heard_live.seq)
+		heard_copy = heard_live;	// no follower on this channel: the table is the radio task's alone
+}
 #endif
 
 // Frequencies of systems heard naming a blocked WACN or system ID since power on (RAM only, cleared by
@@ -392,6 +438,7 @@ void radio_p25_init(const hal_audio_t *audio)
 	p25_heard_clear(&heard_live);
 	heard_copy = heard_live;
 	heard_chan = 0;
+	conv_last.in = false;
 #endif
 #if CONFIG_IMBE
 	p25VoiceInit(audio);
@@ -710,18 +757,6 @@ static void trunk_service(p25_mem_t *m)
 		nogo_keep(t);
 }
 
-#if CONFIG_P25_HEARD
-void radio_p25_heard(p25_heard_t *out)
-{
-	*out = heard_copy;
-}
-
-uint16_t radio_p25_heard_seq(void)
-{
-	return heard_copy.seq;
-}
-#endif
-
 void radio_p25_trunk_view(radio_p25_trunk_view_t *out)
 {
 	uint8_t seq;
@@ -876,6 +911,15 @@ bool radio_p25_begin(const channel_t *ch, uint16_t number, uint32_t own_id)
 		stats.begin_fails++;
 		return false;
 	}
+#if CONFIG_P25_HEARD
+	if (number != heard_chan) {
+		// Another P25 channel: its own calls (no follower or engine runs yet: the table is the radio task's)
+		p25_heard_clear(&heard_live);
+		heard_copy = heard_live;
+		heard_chan = number;
+	}
+	conv_last.in = false;
+#endif
 #if CONFIG_P25_TRUNK
 	p25_engine_hooks_t th;
 
@@ -891,14 +935,6 @@ bool radio_p25_begin(const channel_t *ch, uint16_t number, uint32_t own_id)
 		}
 		trunk_params(&mem->trunk, &mem->load, !ch->rx_only, ch->accept_bad_crc, &cfg);
 		ttx = (mem->trunk.cfg.flags & P25_FOLLOW_TX) != 0;
-#if CONFIG_P25_HEARD
-		if (number != heard_chan) {
-			// Another trunked channel: its own calls (the follower isn't running, so the table is the radio task's)
-			p25_heard_clear(&heard_live);
-			heard_copy = heard_live;
-			heard_chan = number;
-		}
-#endif
 	} else
 #endif
 		radio_p25_params(ch, number, own_id, &cfg);
@@ -1114,6 +1150,10 @@ bool radio_p25_poll(radio_p25_view_t *v)
 				n.flags |= RADIO_P25_UNIT;
 		}
 	}
+#endif
+#if CONFIG_P25_HEARD
+	if (!radio_p25_trunked())
+		conv_heard(&ev, &n);
 #endif
 	settings_view(&n);
 	bool changed = memcmp(&n, v, sizeof(n)) != 0;

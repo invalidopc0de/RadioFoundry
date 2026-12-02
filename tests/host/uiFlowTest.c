@@ -185,7 +185,7 @@ static const flow_t flows[] = {
 	  "shows=RX-only_system:_no_TX shows=Pick_another_channel hides=Release_PTT", 0, false },
 #endif
 #if CONFIG_P25_HEARD
-	// Calls heard on a trunked channel (p25-trunking.md 10): Menu > Recent there lists them as "talker @ talk group",
+	// Calls heard on a P25 channel (p25-trunking.md 10): Menu > Recent there lists them as "talker @ talk group",
 	// each by name where the radio has one; Home's idle line shows the last one
 	{ "P25 calls heard: none yet", "dlmode:p25 p25t:2", "ok 3", "screen=p25-heard shows=No_calls_heard_yet", 2, false },
 	{ "P25 calls heard: names, else IDs", "dlmode:p25 p25t:2 p25heard:1234567,201 p25heard:9991234,3100,-,Joe,Fire_Disp",
@@ -198,6 +198,13 @@ static const flow_t flows[] = {
 	  "", "screen=home shows=Joe shows=@_Fire_Disp hides=Last_activity", 0, false },
 	{ "P25 calls heard: Home, none yet", "dlmode:p25 p25t:2", "", "screen=home shows=No_calls_heard_yet", 0, false },
 	{ "P25 calls heard: Find's Recent", "dlmode:p25 p25t:2 7 3 2 3 6 8", "ok", "screen=p25-heard", 1, false },
+	// A conventional channel and the VFO in P25 list theirs too: every group call on the NAC, another talk group's marked
+	{ "P25 calls heard: conventional", "dlmode:p25 p25heard:1003,77,o p25heard:9991234,201,-,Joe,Main_Ops", "ok 3",
+	  "screen=p25-heard shows=Joe_@_Main_Ops shows=1003_@_TG_77 shows=Other_TG", 2, false },
+	{ "P25 calls heard: conventional Home", "dlmode:p25 p25heard:9991234,201,-,Joe,Main_Ops", "",
+	  "screen=home shows=Joe shows=@_Main_Ops hides=Last_activity", 0, false },
+	{ "P25 calls heard: the VFO in P25", "ok 4 up ok dlmode:p25 p25heard:5,7", "ok 3", "screen=p25-heard shows=5_@_TG_7",
+	  2, false },
 	{ "P25 calls heard: Recent on DMR is DMR's", "", "ok 3", "screen=recent", 2, false },
 	{ "P25 calls heard: Find's Recent on DMR", "7 3 2 3 6 8", "ok", "screen=recent", 1, false },
 #endif
