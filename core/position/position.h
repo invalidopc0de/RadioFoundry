@@ -35,7 +35,16 @@ typedef struct {
 	int16_t fix_alt_m;		// INT16_MIN = none
 	uint8_t ambiguity;		// 0-4: the blur DMR reports get (APRS101 ch. 8; APRS encodes its own)
 	bool dmr_gps;			// our position in DMR voice calls (ETSI GPS Info LC, CONFIG_DMR_GPS)
+	// P25 location reports (CONFIG_P25_LOCATION, docs/spec/p25-location.md 5): after each transmission of ours, every
+	// p25_interval_min minutes (0 off), to p25_to (POSITION_P25_TO_*), p25_unit with POSITION_P25_TO_UNIT
+	bool p25_after_tx;
+	uint8_t p25_interval_min;
+	uint8_t p25_to;
+	uint32_t p25_unit;
 } position_cfg_t;
+enum { POSITION_P25_TO_ALL, POSITION_P25_TO_TG, POSITION_P25_TO_UNIT, POSITION_P25_TO_COUNT };
+#define POSITION_P25_INTERVAL_MAX	60u	// minutes
+#define POSITION_P25_UNIT_MAX		9999999u	// a unit's ID (TIA-102.BAAC-D 2.4)
 
 typedef struct {
 	int32_t lat, lon;	// 1e-7 degree

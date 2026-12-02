@@ -23,7 +23,8 @@ typedef struct {
 	p25_data_t d;
 	p25_data_stats_t st;
 	uint32_t ours[2];
-	unsigned dgrams, raws;
+	unsigned dgrams, raws, locs;
+	uint32_t last_to;
 	bool last_group;
 	uint32_t last_from;
 	uint8_t buf[700];
@@ -70,6 +71,15 @@ static void hook_raw(bool group, uint32_t from, const uint8_t *data, uint16_t le
 	r->last_from = from;
 }
 
+static void hook_loc(uint32_t to, uint32_t from, const uint8_t *data, uint16_t len, void *ctx)
+{
+	radio_t *r = ctx;
+	memcpy(r->buf, data, len);
+	r->len = len;
+	r->locs++;
+	r->last_to = to;
+	r->last_from = from;
+}
 static bool hook_ours(uint32_t ip, void *ctx)
 {
 	radio_t *r = ctx;
@@ -81,7 +91,7 @@ static void radio_init(radio_t *r, uint32_t id, uint32_t ip)
 {
 	p25_data_cfg_t cfg = { .link = { .symmetric = true, .self = id, .nac = 0x293, .ss = P25_SS_TALKAROUND },
 			       .confirmed = true };
-	p25_data_hooks_t h = { hook_frag, hook_raw, hook_ours, r };
+	p25_data_hooks_t h = { hook_frag, hook_raw, hook_ours, r, hook_loc };
 
 	memset(r, 0, sizeof *r);
 	r->ours[0] = ip;
@@ -124,6 +134,7 @@ static bool turn(radio_t *me, radio_t *other)
 		air(other, p25_pdu_rsp_unit(unit, 0x293, P25_SS_TALKAROUND, &me->d.rsp, me->d.rsp_flags));
 		break;
 	case P25_DATA_TX_SIDE:
+	case P25_DATA_TX_LOC:
 		air(other, gen(&me->d.side));
 		break;
 	case P25_DATA_TX_DATA:
@@ -146,7 +157,8 @@ static void run(unsigned ms)
 		turn(&ra, &rb);
 		turn(&rb, &ra);
 		if (!p25_data_busy(&ra.d) && !p25_data_busy(&rb.d) && !ra.d.rsp_want && !rb.d.rsp_want &&
-		    !ra.d.side_want && !rb.d.side_want)
+		    !ra.d.side_want && !rb.d.side_want && !ra.d.loc_want && !rb.d.loc_want && !ra.d.rx_ready &&
+		    !rb.d.rx_ready)
 			return;
 	}
 }
@@ -309,12 +321,62 @@ static void test_lost_ack(void)
 	CHECK(p25_data_ok(&ra.d) && rb.dgrams == 2 && rb.d.rx.stat_dups == 1, "one copy delivered (%u)", rb.dgrams);
 }
 
+// Location reports (CONFIG_P25_LOCATION, docs/spec/p25-location.md 4): one unconfirmed packet on the Location Service
+// SAP to everyone, to a unit, to a talk group's address; taken by its addressees only, never answered
+static void test_location(void)
+{
+	static const char rep[] = "$GPGGA,123519.000,4807.0380,N,01131.0000,E,1,,,545.0,M,,,,*2A\r\n$PP25,1001,*07\r\n";
+	uint8_t big[P25_LOC_MAX + 1];
+	radio_init(&ra, A_ID, A_IP);
+	radio_init(&rb, B_ID, B_IP);
+	CHECK(p25_data_send_loc(&ra.d, P25_LLID_ALL, (const uint8_t *)rep, sizeof rep - 1) == 1, "taken");
+	CHECK(p25_data_send_loc(&ra.d, P25_LLID_ALL, (const uint8_t *)rep, sizeof rep - 1) == 0, "one at a time");
+	units = 0;
+	run(2000);
+	CHECK(rb.locs == 1 && rb.len == sizeof rep - 1 && memcmp(rb.buf, rep, rb.len) == 0 && rb.last_from == A_ID &&
+	      rb.last_to == P25_LLID_ALL, "to everyone: %u %u", rb.locs, rb.len);
+	CHECK(units == 1 && ra.st.tx_loc == 1 && rb.st.rx_loc == 1 && !rb.d.rsp_want, "one packet, no answer (%u)", units);
+	CHECK(!p25_data_busy(&ra.d) && rb.raws == 0 && rb.dgrams == 0, "nothing else");
+	// To B alone, and to a unit that isn't B: not B's
+	CHECK(p25_data_send_loc(&ra.d, B_ID, (const uint8_t *)rep, sizeof rep - 1) == 1, "to B");
+	run(2000);
+	CHECK(rb.locs == 2 && rb.last_to == B_ID, "B has it");
+	CHECK(p25_data_send_loc(&ra.d, 4242, (const uint8_t *)rep, sizeof rep - 1) == 1, "to another unit");
+	run(2000);
+	CHECK(rb.locs == 2 && rb.st.not_ours >= 1, "not B's");
+	// To talk group 201's address (BAAC-D 2.4: 0xFEF000 + 201): B takes it only while it listens to that group
+	CHECK(p25_data_send_loc(&ra.d, 0xFEF000u + 201u, (const uint8_t *)rep, sizeof rep - 1) == 1, "to a group");
+	run(2000);
+	CHECK(rb.locs == 2, "a group B doesn't listen to");
+	{
+		p25_data_cfg_t cfg = rb.d.cfg;
+		cfg.link.group = 0xFEF000u + 201u;
+		p25_data_set(&rb.d, &cfg);
+	}
+	CHECK(p25_data_send_loc(&ra.d, 0xFEF000u + 201u, (const uint8_t *)rep, sizeof rep - 1) == 1, "again");
+	run(2000);
+	CHECK(rb.locs == 3 && rb.last_to == 0xFEF000u + 201u, "B listens to it");
+	// Too long, no destination, or not direct / repeated: never
+	memset(big, 'x', sizeof big);
+	CHECK(p25_data_send_loc(&ra.d, P25_LLID_ALL, big, sizeof big) == -1, "too long");
+	CHECK(p25_data_send_loc(&ra.d, 0, (const uint8_t *)rep, sizeof rep - 1) == -1, "no destination");
+	ra.d.cfg.link.symmetric = false;
+	CHECK(p25_data_send_loc(&ra.d, P25_LLID_ALL, (const uint8_t *)rep, sizeof rep - 1) == -1, "FNE data: no Tier 1");
+	ra.d.cfg.link.symmetric = true;
+	// Refused by the radio (inhibited, out of band): dropped, not sent later
+	CHECK(p25_data_send_loc(&ra.d, P25_LLID_ALL, (const uint8_t *)rep, sizeof rep - 1) == 1, "taken");
+	p25_data_refused(&ra.d);
+	run(1000);
+	CHECK(rb.locs == 3 && ra.st.tx_loc == 5, "dropped (%u)", (unsigned)ra.st.tx_loc);
+}
+
 int main(void)
 {
 	test_to_unit();
 	test_arp();
 	test_big_and_group();
 	test_lost_ack();
+	test_location();
 	printf("p25DataTest: %d checks, %d failed\n", checks, failures);
 	return failures != 0;
 }

@@ -124,6 +124,7 @@ unit's, as the fixed station), and (symmetric, X clear) the destination as its s
 | 4 Packet Data | an IPv4 datagram, unchanged | confirmed to a unit (the setting, 7; always when longer than 512 octets), unconfirmed to everyone |
 | 5 ARP | SCEP ARP: the Ethernet ARP payload, hardware type 33, protocol type 4 (the Packet Data SAP, BAEB-C tables 4, 5; not Ethernet's 0x0800, which an XTS 2500 ignores), 3-octet LLIDs (22 octets) | unconfirmed; a request to everyone, a reply to the requester |
 | 0 User data | the gateway's raw port | unconfirmed |
+| 48 Location Service | a Tier 1 location report, NMEA text (`CONFIG_P25_LOCATION`, [p25-location.md](p25-location.md)); also to the channel's talk group address | unconfirmed, sent beside the data link's packet as an ARP message is |
 
 Sending a datagram: the IPv4 header (20 octets, no options, DF clear, an identification counter, TTL the gateway's or
 64) is made here; the payload is read in place from the air queue until the message ends. The destination unit:

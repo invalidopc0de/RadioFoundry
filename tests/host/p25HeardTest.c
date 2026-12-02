@@ -123,12 +123,48 @@ static void testFull(void)
 	      "an old row to the top in a full table");
 }
 
+#if CONFIG_P25_LOCATION
+// Positions from location reports (p25-location.md 6)
+static void testPosition(void)
+{
+	static p25_heard_t h;
+
+	p25_heard_clear(&h);
+	p25_heard_note(&h, 201, 1001, 0, 10);
+	p25_heard_note(&h, 202, 1002, 0, 20);
+	// On the talker's newest row, moved to the top
+	p25_heard_position(&h, 1001, 100, 200, 30);
+	CHECK(h.n == 2 && h.row[0].src == 1001 && h.row[0].tg == 201 && h.row[0].pos && h.row[0].lat == 100 &&
+	      h.row[0].lon == 200 && h.row[0].ms == 30, "on the call's row");
+	// No call of the talker's: a row of its own, talk group 0
+	p25_heard_position(&h, 1003, 300, 400, 40);
+	CHECK(h.n == 3 && h.row[0].src == 1003 && h.row[0].tg == 0 && h.row[0].pos, "a row of its own");
+	// ... which the talker's call takes over, keeping the position
+	p25_heard_note(&h, 205, 1003, 0, 50);
+	CHECK(h.n == 3 && h.row[0].src == 1003 && h.row[0].tg == 205 && h.row[0].pos && h.row[0].lat == 300,
+	      "the call takes it over: n %u", h.n);
+	// A new row for a talker who reported: starts with the last position
+	p25_heard_note(&h, 206, 1001, 0, 60);
+	CHECK(h.n == 4 && h.row[0].tg == 206 && h.row[0].pos && h.row[0].lat == 100, "a new row starts with it");
+	// A talker never reported: no position
+	p25_heard_note(&h, 207, 1009, 0, 70);
+	CHECK(!h.row[0].pos, "none reported");
+	// Talker 0 isn't one
+	uint16_t seq = h.seq;
+	p25_heard_position(&h, 0, 1, 1, 80);
+	CHECK(h.seq == seq && h.n == 5, "src 0 ignored");
+}
+#endif
+
 int main(void)
 {
 	testOrder();
 	testLateTalker();
 	testOpenRowMerge();
 	testFull();
+#if CONFIG_P25_LOCATION
+	testPosition();
+#endif
 	printf("p25HeardTest: %d checks, %d failed\n", checks, failures);
 	return failures != 0;
 }

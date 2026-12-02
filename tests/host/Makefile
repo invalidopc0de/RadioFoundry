@@ -183,10 +183,17 @@ P25TRUNK := $(CORE)/p25/p25_tsbk.c $(CORE)/p25/p25_follow.c $(CORE)/p25/p25_engi
 p25TrunkTest: p25TrunkTest.c $(P25TRUNK) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h) $(ROOT)/hal/hal_air.h
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_HEARD=1 -o $@ p25TrunkTest.c $(P25TRUNK) -lm
 
+# P25 Tier 1 location (CONFIG_P25_LOCATION): the NMEA report built and read
+TESTS   += p25LocTest
+p25LocTest: p25LocTest.c $(CORE)/p25/p25_loc.c $(CORE)/p25/p25_loc.h $(NMEALIB)
+	$(CC) $(CFLAGS) -Wshadow -DCONFIG_DMR=1 -DCONFIG_P25=1 -DCONFIG_DMR_IP_GATEWAY=1 -DCONFIG_P25_DATA=1 \
+		-DCONFIG_P25_LOCATION=1 -o $@ p25LocTest.c $(CORE)/p25/p25_loc.c $(NMEALIB)
+
 # P25 trunked calls heard (CONFIG_P25_HEARD): the table of "unit @ talk group" rows
 TESTS   += p25HeardTest
 p25HeardTest: p25HeardTest.c $(CORE)/p25/p25_heard.c $(CORE)/p25/p25_heard.h
-	$(CC) $(CFLAGS) -Wshadow -DCONFIG_DMR=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_HEARD=1 -o $@ p25HeardTest.c $(CORE)/p25/p25_heard.c
+	$(CC) $(CFLAGS) -Wshadow -DCONFIG_DMR=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_HEARD=1 -DCONFIG_P25_DATA=1 \
+		-DCONFIG_P25_LOCATION=1 -o $@ p25HeardTest.c $(CORE)/p25/p25_heard.c
 
 # P25 data packets: blocks, CRCs, packets through the transmit generator and the receiver (core/p25/p25_pdu.c)
 TESTS   += p25PduTest
@@ -201,7 +208,8 @@ p25LlcTest: p25LlcTest.c $(CORE)/p25/p25_llc.c $(CORE)/p25/p25_llc.h $(CORE)/p25
 # P25 packet data, SCEP and its ARP: two radios on one channel (core/p25/p25_data.c)
 TESTS   += p25DataTest
 p25DataTest: p25DataTest.c $(P25DATA) $(CORE)/p25/p25_data.h $(CORE)/p25/p25_llc.h $(CORE)/p25/p25_pdu.h $(P25) $(FEC)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_DATA=1 -o $@ p25DataTest.c $(P25DATA) $(P25) $(FEC)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_DMR=1 -DCONFIG_DMR_IP_GATEWAY=1 \
+		-DCONFIG_P25_DATA=1 -DCONFIG_P25_LOCATION=1 -o $@ p25DataTest.c $(P25DATA) $(P25) $(FEC)
 
 # The P25 voice path: engine frames through the full-rate decoder to PCM blocks (core/p25/p25Voice.c)
 TESTS   += p25VoiceTest
@@ -302,6 +310,7 @@ run: $(TESTS)
 	./p25LlcTest
 	./p25DataTest
 	./p25HeardTest
+	./p25LocTest
 	./p25VoiceTest
 	./hrc6000AirTest
 	./radioKeysTest
@@ -783,7 +792,8 @@ TESTS   += uiFlowTest uiFlowTestNoColor uiSim
 TESTS   += uiFlowTestSatellite
 
 uiFlowTest: uiFlowTest.c $(UIDEPS)
-	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_HEARD=1 -DCONFIG_NXDN=1 -o $@ uiFlowTest.c $(UIAPP) -lz
+	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_HEARD=1 -DCONFIG_P25_DATA=1 \
+		-DCONFIG_P25_LOCATION=1 -DCONFIG_NXDN=1 -o $@ uiFlowTest.c $(UIAPP) -lz
 
 # The same flows built as a radio with only a monochrome screen builds them (CONFIG_UI_COLOR=n): no color rows;
 # without a translation (CONFIG_LANG_ES=n): the Language screen dims Spanish; and with the backlight tests

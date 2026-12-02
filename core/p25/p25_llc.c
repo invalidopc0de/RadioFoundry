@@ -279,11 +279,12 @@ void p25_llc_rx_unit(p25_llc_rx_t *r, p25_llc_rx_out_t *out)
 		r->stat_bad++;
 		return;
 	}
-	// Qualification (3.1.2, 3.1.3): a standard MFID, and addressed to us or to everyone; as the fixed station, an
-	// inbound packet with one LLID (the unit's) from anyone
+	// Qualification (3.1.2, 3.1.3): a standard MFID, and addressed to us or to everyone (or, unconfirmed, to the
+	// group we listen to); as the fixed station, an inbound packet with one LLID (the unit's) from anyone
 	bool fne = !r->link.symmetric && r->link.fne;
 	bool ours = fne ? !p->hdr.outbound && p->hdr.sap != P25_SAP_EA :
-			  p->hdr.llid == r->link.self || p->hdr.llid == P25_LLID_ALL;
+			  p->hdr.llid == r->link.self || p->hdr.llid == P25_LLID_ALL ||
+			  (r->link.group != 0 && p->hdr.llid == r->link.group && p->hdr.format == P25_PDU_FMT_UNC);
 
 	if ((p->hdr.mfid != P25_MFID_STD && p->hdr.mfid != 0x01) || !ours) {
 		r->stat_not_ours++;

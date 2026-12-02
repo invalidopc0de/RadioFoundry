@@ -250,6 +250,11 @@ enum {
 	DL_APRS_F_POWER,		// RF power: 0 = the radio's current level, n = the board's level n - 1
 	DL_APRS_F_AMBIGUITY,		// position ambiguity 0-4 (APRS101 ch. 8), for APRS packets and DMR reports
 	DL_APRS_F_MUTE,			// the speaker silent on the APRS frequency 0/1
+	// P25 location (CONFIG_P25_LOCATION, docs/spec/p25-location.md 5): the position service's settings
+	DL_APRS_F_P25_AFTER_TX,		// a report after each transmission 0/1
+	DL_APRS_F_P25_INTERVAL_MIN,	// every n minutes, 0 off, at most 60
+	DL_APRS_F_P25_TO,		// where reports go: 0 everyone, 1 the channel's talk group, 2 one unit
+	DL_APRS_F_P25_UNIT,		// that unit's ID, 1-9999999 (0 none)
 };
 
 // DL_CMD_SNMP operations (first payload byte; docs/spec/debuglink.md 3.17)

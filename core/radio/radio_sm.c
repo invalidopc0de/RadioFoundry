@@ -1741,8 +1741,11 @@ static uint8_t p25hv_add(radio_sm_t *sm, uint32_t id, bool group, bool *used)
 	return i;
 }
 
-bool radio_sm_p25_heard(radio_sm_t *sm)
+bool radio_sm_p25_heard(radio_sm_t *sm, uint32_t now_ms)
 {
+#if !CONFIG_P25_LOCATION
+	(void)now_ms;
+#endif
 	static p25_heard_t h;	// static: off the radio task's stack
 	if (radio_p25_heard_seq() == radio_p25hv.seq && !p25hv_stale)
 		return false;
@@ -1763,6 +1766,22 @@ bool radio_sm_p25_heard(radio_sm_t *sm)
 		r->flags = h.row[i].flags;
 		r->src_name = p25hv_name(r->src, false, used);
 		r->tg_name = p25hv_name(r->tg, true, used);
+#if CONFIG_P25_LOCATION
+		r->pos = h.row[i].pos;
+		r->lat = h.row[i].lat;
+		r->lon = h.row[i].lon;
+		r->range = false;
+		if (r->pos) {
+			// How far and which way as DMR's GPS Info is shown (radio_dmr_call_t gps_dist_m)
+			int32_t lat, lon;
+			uint32_t err_m;
+			bool send;
+			if (position_now(&lat, &lon, &err_m, &send, now_ms)) {
+				r->range = true;
+				dmr_gps_range(lat, lon, r->lat, r->lon, &r->dist_m, &r->bearing);
+			}
+		}
+#endif
 	}
 	for (uint8_t i = 0; i < h.n; i++) {
 		radio_p25_heard_row_t *r = &radio_p25hv.row[i];
@@ -9595,6 +9614,9 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 #endif
 #if CONFIG_P25
 	case RREQ_P25_SET: p25_set_request(sm); break;
+#endif
+#if CONFIG_P25_LOCATION
+	case RREQ_P25_LOC: radio_p25_loc_request(); break;
 #endif
 #if CONFIG_NXDN
 	case RREQ_NXDN_SET: nxdn_set_request(sm); break;

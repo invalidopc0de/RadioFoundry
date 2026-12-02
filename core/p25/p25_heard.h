@@ -13,6 +13,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "config.h"	// the row's position (CONFIG_P25_LOCATION)
+
 #define P25_HEARD_MAX		12
 
 // The heard hook's flags and a row's
@@ -23,8 +25,12 @@
 typedef struct {
 	uint32_t src;		// the talker's unit ID, 0 not known yet
 	uint32_t ms;		// when last heard (the caller's clock)
-	uint16_t tg;
+	uint16_t tg;		// 0: a row for a position report alone (no call heard from src)
 	uint8_t flags;		// P25_HEARD_* of the latest call
+#if CONFIG_P25_LOCATION
+	bool pos;		// a location report gave src's position (p25-location.md 6)
+	int32_t lat, lon;	// 1e-7 degree, with pos
+#endif
 } p25_heard_row_t;
 
 typedef struct {
@@ -38,5 +44,11 @@ void p25_heard_clear(p25_heard_t *h);
 // talker learned later (link control after a late entry) goes on the group's row that had none. src 0 refreshes the
 // group's newest row: a grant update is the call in progress
 void p25_heard_note(p25_heard_t *h, uint16_t tg, uint32_t src, uint8_t flags, uint32_t now);
+#if CONFIG_P25_LOCATION
+// A location report from src at now (docs/spec/p25-location.md 6): on src's newest row, moved to the top; without
+// one, a row of its own (talk group 0) that src's next call takes over. A new row for a call of src's starts with
+// the last position src reported
+void p25_heard_position(p25_heard_t *h, uint32_t src, int32_t lat, int32_t lon, uint32_t now);
+#endif
 
 #endif

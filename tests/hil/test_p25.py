@@ -10,6 +10,10 @@ stack running again.
 
 test_p25_settings: the P25 settings (op 42, RAM only) round trip through the p25 view and are put back.
 
+test_p25_location_settings: the P25 location settings (p25-location.md 5: the APRS command's fields 27-30, saved) round
+trip through the aprs_set view, out of range values are refused, and they are put back; the p25_loc section answers.
+Skipped without CONFIG_P25_LOCATION.
+
 test_p25_stored_channel (opt-in: --allow-codeplug-write; nothing is sent): the channel on view is made a stored P25
 channel over CPS (p25-codeplug.md 2): its record the safe stand-in, DMR and receive only, and a tag of kind 2 with no
 system, receive only, NAC STORED_NAC both ways and normal squelch in the codeplug settings area. The radio must read it
@@ -179,6 +183,34 @@ def test_p25_channel_switch(radio):
                        sections=("core", "p25"), what=f"mode {mode0} back, P25 stopped")
     if mode0 == "dmr" and "DMR" in radio.features():
         radio.wait_for(lambda x: x.get("dmr.active") == "1", 3.0, sections=("dmr",), what="the DMR stack back")
+
+
+@pytest.mark.feature("p25_location")
+def test_p25_location_settings(radio):
+    if "P25_LOCATION" not in radio.features():
+        skip("not_built", "built without CONFIG_P25_LOCATION")
+    v = radio.view(["p25_loc", "aprs_set"])
+    assert v.get("p25l.built") == "1", v
+    keys = ("p25_after_tx", "p25_interval_min", "p25_to", "p25_unit")
+    old = {k: int(v["set." + k]) for k in keys}
+    want = {"p25_after_tx": 1 - old["p25_after_tx"], "p25_interval_min": 5 if old["p25_interval_min"] != 5 else 10,
+            "p25_to": 2 if old["p25_to"] != 2 else 1, "p25_unit": 1234567 if old["p25_unit"] != 1234567 else 7654321}
+    try:
+        for k, val in want.items():
+            radio.link.aprs_set(k, val)
+        v = radio.view(["aprs_set"])
+        assert {k: int(v["set." + k]) for k in keys} == want, v
+        # Out of range: refused, nothing changed
+        for k, bad in (("p25_interval_min", 61), ("p25_to", 3), ("p25_unit", 10000000)):
+            with pytest.raises(Exception):
+                radio.link.aprs_set(k, bad)
+        v = radio.view(["aprs_set"])
+        assert {k: int(v["set." + k]) for k in keys} == want, v
+    finally:
+        for k, val in old.items():
+            radio.link.aprs_set(k, val)
+    v = radio.view(["aprs_set"])
+    assert {k: int(v["set." + k]) for k in keys} == old, v
 
 
 @pytest.mark.feature("p25")

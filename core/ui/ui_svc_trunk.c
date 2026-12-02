@@ -9,6 +9,10 @@
 #include "radio/radio_trunk.h"
 #include "codeplug/codeplug_modes.h"
 #include "ui/fmt.h"
+#if CONFIG_P25_LOCATION
+#include "hal_time.h"
+#include "position/position.h"
+#endif
 
 #if CONFIG_P25_HEARD
 typedef struct {
@@ -37,6 +41,12 @@ static void heard_get(const radio_p25_heard_view_t *x, void *ctx)
 	if (r->tg_name < RADIO_P25_HEARD_NAMES) {
 		str_copy(c->out->tg_name, sizeof c->out->tg_name, x->names[r->tg_name].name);
 	}
+#if CONFIG_P25_LOCATION
+	c->out->pos = r->pos;
+	c->out->range = r->range;
+	c->out->dist_m = r->dist_m;
+	c->out->bearing = r->bearing;
+#endif
 	c->ok = true;
 }
 
@@ -52,6 +62,21 @@ bool ui_svc_p25_heard_row(uint8_t i, ui_p25_heard_t *out)
 	heard_ctx_t c = { .i = i, .out = out };
 	radio_with_p25_heard(heard_get, &c);
 	return c.ok;
+}
+#endif
+
+#if CONFIG_P25_LOCATION
+uint8_t ui_svc_p25_loc_send(void)
+{
+	static channel_t ch;	// static: off the UI task's stack
+	position_fix_t f;
+	radio_get_channel_profile(&ch);
+	if (ch.mode != RADIO_MODE_P25 || ch.kind == CODEPLUG_KIND_P25_TRUNK)
+		return UI_P25L_NOT_CONVENTIONAL;
+	if (position_fix(&f, hal_millis()) == POSITION_SRC_NONE)
+		return UI_P25L_NO_POSITION;
+	radio_req_p25_loc();
+	return UI_P25L_SENT;
 }
 #endif
 

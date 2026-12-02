@@ -415,6 +415,24 @@ The same person on the same talkgroup again moves their row to the top. The list
 you use FM or DMR channels. Another P25 channel (or the VFO) starts its own list, and switching the radio off clears
 it. Idle on the channel, Home's activity line shows the newest row.
 
+### P25 location
+
+On a radio that has it ([feature matrix](../feature-matrix.md)), a P25 conventional channel (or the VFO in P25) sends
+and receives positions the P25 standard way (Tier 1: a GPS position line, as a GPS receiver writes it, in a short data
+packet). It follows the standard so radios of other makes that support Tier 1 location can read it, and the radio
+reads theirs; this hasn't been tried with another make yet.
+
+- **Sending**: set it in **Settings > Location**. **P25 after TX** sends your position after each transmission,
+  **P25 every** on an interval, and **#** on **Calls heard** (**OK**, **3**) sends it now. **P25 send to** picks who
+  gets it: every radio (the default), the channel's talkgroup, or one unit (**P25 unit**). The position comes from
+  **Position source**, with your ambiguity setting. Automatic reports go only when you moved, or at most four times
+  more from the same place.
+- **Receiving**: a position another radio sends shows on its row in **Calls heard**, with how far and which way it
+  is from you: "Joe @ Main Ops 2.3 km NE 12s ago". A radio that sent a position without talking gets a row of its
+  own, its name alone.
+- It works radio to radio and through a repeater, not through a P25 data system (FNE), and not on trunked channels.
+- Nothing is sent when you select a channel or while scanning, and nothing without a position ("No position yet").
+
 ### NXDN in the VFO
 
 On a radio that runs NXDN, NXDN is one of the VFO's modes, after P25 ("VFO: NXDN"). It

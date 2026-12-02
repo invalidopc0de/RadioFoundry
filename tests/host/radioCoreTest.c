@@ -6520,7 +6520,7 @@ static void test_factory_reset(void)
 	CHECK(settings_flush());
 	n_ev = 0;
 	CHECK(ui_svc_factory_reset());
-	sim_flash_cut_after(452);	// the settings records (page 1: 192 + 4 bytes, page 0: 252 + 4, rounded up as the sizes are) go in, the native erase fails
+	sim_flash_cut_after(460);	// the settings records (page 1: 200 + 4 bytes, page 0: 252 + 4, rounded up as the sizes are) go in, the native erase fails
 	storage_job_poll();
 	sim_flash_power_on();
 	CHECK(n_ev == 1 && strstr(tr_en(last_ev.why), "native") != NULL);
@@ -7145,19 +7145,19 @@ static void test_p25_heard_conv(void)
 	aud.feed = true;
 	req(RREQ_ZONE_POS, 2);
 	CHECK(sm.view.ch.mode == RADIO_MODE_P25 && radio_p25_running() && !radio_p25_trunked());
-	radio_sm_p25_heard(&sm);
+	radio_sm_p25_heard(&sm, hal_millis());
 	CHECK(x->n == 0);
 
 	// A call to talk group 201 (every call of the NAC plays): listed with both names when it ends
 	far_begin(P25_NAC_DEFAULT, 9991234, false, 201);
 	far_call(600);
 	run(200);
-	CHECK(radio_sm_p25_heard(&sm) && x->n == 1 && x->row[0].tg == 201 && x->row[0].src == 9991234 &&
+	CHECK(radio_sm_p25_heard(&sm, hal_millis()) && x->n == 1 && x->row[0].tg == 201 && x->row[0].src == 9991234 &&
 	      x->row[0].flags == 0);
 	CHECK(strcmp(heard_name(x->row[0].src_name), "Joe") == 0 && strcmp(heard_name(x->row[0].tg_name), "Main Ops") == 0);
 	uint32_t end = x->row[0].ms;
 	CHECK(hal_millis() - end < 400);	// noted again as the call ended
-	CHECK(!radio_sm_p25_heard(&sm));
+	CHECK(!radio_sm_p25_heard(&sm, hal_millis()));
 	// The selective squelch on talk group 5: a call to 77 shown, not played, listed as another talk group
 	radio_p25_settings_t s;
 	radio_p25_settings(&s);
@@ -7166,28 +7166,28 @@ static void test_p25_heard_conv(void)
 	far_begin(P25_NAC_DEFAULT, 1003, false, 77);
 	far_call(600);
 	run(200);
-	CHECK(radio_sm_p25_heard(&sm) && x->n == 2 && x->row[0].tg == 77 && x->row[0].src == 1003 &&
+	CHECK(radio_sm_p25_heard(&sm, hal_millis()) && x->n == 2 && x->row[0].tg == 77 && x->row[0].src == 1003 &&
 	      x->row[0].flags == P25_HEARD_OTHER && x->row[1].tg == 201);
 	// ... and talk group 5: played
 	far_begin(P25_NAC_DEFAULT, 1003, false, 5);
 	far_call(600);
 	run(200);
-	CHECK(radio_sm_p25_heard(&sm) && x->n == 3 && x->row[0].tg == 5 && x->row[0].flags == 0);
+	CHECK(radio_sm_p25_heard(&sm, hal_millis()) && x->n == 3 && x->row[0].tg == 5 && x->row[0].flags == 0);
 	// Another NAC: not heard, not listed
 	far_begin(0x123, 1004, false, 5);
 	far_call(400);
 	run(200);
-	CHECK(!radio_sm_p25_heard(&sm) && x->n == 3);
+	CHECK(!radio_sm_p25_heard(&sm, hal_millis()) && x->n == 3);
 	p25_defaults();
 
 	// An FM channel and back: the list stays. Another P25 channel: a list of its own
 	req(RREQ_ZONE_POS, 0);
 	req(RREQ_ZONE_POS, 2);
-	radio_sm_p25_heard(&sm);
+	radio_sm_p25_heard(&sm, hal_millis());
 	CHECK(x->n == 3 && x->row[0].tg == 5);
 	req(RREQ_ZONE_POS, 4);
 	CHECK(sm.view.ch.mode == RADIO_MODE_P25 && sm.view.channel_number == 5);
-	radio_sm_p25_heard(&sm);
+	radio_sm_p25_heard(&sm, hal_millis());
 	CHECK(x->n == 0);
 	far_stop();
 	req(RREQ_ZONE_POS, 0);
@@ -8449,36 +8449,36 @@ static void test_p25_heard(void)
 	req(RREQ_ZONE_POS, 2);
 	run(1500);
 	CHECK(sm.view.p25.trunk == RADIO_P25_TRUNK_CONTROL);
-	radio_sm_p25_heard(&sm);
+	radio_sm_p25_heard(&sm, hal_millis());
 	CHECK(x->n == 0);
 
 	// The RX group list's talk group: followed, played, listed with both names
 	CHECK(heard_call(9991234, 3100));
-	CHECK(radio_sm_p25_heard(&sm) && x->n == 1 && x->row[0].tg == 3100 && x->row[0].src == 9991234 &&
+	CHECK(radio_sm_p25_heard(&sm, hal_millis()) && x->n == 1 && x->row[0].tg == 3100 && x->row[0].src == 9991234 &&
 	      x->row[0].flags == 0);
 	CHECK(strcmp(heard_name(x->row[0].src_name), "Joe") == 0 && strcmp(heard_name(x->row[0].tg_name), "TG USA") == 0);
-	CHECK(!radio_sm_p25_heard(&sm));	// nothing new
+	CHECK(!radio_sm_p25_heard(&sm, hal_millis()));	// nothing new
 	// The channel's own talk group, a talker the DMR ID database names
 	CHECK(heard_call(9995555, 201));
-	CHECK(radio_sm_p25_heard(&sm) && x->n == 2 && x->row[0].tg == 201 && x->row[0].src == 9995555 &&
+	CHECK(radio_sm_p25_heard(&sm, hal_millis()) && x->n == 2 && x->row[0].tg == 201 && x->row[0].src == 9995555 &&
 	      x->row[1].tg == 3100);
 	CHECK(strcmp(heard_name(x->row[0].src_name), "QD9XYZ Robert Lo") == 0 &&
 	      strcmp(heard_name(x->row[0].tg_name), "Main Ops") == 0);
 	// The first talker again: its row to the top, no name looked up again
 	uint32_t finds = contact_finds, lookups = iddb_lookups;
 	CHECK(heard_call(9991234, 3100));
-	CHECK(radio_sm_p25_heard(&sm) && x->n == 2 && x->row[0].tg == 3100 && x->row[0].src == 9991234 &&
+	CHECK(radio_sm_p25_heard(&sm, hal_millis()) && x->n == 2 && x->row[0].tg == 3100 && x->row[0].src == 9991234 &&
 	      x->row[1].src == 9995555);
 	CHECK(strcmp(heard_name(x->row[0].src_name), "Joe") == 0 && strcmp(heard_name(x->row[1].tg_name), "Main Ops") == 0);
 	CHECK(contact_finds == finds && iddb_lookups == lookups);
 	// A talker with no name anywhere: the ID alone
 	CHECK(heard_call(1002, 3100));
-	CHECK(radio_sm_p25_heard(&sm) && x->n == 3 && x->row[0].src == 1002 && heard_name(x->row[0].src_name)[0] == '\0' &&
+	CHECK(radio_sm_p25_heard(&sm, hal_millis()) && x->n == 3 && x->row[0].src == 1002 && heard_name(x->row[0].src_name)[0] == '\0' &&
 	      strcmp(heard_name(x->row[0].tg_name), "TG USA") == 0);
 
 	// A group on no list: not followed, not listed
 	CHECK(!heard_call(1003, 300));
-	CHECK(!radio_sm_p25_heard(&sm) && x->n == 3);
+	CHECK(!radio_sm_p25_heard(&sm, hal_millis()) && x->n == 3);
 
 	// The debug link's view of them
 	dl_text_t t;
@@ -8491,7 +8491,7 @@ static void test_p25_heard(void)
 	req(RREQ_ZONE_POS, 0);
 	req(RREQ_ZONE_POS, 2);
 	run(1500);
-	radio_sm_p25_heard(&sm);
+	radio_sm_p25_heard(&sm, hal_millis());
 	CHECK(x->n == 3 && x->row[0].src == 1002);
 	far_stop();
 	site.on = false;

@@ -457,7 +457,7 @@ static void d_run(unsigned periods)
 static void testData(void)
 {
 	p25_engine_cfg_t cfg = { .rx_nac = 0x293, .tx_nac = 0x293, .silence = silence, .talkaround = true };
-	p25_data_hooks_t h = { d_frag, NULL, d_ours, NULL };
+	p25_data_hooks_t h = { d_frag, NULL, d_ours, NULL, NULL };
 	static uint8_t l4[576];
 
 	for (uint8_t i = 0; i < 2; i++) {

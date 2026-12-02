@@ -161,6 +161,33 @@ __attribute__((noinline)) void debuglink_view_p25_heard(dl_text_t *t)
 #endif
 }
 
+__attribute__((noinline)) void debuglink_view_p25_loc(dl_text_t *t)
+{
+#if CONFIG_P25_LOCATION
+	// P25 Tier 1 location (p25-location.md 7): the reports sent and received, the last one received. The settings are
+	// the position section's (set.p25_*)
+	radio_p25_loc_view_t v;
+	p25_data_stats_t ds;
+	char k[24];
+
+	radio_p25_loc_view(&v);
+	radio_p25_data_view(&ds);
+	dl_text(t, "p25l.built=1\np25l.queued=%u\np25l.tx=%u\np25l.stale=%u\np25l.no_pos=%u\n", (unsigned)v.queued,
+		(unsigned)ds.tx_loc, (unsigned)v.stale, (unsigned)v.no_pos);
+	dl_text(t, "p25l.rx=%u\np25l.rx_pos=%u\np25l.rx_nopos=%u\n", (unsigned)ds.rx_loc, (unsigned)v.rx_pos,
+		(unsigned)v.rx_nopos);
+	if (v.ms != 0) {
+		dl_text(t, "p25l.from=%u\np25l.to=%u\np25l.ms=%u\n", (unsigned)v.from, (unsigned)v.to, (unsigned)v.ms);
+		dl_text_deg(t, "p25l.lat", v.lat);
+		dl_text_deg(t, "p25l.lon", v.lon);
+		dl_fmt(k, sizeof(k), "p25l.uid");
+		dl_text_kv_str(t, k, v.uid);
+	}
+#else
+	dl_text(t, "p25l.built=0\n");
+#endif
+}
+
 void debuglink_p25_reset(void)
 {
 #if CONFIG_P25

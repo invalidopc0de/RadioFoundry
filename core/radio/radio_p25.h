@@ -129,6 +129,20 @@ uint32_t radio_p25_trunk_burst_hz(void);
 bool radio_p25_trunk_burst_start(void);
 void radio_p25_trunk_burst_drop(void);
 #endif
+#if CONFIG_P25_LOCATION
+// P25 Tier 1 location (docs/spec/p25-location.md): a report asked for (radio task, RREQ_P25_LOC), and what was last
+// received and the counters (any task: a copy, for the debug link)
+void radio_p25_loc_request(void);
+typedef struct {
+	uint32_t from, to;	// the last report with a position: its sender and where it was sent
+	int32_t lat, lon;
+	uint32_t ms;		// when it came, 0 none
+	char uid[9];		// its $PP25 unit identifier, "" none
+	uint32_t rx_pos, rx_nopos;	// reports received with a position, and without (or unreadable)
+	uint32_t queued, stale, no_pos;	// reports handed to packet data; skipped (the position didn't move); none to send
+} radio_p25_loc_view_t;
+void radio_p25_loc_view(radio_p25_loc_view_t *out);
+#endif
 
 #if CONFIG_P25_HEARD
 #include "p25/p25_heard.h"

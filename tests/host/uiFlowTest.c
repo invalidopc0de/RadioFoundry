@@ -206,6 +206,21 @@ static const flow_t flows[] = {
 	{ "P25 calls heard: the VFO in P25", "ok 4 up ok dlmode:p25 p25heard:5,7", "ok 3", "screen=p25-heard shows=5_@_TG_7",
 	  2, false },
 	{ "P25 calls heard: Recent on DMR is DMR's", "", "ok 3", "screen=recent", 2, false },
+#if CONFIG_P25_LOCATION
+	// Positions from location reports (p25-location.md 6): how far and which way on the row; a report with no call
+	// is the talker alone. # sends ours (4)
+	{ "P25 location: distance on the row", "dlmode:p25 p25heard:9991234,201,-,Joe,Main_Ops,2300,45", "ok 3",
+	  "screen=p25-heard shows=Joe_@_Main_Ops shows=2.3_km_NE", 2, false },
+	{ "P25 location: a report with no call", "dlmode:p25 p25heard:1003,0,-,-,-,850,180", "ok 3",
+	  "screen=p25-heard shows=1003 shows=850_m_S hides=1003_@", 2, false },
+	{ "P25 location: # sends ours", "dlmode:p25 ok 3", "ctx", "toast=Sending_position p25_loc_sends=1", 1, false },
+	{ "P25 location: # with rows", "dlmode:p25 p25heard:5,7 ok 3", "ctx", "toast=Sending_position p25_loc_sends=1", 1,
+	  false },
+	{ "P25 location: # without a position", "dlmode:p25 p25locnopos ok 3", "ctx", "toast=No_position_yet p25_loc_sends=0",
+	  1, false },
+	{ "P25 location: # on a trunked channel", "dlmode:p25 p25t:2 ok 3", "ctx",
+	  "toast=P25_conventional_channels_only p25_loc_sends=0", 1, false },
+#endif
 	{ "P25 calls heard: Find's Recent on DMR", "7 3 2 3 6 8", "ok", "screen=recent", 1, false },
 #endif
 #if CONFIG_CHANNEL_EDIT && CONFIG_DMR_AES
@@ -1114,6 +1129,17 @@ static const flow_t flows[] = {
 	{ "L position in DMR calls", "ok 7 5 down down down", "ok", "pos_dmrgps=1 focus=Send_in_DMR_calls", 1, false },
 #if CONFIG_SATELLITE_TLE
 	{ "L save GPS without a fix", "ok 7 5 down down down down", "ok", "toast=No_current_GPS_fix focus=Save_GPS_position", 1, false },
+#endif
+#if CONFIG_P25_LOCATION && !CONFIG_SATELLITE_TLE
+	// P25 location reports (p25-location.md 5): after Send in DMR calls
+	{ "L P25 after TX", "ok 7 5 down down down down", "ok", "p25_after_tx=1 focus=P25_after_TX", 1, false },
+	{ "L P25 every", "ok 7 5 down down down down down", "ok", "p25_every=1 shows=1_min", 1, false },
+	{ "L P25 every wraps", "ok 7 5 down down down down down ok ok ok ok ok ok ok", "ok", "p25_every=0", 1, false },
+	{ "L P25 send to", "ok 7 5 down down down down down down", "ok", "p25_to=1 shows=Talkgroup", 1, false },
+	{ "L P25 unit waits for One unit", "ok 7 5 down down down down down down down", "ok",
+	  "toast=Set_P25_send_to:_One_unit p25_unit=0", 1, false },
+	{ "L P25 unit typed", "ok 7 5 down down down down down down ok ok down ok", "1 2 3 4 5 6 7 ok",
+	  "p25_to=2 p25_unit=1234567", 8, false },
 #endif
 	{ "L fixed position page", "ok 7 5 down down", "ok", "screen=fixed-pos", 1, false },
 	{ "L no fixed position yet", "ok 7 5 down down", "ok", "shows=Not_set", 1, false },

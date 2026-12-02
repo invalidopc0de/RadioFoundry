@@ -22,6 +22,10 @@ void debuglink_view_position(uint8_t part, dl_text_t *t)
 	if (part == 1) {
 		// The first two keep the names they had as APRS settings
 		dl_text(t, "set.aprs_pos_src=%u\nset.aprs_dmr_gps=%u\nset.pos_ambiguity=%u\n", c.pref, c.dmr_gps, c.ambiguity);
+#if CONFIG_P25_LOCATION
+		dl_text(t, "set.p25_after_tx=%u\nset.p25_interval_min=%u\nset.p25_to=%u\nset.p25_unit=%u\n", c.p25_after_tx,
+			c.p25_interval_min, c.p25_to, (unsigned)c.p25_unit);
+#endif
 		dl_text_deg(t, "set.pos_lat", c.fix_lat);
 		dl_text_deg(t, "set.pos_lon", c.fix_lon);
 #if CONFIG_GPS
@@ -94,6 +98,25 @@ bool debuglink_cmd_position(const uint8_t *req, uint16_t len, uint8_t *st)
 		}
 		c.ambiguity = (uint8_t)val;
 		break;
+#if CONFIG_P25_LOCATION
+	case DL_APRS_F_P25_AFTER_TX: c.p25_after_tx = val != 0; break;
+	case DL_APRS_F_P25_INTERVAL_MIN:
+	case DL_APRS_F_P25_TO:
+	case DL_APRS_F_P25_UNIT:
+		if ((req[1] == DL_APRS_F_P25_INTERVAL_MIN && val > POSITION_P25_INTERVAL_MAX) ||
+		    (req[1] == DL_APRS_F_P25_TO && val >= POSITION_P25_TO_COUNT) ||
+		    (req[1] == DL_APRS_F_P25_UNIT && val > POSITION_P25_UNIT_MAX)) {
+			*st = DL_ST_BAD_ARG;
+			return true;
+		}
+		if (req[1] == DL_APRS_F_P25_INTERVAL_MIN)
+			c.p25_interval_min = (uint8_t)val;
+		else if (req[1] == DL_APRS_F_P25_TO)
+			c.p25_to = (uint8_t)val;
+		else
+			c.p25_unit = val;
+		break;
+#endif
 	default:
 		return false;	// an APRS field
 	}

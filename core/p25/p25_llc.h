@@ -31,6 +31,7 @@ typedef struct {
 	// packets from any unit (theirs is the one LLID). Else, asymmetric, we are the unit and the LLID is ours
 	bool fne;
 	uint32_t self;		// our LLID (unit ID)
+	uint32_t group;		// a group address whose unconfirmed packets are ours too (a talk group's, BAAC-D 2.4), 0 none
 	uint16_t nac;
 	uint8_t ss;		// status symbols we send: P25_SS_UNKNOWN, or P25_SS_TALKAROUND
 } p25_llc_link_t;

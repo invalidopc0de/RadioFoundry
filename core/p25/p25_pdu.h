@@ -21,6 +21,7 @@
 #define P25_SAP_USER		0x00
 #define P25_SAP_PACKET		0x04	// packet data: an IPv4 datagram (SCEP)
 #define P25_SAP_ARP		0x05
+#define P25_SAP_LOCATION	0x30	// Tier 1 location (TIA-102.BAAC-D table 6, TIA-102.BAJB-B 3.2.1)
 #define P25_SAP_EA		0x1F	// extended address: a second header carries the source and the real SAP
 
 #define P25_MFID_STD		0x00

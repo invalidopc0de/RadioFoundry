@@ -14,6 +14,9 @@
 #include <stdint.h>
 
 #include "p25_llc.h"
+#if CONFIG_P25_LOCATION
+#include "p25_loc.h"
+#endif
 
 #define P25_ARP_ENTRIES		8
 #define P25_ARP_WAIT_MS		2000	// for a reply, per request
@@ -32,6 +35,9 @@ typedef struct {
 	// An IPv4 address we answer ARP for (the radio's and the host's)
 	bool (*is_ours)(uint32_t ip, void *ctx);
 	void *ctx;
+	// A location report received (the Location Service SAP, one unconfirmed packet: docs/spec/p25-location.md): to
+	// the LLID it was sent to (ours, everyone, or the group listened to). May be NULL
+	void (*loc)(uint32_t to, uint32_t from, const uint8_t *data, uint16_t len, void *ctx);
 } p25_data_hooks_t;
 
 typedef struct {
@@ -45,6 +51,7 @@ typedef enum {
 	P25_DATA_TX_RSP,	// a response: p25_data_t.rsp, rsp_flags (right away: its sender waits for it)
 	P25_DATA_TX_SIDE,	// an ARP message: p25_data_t.side (unconfirmed)
 	P25_DATA_TX_DATA,	// the link control's data packet: p25_data_t.tx.pkt
+	P25_DATA_TX_LOC,	// a location report: p25_data_t.side (unconfirmed)
 } p25_data_tx_kind_t;
 
 typedef struct {
@@ -69,6 +76,7 @@ typedef struct {
 	uint8_t arp_raw_len;		// the last ARP message received, as it came (its first 28 octets)
 	uint8_t arp_raw[28];
 	uint32_t heads, heads_bad;	// packet header blocks decoded, and those whose CRC failed (p25_pdu_rx_t)
+	uint32_t tx_loc, rx_loc;	// location reports sent, and received (CONFIG_P25_LOCATION)
 	bool last_hdr_ok;
 	uint8_t last_hdr[12];
 	// The last response heard (p25_pdu_rsp_t's fields)
@@ -100,6 +108,13 @@ typedef struct {
 	bool side_want;
 	uint8_t side_buf[P25_ARP_BYTES];
 	p25_pdu_tx_t side;
+#if CONFIG_P25_LOCATION
+	// A location report waiting to go beside the link control's packet, after any ARP message (it uses side too)
+	bool loc_want;
+	uint32_t loc_dst;
+	uint8_t loc_len;
+	uint8_t loc_buf[P25_LOC_MAX];
+#endif
 	uint8_t sent_kind;	// p25_data_tx_kind_t of the transmission on air
 	p25_arp_entry_t arp[P25_ARP_ENTRIES];
 	// The counters, the caller's: they outlive the channel (p25_data_begin doesn't clear them)
@@ -122,6 +137,12 @@ void p25_data_set(p25_data_t *d, const p25_data_cfg_t *cfg);
 int p25_data_send_ip(p25_data_t *d, bool group, uint32_t dst_llid, uint32_t src_ip, uint32_t dst_ip, uint8_t ttl,
 		     uint8_t protocol, const uint8_t *l4, uint16_t len);
 int p25_data_send_raw(p25_data_t *d, bool group, uint32_t dst_llid, const uint8_t *data, uint16_t len);
+#if CONFIG_P25_LOCATION
+// A location report (docs/spec/p25-location.md 4): one unconfirmed packet on the Location Service SAP to dst (a unit,
+// a group address, P25_LLID_ALL), copied. Direct or repeated only (enhanced addressing). 1 taken, 0 refused for now
+// (one waits), -1 never (too long, or not this configuration)
+int p25_data_send_loc(p25_data_t *d, uint32_t dst, const uint8_t *data, uint16_t len);
+#endif
 bool p25_data_busy(const p25_data_t *d);
 bool p25_data_ok(const p25_data_t *d);
 

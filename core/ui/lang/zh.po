@@ -1880,6 +1880,26 @@ msgid "Other TG"
 msgstr "其他通话组"
 
 #: core/ui/ui_menus.c
+msgctxt "P25L_TOAST_SENDING"
+msgid "Sending position"
+msgstr "正在发送位置"
+
+#: core/ui/ui_menus.c
+msgctxt "P25L_WHY_NO_POSITION"
+msgid "No position yet"
+msgstr "暂无位置"
+
+#: core/ui/ui_menus.c
+msgctxt "P25L_WHY_CONVENTIONAL_ONLY"
+msgid "P25 conventional channels only"
+msgstr "仅限 P25 非集群信道"
+
+#: core/ui/ui_menus.c
+msgctxt "P25L_HINT_SEND_BACK"
+msgid "# send position  Back"
+msgstr "# 发送位置  返回"
+
+#: core/ui/ui_menus.c
 msgctxt "TITLE_CALLS_HEARD"
 msgid "Calls heard"
 msgstr "已收听通话"
@@ -3720,6 +3740,16 @@ msgid "15 min"
 msgstr "15 分钟"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_P25_TO_ALL"
+msgid "All units"
+msgstr "所有单元"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_P25_TO_UNIT"
+msgid "One unit"
+msgstr "单个单元"
+
+#: core/ui/ui_menus.c
 msgctxt "KEYFN_VALUE_NOTHING"
 msgid "Nothing"
 msgstr "无"
@@ -4125,6 +4155,26 @@ msgid "Send in DMR calls"
 msgstr "DMR 通话带位置"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_P25_AFTER_TX"
+msgid "P25 after TX"
+msgstr "P25 发射后"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_P25_EVERY"
+msgid "P25 every"
+msgstr "P25 间隔"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_P25_SEND_TO"
+msgid "P25 send to"
+msgstr "P25 发送到"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_P25_UNIT"
+msgid "P25 unit"
+msgstr "P25 单元"
+
+#: core/ui/ui_menus.c
 msgctxt "SAVE_GPS_POSITION"
 msgid "Save GPS position"
 msgstr "保存 GPS 位置"
@@ -4453,6 +4503,11 @@ msgstr "本机无 GPS"
 msgctxt "WHY_DMR_POSITION_NOT_IN_BUILD"
 msgid "DMR position: not in this build"
 msgstr "DMR 定位：本版本无"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_WHY_P25_PICK_ONE_UNIT"
+msgid "Set P25 send to: One unit"
+msgstr "P25 发送到：单个单元"
 
 #: core/ui/ui_menus.c
 msgctxt "WHY_DIAGNOSTICS_NOT_IN_BUILD"

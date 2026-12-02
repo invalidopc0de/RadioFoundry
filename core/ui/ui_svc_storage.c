@@ -407,6 +407,17 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 		       id == UI_SET_POS_FIXED_LON ? pc.fix_lon : pc.dmr_gps;
 	}
 #endif
+#if CONFIG_P25_LOCATION
+	case UI_SET_P25_LOC_AFTER_TX:
+	case UI_SET_P25_LOC_INTERVAL:
+	case UI_SET_P25_LOC_TO:
+	case UI_SET_P25_LOC_UNIT: {
+		position_cfg_t pc;
+		position_get_cfg(&pc);
+		return id == UI_SET_P25_LOC_AFTER_TX ? pc.p25_after_tx : id == UI_SET_P25_LOC_INTERVAL ? pc.p25_interval_min :
+		       id == UI_SET_P25_LOC_TO ? pc.p25_to : (int32_t)pc.p25_unit;
+	}
+#endif
 	default:
 		return ui_svc_ram_get(id);
 	}
@@ -740,6 +751,32 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 			pc.dmr_gps = value != 0;
 		}
 		position_set_cfg(&pc, hal_millis());	// in use at once, and saved
+		return true;
+	}
+#endif
+#if CONFIG_P25_LOCATION
+	case UI_SET_P25_LOC_AFTER_TX:
+	case UI_SET_P25_LOC_INTERVAL:
+	case UI_SET_P25_LOC_TO:
+	case UI_SET_P25_LOC_UNIT: {
+		position_cfg_t pc;
+		position_get_cfg(&pc);
+		if (id == UI_SET_P25_LOC_AFTER_TX) {
+			pc.p25_after_tx = value != 0;
+		} else if (id == UI_SET_P25_LOC_INTERVAL) {
+			if (value < 0 || value > (int32_t)POSITION_P25_INTERVAL_MAX)
+				return false;
+			pc.p25_interval_min = (uint8_t)value;
+		} else if (id == UI_SET_P25_LOC_TO) {
+			if (value < 0 || value >= POSITION_P25_TO_COUNT)
+				return false;
+			pc.p25_to = (uint8_t)value;
+		} else {
+			if (value < 0 || value > (int32_t)POSITION_P25_UNIT_MAX)
+				return false;
+			pc.p25_unit = (uint32_t)value;
+		}
+		position_set_cfg(&pc, hal_millis());
 		return true;
 	}
 #endif

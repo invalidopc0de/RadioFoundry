@@ -103,11 +103,16 @@ If the firmware was built without privacy, the Privacy row is dimmed and OK on i
 | Fixed position | Latitude, Longitude | Not set | A position you type in, for a radio without GPS or one that stays in place ([how to type it](13-aprs.md#position)) | Works |
 | Save GPS position | Action | | Save the current GPS fix as the fixed-position fallback. Requires a fresh fix | GPS builds |
 | Send in DMR calls | On, Off | Off | Put your position into your DMR voice calls ([DMR](09-dmr.md#position-in-calls)) | Works |
+| P25 after TX | On, Off | Off | On a P25 conventional channel, send your position after each transmission ([P25 location](07-channels-zones-vfo.md#p25-location)) | P25 location builds |
+| P25 every | Off, 1, 2, 5, 10, 15, 30 min, 1 h | Off | ... and at this interval while on the channel | P25 location builds |
+| P25 send to | All units, Talkgroup, One unit | All units | Where P25 position reports go: every radio, the channel's talkgroup, or the unit below | P25 location builds |
+| P25 unit | 1 to 9999999 | Not set | The unit P25 reports go to with **One unit** (type the digits). Dimmed until P25 send to is One unit | P25 location builds |
 
 #### Position
 
-Your position is used by DMR calls (Send in DMR calls), by location requests from a dispatcher (Answer GPS requests)
-and by APRS. None of them needs the others: a radio without APRS still reports its position over DMR.
+Your position is used by DMR calls (Send in DMR calls), by location requests from a dispatcher (Answer GPS requests),
+by P25 position reports (the P25 rows) and by APRS. None of them needs the others: a radio without APRS still reports
+its position over DMR and P25.
 
 - **Auto** takes a fresh GPS position, else the computer's, else the fixed one. Use **Save GPS position** while you
   have a fix to store your current coordinates there; the radio can then use them after reboot while GPS is acquiring.

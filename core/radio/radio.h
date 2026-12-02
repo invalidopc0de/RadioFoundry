@@ -618,6 +618,14 @@ typedef struct {
 	uint16_t tg;
 	uint8_t flags;		// P25_HEARD_*
 	uint8_t src_name, tg_name;	// index in names, RADIO_P25_HEARD_NONE without an ID
+#if CONFIG_P25_LOCATION
+	// The talker's position from its location report (docs/spec/p25-location.md 6), and with our own position known
+	// (range) how far and which way, as when the view was made
+	bool pos, range;
+	int32_t lat, lon;
+	uint32_t dist_m;
+	uint16_t bearing;	// degrees from north, from us to the talker
+#endif
 } radio_p25_heard_row_t;
 typedef struct {
 	uint32_t id;		// 0: a free entry
@@ -633,6 +641,10 @@ typedef struct {
 // Runs fn on the calls heard as published with the view, under its lock (no copy: they are 0.7 KB); fn must be short
 // and take no other lock
 void radio_with_p25_heard(void (*fn)(const radio_p25_heard_view_t *x, void *ctx), void *ctx);
+#endif
+#if CONFIG_P25_LOCATION
+// Send our position now on the P25 conventional channel (docs/spec/p25-location.md 4), whether it moved or not
+void radio_req_p25_loc(void);
 #endif
 // Bumped on every visible change, so the UI can redraw only when needed
 uint32_t radio_view_serial(void);

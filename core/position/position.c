@@ -91,6 +91,12 @@ void position_init(void)
 static void cfg_from_settings(const settings_t *s, position_cfg_t *c)
 {
 	cfg_default(c);
+	// P25 location: fields of their own, 0 in a record from before them (every trigger off, to everyone)
+	c->p25_after_tx = (s->p25_loc_flags & SETTINGS_P25_LOC_AFTER_TX) != 0;
+	uint8_t to = (uint8_t)((s->p25_loc_flags & SETTINGS_P25_LOC_TO_MASK) >> SETTINGS_P25_LOC_TO_SHIFT);
+	c->p25_to = to < POSITION_P25_TO_COUNT ? to : POSITION_P25_TO_ALL;
+	c->p25_interval_min = s->p25_loc_interval_min <= POSITION_P25_INTERVAL_MAX ? s->p25_loc_interval_min : 0;
+	c->p25_unit = s->p25_loc_unit <= POSITION_P25_UNIT_MAX ? s->p25_loc_unit : 0;
 	if ((s->aprs_misc & SETTINGS_APRS_MISC_POSITION) == 0 && s->aprs_stored != 1) {
 		return;
 	}
@@ -111,6 +117,10 @@ static void cfg_to_settings(const position_cfg_t *c, settings_t *s)
 	s->aprs_alt_m = c->fix_alt_m;
 	s->aprs_misc = (uint8_t)((s->aprs_misc & 0x0Fu) | ((c->ambiguity & 7u) << 4) | SETTINGS_APRS_MISC_POSITION);
 	s->aprs_flags2 = (uint8_t)((s->aprs_flags2 & ~SETTINGS_APRS2_DMR_GPS) | (c->dmr_gps ? SETTINGS_APRS2_DMR_GPS : 0));
+	s->p25_loc_flags = (uint8_t)((c->p25_after_tx ? SETTINGS_P25_LOC_AFTER_TX : 0u) |
+				     ((c->p25_to << SETTINGS_P25_LOC_TO_SHIFT) & SETTINGS_P25_LOC_TO_MASK));
+	s->p25_loc_interval_min = c->p25_interval_min;
+	s->p25_loc_unit = c->p25_unit;
 }
 
 void position_load(const settings_t *s)

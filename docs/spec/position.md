@@ -18,10 +18,11 @@ the UI in `core/ui/ui_position.c` and Settings > Location, the debug link in `co
 | LRRP answers and triggered reports ([dmr-data.md](dmr-data.md) 6) | `CONFIG_DMR_LRRP` | `position_report` through the data service's `ownPosition` hook |
 | APRS beacons ([aprs.md](aprs.md) 7) | `CONFIG_APRS` | `position_fix` (exact; the AX.25 packet formats its own ambiguity, the DMR report gets `position_blur`) |
 | Tools > Position ([ui.md](ui.md) 2.3) | `CONFIG_GPS` | `position_gps`, `position_gps_sat` |
+| P25 location reports ([p25-location.md](p25-location.md) 4) | `CONFIG_P25_LOCATION` | `position_report` (the ambiguity applied), `position_fix` (is there one: **#** on Calls heard), the `p25_*` settings |
 
 | Switch | Set by | Builds |
 |---|---|---|
-| `CONFIG_POSITION` | derived: `GPS`, `APRS`, `DMR_LRRP` or `DMR_GPS` | the service, its settings, the Settings > Location rows, the debug link keys |
+| `CONFIG_POSITION` | derived: `GPS`, `APRS`, `DMR_LRRP`, `DMR_GPS` or `P25_LOCATION` | the service, its settings, the Settings > Location rows, the debug link keys |
 | `CONFIG_GPS` | the build | the board GPS half: the board fix, `position_gps_enable`, the Position screen's data |
 | `CONFIG_POSITION_HOST` | derived: `APRS` | the host half: a fix from NMEA sent by a computer. Its feeders are APRS's host port and the debug link's NMEA command |
 | `CONFIG_GPS_SKY` | the build (needs `GPS`) | the satellite table (section 4) |

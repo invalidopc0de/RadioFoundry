@@ -202,6 +202,9 @@ typedef enum {
 #if CONFIG_RADIO_DETOUR
 	RREQ_DETOUR,		// a detour: arg RADIO_DETOUR_MARK (arg2: backstop ms) or _RETURN
 #endif
+#if CONFIG_P25_LOCATION
+	RREQ_P25_LOC,		// send our position now on the P25 conventional channel (radio_req_p25_loc)
+#endif
 	// New request types go above
 
 	RREQ_COUNT		// KEEP LAST: sizes req_flags[] (radio_sm.c)
@@ -640,7 +643,7 @@ typedef struct {
 // The P25 calls heard with their names (radio.h), made by radio_sm_p25_heard before the view is published: true when
 // they changed
 extern radio_p25_heard_view_t radio_p25hv;
-bool radio_sm_p25_heard(radio_sm_t *sm);
+bool radio_sm_p25_heard(radio_sm_t *sm, uint32_t now_ms);
 #endif
 #if CONFIG_DMR_TRUNK
 // The whole trunking view; view.t3 is its brief, made by radio_sm_t3_brief before the view is published

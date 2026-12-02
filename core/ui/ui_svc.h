@@ -190,9 +190,19 @@ typedef struct {
 	uint16_t tg;
 	uint8_t flags;		// P25_HEARD_* (p25_heard.h): encrypted, missed, another talk group
 	char src_name[CODEPLUG_NAME_LEN + 1], tg_name[CODEPLUG_NAME_LEN + 1];	// "" without one
+#if CONFIG_P25_LOCATION
+	bool pos, range;	// the talker's location report; with our position, how far and which way (dist_m, bearing)
+	uint32_t dist_m;
+	uint16_t bearing;
+#endif
 } ui_p25_heard_t;
 uint8_t ui_svc_p25_heard_count(void);
 bool ui_svc_p25_heard_row(uint8_t i, ui_p25_heard_t *out);	// false past the last
+#endif
+#if CONFIG_P25_LOCATION
+// Send our position now (docs/spec/p25-location.md 4): UI_P25L_SENT, or why nothing was sent
+enum { UI_P25L_SENT, UI_P25L_NOT_CONVENTIONAL, UI_P25L_NO_POSITION };
+uint8_t ui_svc_p25_loc_send(void);
 #endif
 
 // --- Beeps (radio-features): the radio sounds key beeps only when its key_beep setting is on ---
@@ -473,6 +483,10 @@ typedef enum {
 	// One step of a chain, set whole (its frequency and length in one write of the settings area): the value is
 	// UI_SIG_STEP(event, step, Hz, ms). Write only
 	UI_SET_SIG_STEP,
+	// P25 location reports (CONFIG_P25_LOCATION, docs/spec/p25-location.md 5; the position service's, through
+	// ui_svc_storage.c): after each transmission 0 / 1, every n minutes (0 off, at most 60), where they go
+	// (POSITION_P25_TO_*: everyone, the talk group, one unit), that unit
+	UI_SET_P25_LOC_AFTER_TX, UI_SET_P25_LOC_INTERVAL, UI_SET_P25_LOC_TO, UI_SET_P25_LOC_UNIT,
 	UI_SET_COUNT
 } ui_setting_t;
 

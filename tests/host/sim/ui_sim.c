@@ -33,10 +33,13 @@
 //                       (both not played); p25rxend ends it
 //   nxdnrx:<src>,<dst>[,e|p]    an NXDN call: e scrambled and muted, p scrambled and played
 //   chkind:<n>,p25|nxdn[,<name>]  a stored P25 or NXDN channel, with an optional name (_ = space)
-//   p25heard:<src>,<tg>[,e|m|o[,<src name>[,<tg name>]]]  a call heard on the P25 channel (CONFIG_P25_HEARD builds),
+//   p25heard:<src>,<tg>[,e|m|o[,<src name>[,<tg name>[,<m>,<deg>]]]]  a call heard on the P25 channel
+//                       (CONFIG_P25_HEARD builds; tg 0: a location report with no call), with its talker <m> meters
+//                       away at bearing <deg> (CONFIG_P25_LOCATION);
 //                       newest first (the same talker and group again moves up): e encrypted, m missed, o another
 //                       talk group (conventional), - none of them;
 //                       the names as the radio found them (_ = space, - none); p25heardclear empties the list
+//   p25locnopos         the radio has no position: "send position" refuses (CONFIG_P25_LOCATION; reset clears it)
 //   p25t:<state>[,<tg>[,<reg>[,<tx>[,<why>]]]]  the channel on view is a trunked P25 one (CONFIG_P25_TRUNK builds),
 //                       its follower in state 1 finding the system, 2 on the control channel, 3 following talk group
 //                       tg; reg the registration state (p25_reg_t, 8 blocked); tx 1 turns the transmit side on; why
@@ -1391,6 +1394,20 @@ bool ui_svc_p25_heard_row(uint8_t i, ui_p25_heard_t *out)
 		return false;
 	*out = p25_heard[i];
 	return true;
+}
+#endif
+#if CONFIG_P25_LOCATION
+// "Send position" (ui_svc_p25_loc_send): refused off a P25 conventional channel, and with "p25locnopos"
+static bool p25_loc_nopos;
+static unsigned p25_loc_sends;
+uint8_t ui_svc_p25_loc_send(void)
+{
+	if (view.ch.mode != RADIO_MODE_P25 || view.ch.kind == CODEPLUG_KIND_P25_TRUNK)
+		return UI_P25L_NOT_CONVENTIONAL;
+	if (p25_loc_nopos)
+		return UI_P25L_NO_POSITION;
+	p25_loc_sends++;
+	return UI_P25L_SENT;
 }
 #endif
 // The digits staged for a gateway call ("dial" check), and the caller's number "t3cli:" gives the gateway 0xFFFEC0
@@ -2770,6 +2787,10 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 #if CONFIG_P25_HEARD
 	p25_heard_n = 0;
 #endif
+#if CONFIG_P25_LOCATION
+	p25_loc_nopos = false;
+	p25_loc_sends = 0;
+#endif
 	board.radio = NULL;
 	ref_trim = false;
 	knob_radio = false;
@@ -2789,6 +2810,12 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	ui_svc_setting_set(UI_SET_POS_SOURCE, 0);
 	ui_svc_setting_set(UI_SET_POS_FIXED_LAT, 0);
 	ui_svc_setting_set(UI_SET_POS_FIXED_LON, 0);
+#if CONFIG_P25_LOCATION
+	ui_svc_setting_set(UI_SET_P25_LOC_AFTER_TX, 0);
+	ui_svc_setting_set(UI_SET_P25_LOC_INTERVAL, 0);
+	ui_svc_setting_set(UI_SET_P25_LOC_TO, 0);
+	ui_svc_setting_set(UI_SET_P25_LOC_UNIT, 0);
+#endif
 	ui_svc_setting_set(UI_SET_POS_DMR_CALLS, 0);
 	ui_svc_setting_set(UI_SET_LONG_PRESS_MS, 600);	// settings a flow changes start from their defaults
 	ui_svc_setting_set(UI_SET_AUTO_LOCK_S, 0);
@@ -3116,6 +3143,13 @@ static bool check(const char *kv, char *err, size_t len)
 	else if (strcmp(key, "pos_lat") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_POS_FIXED_LAT));
 	else if (strcmp(key, "pos_lon") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_POS_FIXED_LON));
 	else if (strcmp(key, "pos_dmrgps") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_POS_DMR_CALLS));
+#if CONFIG_P25_LOCATION
+	else if (strcmp(key, "p25_after_tx") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_P25_LOC_AFTER_TX));
+	else if (strcmp(key, "p25_every") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_P25_LOC_INTERVAL));
+	else if (strcmp(key, "p25_to") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_P25_LOC_TO));
+	else if (strcmp(key, "p25_unit") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_P25_LOC_UNIT));
+	else if (strcmp(key, "p25_loc_sends") == 0) snprintf(got, sizeof got, "%u", p25_loc_sends);
+#endif
 	else if (strcmp(key, "aprs_kiss") == 0) snprintf(got, sizeof got, "%u", aprs_sim.cfg.kiss);
 #if CONFIG_DMR_ROAMING
 	else if (strcmp(key, "roam") == 0) snprintf(got, sizeof got, "%u", view.roam.state);	// RROAM_STATE_*
@@ -3568,6 +3602,12 @@ static bool run_token(char *t, char *err, size_t len)
 		advance(300);
 		return true;
 	}
+#if CONFIG_P25_LOCATION
+	if (strcmp(t, "p25locnopos") == 0) {
+		p25_loc_nopos = true;
+		return true;
+	}
+#endif
 #if CONFIG_P25_HEARD
 	if (strcmp(t, "p25heardclear") == 0) {
 		p25_heard_n = 0;
@@ -3576,8 +3616,11 @@ static bool run_token(char *t, char *err, size_t len)
 	}
 	if (strcmp(t, "p25heard") == 0) {
 		unsigned src = 0, tg = 0;
+		unsigned dist = 0, bearing = 0;
 		char kind[2] = "-", sname[CODEPLUG_NAME_LEN + 1] = "-", tname[CODEPLUG_NAME_LEN + 1] = "-";
-		if (arg == NULL || sscanf(arg, "%u,%u,%1[^,],%16[^,],%16s", &src, &tg, kind, sname, tname) < 2 || tg == 0) {
+		int got = arg == NULL ? 0 : sscanf(arg, "%u,%u,%1[^,],%16[^,],%16[^,],%u,%u", &src, &tg, kind, sname, tname,
+						   &dist, &bearing);
+		if (got < 2 || (tg == 0 && got < 7)) {
 			snprintf(err, len, "bad %s", t);
 			return false;
 		}
@@ -3590,6 +3633,11 @@ static bool run_token(char *t, char *err, size_t len)
 			*p = *p == '_' ? ' ' : *p;
 		snprintf(r.src_name, sizeof r.src_name, "%s", strcmp(sname, "-") ? sname : "");
 		snprintf(r.tg_name, sizeof r.tg_name, "%s", strcmp(tname, "-") ? tname : "");
+#if CONFIG_P25_LOCATION
+		r.pos = r.range = got >= 7;
+		r.dist_m = dist;
+		r.bearing = (uint16_t)bearing;
+#endif
 		uint8_t i = 0;
 		while (i < p25_heard_n && (p25_heard[i].src != src || p25_heard[i].tg != tg))
 			i++;

@@ -24,6 +24,10 @@
 #include "dmr/ipGateway.h"
 #include "hostlink/hostlink_net.h"
 #endif
+#if CONFIG_P25_LOCATION
+#include "p25/p25_loc.h"
+#include "position/position.h"
+#endif
 #if CONFIG_P25_TRUNK
 #include "hal_time.h"
 #include "p25/p25_follow.h"
@@ -239,6 +243,11 @@ static void data_cfg(const p25_engine_cfg_t *c, p25_data_cfg_t *d)
 	d->link.nac = c->tx_nac;
 	d->link.ss = c->talkaround ? P25_SS_TALKAROUND : P25_SS_UNKNOWN;
 	d->confirmed = !(set.data & RADIO_P25_DATA_UNCONFIRMED);
+#if CONFIG_P25_LOCATION
+	// The channel's talk group's address (TIA-102.BAAC-D 2.4: $FEF000 + the 16-bit group): reports to it are ours
+	if (c->tx_lc.lcf == P25_LCF_GROUP && c->tx_lc.tgid != 0)
+		d->link.group = 0xFEF000u + c->tx_lc.tgid;
+#endif
 }
 
 // A datagram's fragments straight into the queue to the host, as a DMR IP packet to our own ID (or to everyone): the
@@ -300,7 +309,91 @@ static bool data_ours(uint32_t ip, void *ctx)
 				 ip == ipGatewayRadioIP() || ip == ipGatewayHostIP());
 }
 
-static const p25_data_hooks_t data_hooks = { data_frag, data_raw, data_ours, NULL };
+#if CONFIG_P25_LOCATION
+// ── P25 Tier 1 location (docs/spec/p25-location.md 4, 6): the radio task's side ──
+static p25_loc_sched_t loc_sched;	// when a report is due (p25_loc.h)
+static radio_p25_loc_view_t loc_view;	// the last report received, and the counters, for the debug link
+
+// A report received (the radio task, inside p25_data_tick): the talker's position on the calls heard
+static void data_loc(uint32_t to, uint32_t from, const uint8_t *data, uint16_t len, void *ctx)
+{
+	p25_loc_t l;
+
+	(void)ctx;
+	if (!p25_loc_parse(data, len, &l)) {
+		loc_view.rx_nopos++;
+		return;
+	}
+	loc_view.rx_pos++;
+	loc_view.from = from;
+	loc_view.to = to;
+	loc_view.lat = l.lat;
+	loc_view.lon = l.lon;
+	loc_view.ms = hal_millis();
+	memcpy(loc_view.uid, l.uid, sizeof(loc_view.uid));
+#if CONFIG_P25_HEARD
+	p25_heard_position(&heard_live, from, l.lat, l.lon, loc_view.ms);
+	heard_copy = heard_live;	// a conventional channel: no follower, the table is the radio task's alone
+#endif
+}
+
+// Where reports go: everyone, the channel's talk group (its address), one unit; 0 none
+static uint32_t loc_dst(const position_cfg_t *c)
+{
+	if (c->p25_to == POSITION_P25_TO_UNIT)
+		return c->p25_unit;
+	if (c->p25_to == POSITION_P25_TO_TG)
+		return mem->data.cfg.link.group;	// 0 on a channel that calls a unit
+	return P25_LLID_ALL;
+}
+
+// A report when one is due (p25_loc_sched_due): our position as the position service reports it (the ambiguity
+// applied), to where the settings say. One waits in p25_data at a time: a report that finds it taken goes next tick
+static void loc_tick(uint32_t now)
+{
+	position_cfg_t c;
+	position_fix_t f = { 0 };
+	uint32_t err_m = 0;
+
+	position_get_cfg(&c);
+	bool have = position_report(&f, &err_m, now) != POSITION_SRC_NONE;
+	uint8_t due = p25_loc_sched_due(&loc_sched, c.p25_after_tx, c.p25_interval_min, have, f.lat, f.lon, now);
+	if (due == P25_LOC_NO_POS)
+		loc_view.no_pos++;
+	else if (due == P25_LOC_STALE)
+		loc_view.stale++;
+	if (due != P25_LOC_SEND)
+		return;
+	uint32_t dst = loc_dst(&c);
+	uint8_t m[P25_LOC_MAX];
+	size_t n = dst == 0 ? 0 : p25_loc_build(m, f.lat, f.lon, f.alt_m == POSITION_ALT_NONE ? INT32_MIN : f.alt_m,
+						f.utc_hms, mem->data.cfg.link.self);
+	int r = n == 0 ? -1 : p25_data_send_loc(&mem->data, dst, m, (uint16_t)n);
+	if (r == 0)
+		return;		// the last one still waits
+	if (r < 0) {
+		p25_loc_sched_drop(&loc_sched, now);	// nowhere to send it (calls a unit, no unit set)
+		return;
+	}
+	p25_loc_sched_sent(&loc_sched, f.lat, f.lon, now);
+	loc_view.queued++;
+}
+
+void radio_p25_loc_request(void)
+{
+	p25_loc_sched_ask(&loc_sched);
+}
+
+void radio_p25_loc_view(radio_p25_loc_view_t *out)
+{
+	*out = loc_view;
+}
+#define DATA_LOC	data_loc
+#else
+#define DATA_LOC	NULL
+#endif
+
+static const p25_data_hooks_t data_hooks = { data_frag, data_raw, data_ours, NULL, DATA_LOC };
 
 // From the provider's task: a packet's last block is in
 static void data_done(void *ctx)
@@ -318,6 +411,9 @@ static void data_begin(const p25_engine_cfg_t *cfg, uint32_t own_id)
 	data_went = false;
 	data_slot = NULL;
 	p25_data_begin(&mem->data, &dc, &data_hooks, hal_millis(), &data_stats);
+#if CONFIG_P25_LOCATION
+	p25_loc_sched_begin(&loc_sched, hal_millis());
+#endif
 	p25_engine_data(&mem->eng, &mem->data.rx.pdu, data_done, &mem->data, &mem->data.rx_ready);
 	data_on = true;
 }
@@ -363,6 +459,9 @@ bool radio_p25_data_tick(uint32_t now_ms, bool channel_free)
 	p25_data_tick(&mem->data, now_ms);
 	if (data_kind != P25_DATA_TX_NONE || p25_engine_tx_state(&mem->eng) != AIR_TX_IDLE)
 		return false;
+#if CONFIG_P25_LOCATION
+	loc_tick(now_ms);
+#endif
 	// (a packet coming in holds the channel too)
 	if (mem->eng.rx.rx.in_pdu)
 		channel_free = false;
@@ -379,7 +478,7 @@ bool radio_p25_data_start(void)
 	k = p25_data_next(&mem->data, true);
 	if (k == P25_DATA_TX_RSP)
 		ok = p25_engine_tx_rsp(&mem->eng, &mem->data.rsp, mem->data.rsp_flags);
-	else if (k == P25_DATA_TX_SIDE)
+	else if (k == P25_DATA_TX_SIDE || k == P25_DATA_TX_LOC)
 		ok = p25_engine_tx_pdu(&mem->eng, &mem->data.side);
 	else if (k == P25_DATA_TX_DATA)
 		ok = p25_engine_tx_pdu(&mem->eng, &mem->data.tx.pkt);
@@ -1214,6 +1313,10 @@ bool radio_p25_tx_go(void)
 
 void radio_p25_tx_stop(void)
 {
+#if CONFIG_P25_LOCATION
+	if (data_on)
+		p25_loc_sched_tx_end(&loc_sched);	// a report follows (loc_tick, once the transmitter is idle)
+#endif
 	if (mem != NULL) {
 		voice_tx(false);	// the engine fills the LDU on air with silence
 		p25_engine_tx_stop(&mem->eng);

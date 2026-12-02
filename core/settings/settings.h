@@ -260,6 +260,13 @@ typedef struct {
 	// DMR AES: the end of the MI positions reserved for our overs (dmrAesSeq_t, dmr-voice.md 5.1; appended: an older
 	// record reads 0, no position yet). A restart starts here, past every position sent
 	uint32_t aes_mi_res;
+	// P25 location (docs/spec/p25-location.md 5, owned by the position service; appended: an older record reads 0,
+	// every trigger off, to everyone): the unit reports go to with SETTINGS_P25_LOC_TO_UNIT (0 none), the triggers and
+	// the destination, the interval in minutes (0 off)
+	uint32_t p25_loc_unit;
+	uint8_t p25_loc_flags;
+	uint8_t p25_loc_interval_min;
+	uint8_t reserved12[2];		// 0
 } settings_t;
 
 // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size
@@ -487,6 +494,10 @@ static inline void settings_set_tones_off(settings_t *s, uint8_t off)
 #define SETTINGS_APRS2_TO_IS		0x10u	// our own beacons to APRS-IS through the host helper
 #define SETTINGS_APRS2_DMR_GPS		0x20u	// our position in DMR voice calls (ETSI GPS Info LC, CONFIG_DMR_GPS)
 #define SETTINGS_APRS2_MUTE		0x40u	// the speaker stays off on the APRS frequency (decoding goes on)
+// settings_t.p25_loc_flags: bit 0 a report after each transmission of ours, bits 1-2 where reports go
+#define SETTINGS_P25_LOC_AFTER_TX	0x01u
+#define SETTINGS_P25_LOC_TO_SHIFT	1
+#define SETTINGS_P25_LOC_TO_MASK	0x06u
 // aprs_misc bit 7: the position service's settings are set (core/position: aprs_lat, aprs_lon, aprs_alt_m,
 // aprs_pos_src, the ambiguity and SETTINGS_APRS2_DMR_GPS). They are also taken when aprs_stored is 1
 #define SETTINGS_APRS_MISC_POSITION	0x80u

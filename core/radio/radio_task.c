@@ -149,7 +149,7 @@ static void publish(void)
 	satellite_service_live_view(satellite_service, &satellite_live);
 #endif
 #if CONFIG_P25_HEARD
-	bool heard = radio_sm_p25_heard(&sm);	// before the lock: a new ID's name is read from flash
+	bool heard = radio_sm_p25_heard(&sm, hal_millis());	// before the lock: a new ID's name is read from flash
 #endif
 	xSemaphoreTake(view_lock, portMAX_DELAY);
 #if CONFIG_P25_HEARD
@@ -882,6 +882,9 @@ void radio_req_vibrate(uint8_t pattern) { post(RREQ_VIBRATE, pattern, 0); }
 void radio_req_roam(uint8_t cmd) { post(RREQ_ROAM, cmd, 0); }
 void radio_req_t3(uint8_t cmd) { post(RREQ_T3, cmd, 0); }
 void radio_req_t3_poll(uint32_t dst) { post_pair(RREQ_T3_POLL, 0, dst, 0); }
+#if CONFIG_P25_LOCATION
+void radio_req_p25_loc(void) { post(RREQ_P25_LOC, 0, 0); }
+#endif
 void radio_req_t3_dial(const char *digits)
 {
 #if CONFIG_DMR_TRUNK_GW

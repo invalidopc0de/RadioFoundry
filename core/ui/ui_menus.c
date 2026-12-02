@@ -19,6 +19,9 @@
 #include "codeplug/codeplug_tag.h"
 #if CONFIG_P25
 #include "p25/p25_codeplug.h"
+#if CONFIG_P25_LOCATION
+#include "position/position.h"
+#endif
 #endif
 #include "dmr/dmrDataService.h"
 #include "config.h"
@@ -1203,8 +1206,9 @@ static const ui_scr_def_t recent_screen = {
 static uint16_t p25h_count(void) { return ui_svc_p25_heard_count(); }
 
 // "Joe @ Fire Disp", "1234567 @ TG 201": the talker and the talk group, each by name where the codeplug has one ("?"
-// while the talker isn't known). Two names fit the label whole. The value: why it wasn't played, and how long ago.
-// Nothing to pick: the list is to read
+// while the talker isn't known); the talker alone for a location report with no call. Two names fit the label whole.
+// The value: how far and which way the talker reported it is (CONFIG_P25_LOCATION), why the call wasn't played, and
+// how long ago. Nothing to pick: the list is to read
 static void p25h_item(uint16_t i, ui_item_t *it)
 {
 	ui_p25_heard_t r;
@@ -1218,15 +1222,29 @@ static void p25h_item(uint16_t i, ui_item_t *it)
 		sb_u32(&b, r.src, 1);
 	else
 		sb_chr(&b, '?');
-	sb_str(&b, " @ ");
 	if (r.tg_name[0]) {
+		sb_str(&b, " @ ");
 		sb_str(&b, r.tg_name);
-	} else {
-		sb_str(&b, "TG ");
+	} else if (r.tg != 0) {
+		sb_str(&b, " @ TG ");
 		sb_u32(&b, r.tg, 1);
 	}
 	sbuf_t vb;
 	sb_init(&vb, it->value, sizeof it->value);
+#if CONFIG_P25_LOCATION
+	if (r.range && (r.flags & (P25_HEARD_ENC | P25_HEARD_MISSED | P25_HEARD_OTHER)) == 0) {
+		// How far and which way goes last: "2.3 km NE 12s ago", else "2.3 km NE" alone, the label cut before it is
+		// (two forms: three outgrow the value's 44 bytes)
+		sb_str(&vb, TEXT_ALT_OPEN);
+		sb_range(&vb, r.dist_m, r.bearing);
+		sb_chr(&vb, ' ');
+		sb_age_long(&vb, ui_st.now_ms - r.ms);
+		sb_str(&vb, TEXT_ALT_NEXT);
+		sb_range(&vb, r.dist_m, r.bearing);
+		sb_str(&vb, TEXT_ALT_CLOSE);
+		return;
+	}
+#endif
 	// Not played: why, before the age ("Encrypted 12s ago", "ENC 12s" where it is narrow; the groups shorten together)
 	if (r.flags & P25_HEARD_ENC) {
 		sb_str(&vb, TEXT_ALT_OPEN);
@@ -1242,11 +1260,30 @@ static void p25h_item(uint16_t i, ui_item_t *it)
 	sb_age(&vb, ui_st.now_ms - r.ms);
 }
 
+#if CONFIG_P25_LOCATION
+// # sends our position now (p25-location.md 4), with the list empty too
+static bool p25h_key(const input_event_t *ev)
+{
+	if (ev->action != ACT_CONTEXT || ev->gesture != GESTURE_PRESS)
+		return false;
+	uint8_t r = ui_svc_p25_loc_send();
+	ui_toast(r == UI_P25L_SENT ? TR(P25L_TOAST_SENDING, "Sending position") :
+		 r == UI_P25L_NO_POSITION ? TR(P25L_WHY_NO_POSITION, "No position yet") :
+		 TR(P25L_WHY_CONVENTIONAL_ONLY, "P25 conventional channels only"));
+	return true;
+}
+#define P25H_KEY	p25h_key
+#define P25H_HINT	TRN(P25L_HINT_SEND_BACK, "# send position  Back")
+#else
+#define P25H_KEY	NULL
+#define P25H_HINT	TRN(HINT_BACK, "Back")
+#endif
+
 static const ui_scr_def_t p25_heard_screen = {
 	.name = "p25-heard", .flags = SF_LIST | SF_FIELD, .prefix = TRN(TITLE_CALLS_HEARD, "Calls heard"),
-	.hint = TRN(HINT_BACK, "Back"),
+	.hint = P25H_HINT,
 	.empty = TRN(EMPTY_NO_CALLS_HEARD, "No calls heard yet"),
-	.count = p25h_count, .item = p25h_item,
+	.count = p25h_count, .item = p25h_item, .key = P25H_KEY,
 };
 #endif
 
@@ -6709,6 +6746,16 @@ static const tr_id_t n_possrc[] = { TRN(VALUE_AUTO, "Auto"), TRX(WORD_GPS, "GPS"
 #endif
 static const tr_id_t n_possend[] = { TRN(VALUE_OFF, "Off"), TRN(VALUE_1_MIN, "1 min"), TRN(VALUE_5_MIN, "5 min"),
 	TRN(VALUE_15_MIN, "15 min") };
+#if CONFIG_P25_LOCATION
+// P25 location reports (p25-location.md 5): every n minutes; where they go (POSITION_P25_TO_*)
+static const int16_t v_p25every[] = { 0, 1, 2, 5, 10, 15, 30, 60 };
+static const tr_id_t n_p25every[] = { TRN(VALUE_OFF, "Off"), TRN(VALUE_1_MIN, "1 min"), TRN(VALUE_2_MIN, "2 min"),
+	TRN(VALUE_5_MIN, "5 min"), TRN(VALUE_10_MIN, "10 min"), TRN(VALUE_15_MIN, "15 min"), TRN(VALUE_30_MIN, "30 min"),
+	TRX(VALUE_1_H, "1 h") };
+static const int16_t v_p25to[] = { 0, 1, 2 };
+static const tr_id_t n_p25to[] = { TRN(SET_VALUE_P25_TO_ALL, "All units"), TRN(CONTACT_VALUE_TALKGROUP, "Talkgroup"),
+	TRN(SET_VALUE_P25_TO_UNIT, "One unit") };
+#endif
 #if CONFIG_KEY_ASSIGN
 // Side keys (core/input/keyassign.h, KEYFN_* values): monitor needs the key held, so it is a press only;
 // emergency is hold to activate, so a long press only
@@ -6996,6 +7043,17 @@ static const set_item_t s_location[] = {
 	ACTION(TRN(SET_LABEL_FIXED_POSITION, "Fixed position"), "latitude longitude coordinates", SA_FIXED_POS),
 	TOGGLE(TRN(SET_LABEL_SEND_IN_DMR_CALLS, "Send in DMR calls"), "GPS info position location talker",
 		UI_SET_POS_DMR_CALLS),
+#if CONFIG_P25_LOCATION
+	TOGGLE(TRN(SET_LABEL_P25_AFTER_TX, "P25 after TX"), "position location report send transmission",
+		UI_SET_P25_LOC_AFTER_TX),
+	LIST(TRN(SET_LABEL_P25_EVERY, "P25 every"), "position location report send interval", UI_SET_P25_LOC_INTERVAL,
+		v_p25every, n_p25every),
+	LIST(TRN(SET_LABEL_P25_SEND_TO, "P25 send to"), "position location report destination", UI_SET_P25_LOC_TO,
+		v_p25to, n_p25to),
+	// the range past 16 bits is set_range's
+	NUMBER(TRN(SET_LABEL_P25_UNIT, "P25 unit"), "position location report destination ID", UI_SET_P25_LOC_UNIT, 1,
+	       9999, 1, NULL),
+#endif
 #if CONFIG_GPS && CONFIG_SATELLITE_TLE
 	ACTION(TRN(SAVE_GPS_POSITION, "Save GPS position"), "save current GPS fix as fixed fallback", SA_SAVE_GPS_POS),
 #endif
@@ -7636,16 +7694,26 @@ static const char *set_why_not(const set_item_t *s)
 		return board_has_gps() ? NULL : TR(SET_WHY_NO_GPS_ON_RADIO, "No GPS on this radio");
 	case UI_SET_POS_DMR_CALLS:
 		return CONFIG_DMR_GPS ? NULL : TR(WHY_DMR_POSITION_NOT_IN_BUILD, "DMR position: not in this build");
+#if CONFIG_P25_LOCATION
+	case UI_SET_P25_LOC_UNIT:
+		return ui_svc_setting_get(UI_SET_P25_LOC_TO) == POSITION_P25_TO_UNIT ? NULL :
+			TR(SET_WHY_P25_PICK_ONE_UNIT, "Set P25 send to: One unit");
+#endif
 	default:
 		return NULL;
 	}
 }
 
-// A number setting's range: the privacy key's follows its type (8-bit 1-255, 16-bit 0-65535)
+// A number setting's range: the privacy key's follows its type (8-bit 1-255, 16-bit 0-65535); a P25 unit ID's goes
+// past what the table holds
 static void set_range(const set_item_t *s, int32_t *lo, int32_t *hi)
 {
 	*lo = s->min;
 	*hi = s->max;
+#if CONFIG_P25_LOCATION
+	if (s->id == UI_SET_P25_LOC_UNIT)
+		*hi = (int32_t)POSITION_P25_UNIT_MAX;
+#endif
 	if (s->id == UI_SET_PRIVACY_KEY && ui_svc_setting_get(UI_SET_PRIVACY_TYPE) == 2) {
 		*lo = 0;
 		*hi = 65535;

@@ -365,6 +365,11 @@
 #ifndef CONFIG_P25_DATA
 #define CONFIG_P25_DATA			0
 #endif
+// P25 Tier 1 location: NMEA position reports on the Location Service SAP (core/p25/p25_loc.c,
+// docs/spec/p25-location.md)
+#ifndef CONFIG_P25_LOCATION
+#define CONFIG_P25_LOCATION		0
+#endif
 // P25 calls heard: "unit @ talk group" for each group call heard on a P25 channel (a trunked one: to a followed group),
 // on the Calls heard screen (core/p25/p25_heard.c)
 #ifndef CONFIG_P25_HEARD
@@ -446,7 +451,7 @@
 // The position service (core/position): the board GPS, a host's NMEA, the fixed position. Built for the GPS and for
 // everything that reports our position (DMR GPS Info, LRRP, APRS), so each works without the others
 #ifndef CONFIG_POSITION
-#define CONFIG_POSITION			(CONFIG_GPS || CONFIG_APRS || CONFIG_DMR_LRRP || CONFIG_DMR_GPS)
+#define CONFIG_POSITION			(CONFIG_GPS || CONFIG_APRS || CONFIG_DMR_LRRP || CONFIG_DMR_GPS || CONFIG_P25_LOCATION)
 #endif
 // ... and its host source: NMEA from a computer comes in through APRS's host link and debug link command only
 #define CONFIG_POSITION_HOST		CONFIG_APRS
@@ -599,6 +604,9 @@
 #endif
 #if CONFIG_P25_DATA && !(CONFIG_P25 && CONFIG_DMR_IP_GATEWAY)
 #error "CONFIG_P25_DATA needs CONFIG_P25 and CONFIG_DMR_IP_GATEWAY"
+#endif
+#if CONFIG_P25_LOCATION && !CONFIG_P25_DATA
+#error "CONFIG_P25_LOCATION needs CONFIG_P25_DATA"
 #endif
 #if CONFIG_P25_HEARD && !CONFIG_P25
 #error "CONFIG_P25_HEARD needs CONFIG_P25"

@@ -211,6 +211,22 @@ int p25_data_send_ip(p25_data_t *d, bool group, uint32_t dst_llid, uint32_t src_
 	return 1;
 }
 
+#if CONFIG_P25_LOCATION
+int p25_data_send_loc(p25_data_t *d, uint32_t dst, const uint8_t *data, uint16_t len)
+{
+	// Tier 1 is direct and repeated data only (BAJB-B 2.1.3): the packet names its source
+	if (len == 0 || len > P25_LOC_MAX || !d->cfg.link.symmetric || dst == 0)
+		return -1;
+	if (d->loc_want)
+		return 0;
+	memcpy(d->loc_buf, data, len);
+	d->loc_len = (uint8_t)len;
+	d->loc_dst = dst;
+	d->loc_want = true;
+	return 1;
+}
+#endif
+
 int p25_data_send_raw(p25_data_t *d, bool group, uint32_t dst_llid, const uint8_t *data, uint16_t len)
 {
 	if (len > P25_PDU_FRAG_MAX)
@@ -326,6 +342,14 @@ static void got_unit(p25_data_t *d)
 	case P25_SAP_ARP:
 		got_arp(d, &o);
 		break;
+#if CONFIG_P25_LOCATION
+	case P25_SAP_LOCATION:
+		if (o.frag_first && o.frag_last && d->hooks.loc) {
+			d->stats->rx_loc++;
+			d->hooks.loc(o.to, o.from, o.frag, o.frag_len, d->hooks.ctx);
+		}
+		break;
+#endif
 	case P25_SAP_USER:
 		if (o.frag_first && o.frag_last && d->hooks.raw) {
 			d->stats->rx_raw++;
@@ -413,6 +437,17 @@ p25_data_tx_kind_t p25_data_next(p25_data_t *d, bool channel_free)
 		p25_pdu_tx_start(&d->side, d->cfg.link.nac, d->cfg.link.ss, 0);
 		return P25_DATA_TX_SIDE;
 	}
+#if CONFIG_P25_LOCATION
+	if (d->loc_want) {
+		// The ARP message's packet is free (that one went, or none waits)
+		p25_pdu_tx_hdr_t h = { .confirmed = false, .ea = true, .sap = P25_SAP_LOCATION, .mfid = P25_MFID_STD,
+				       .src = d->cfg.link.self, .dst = d->loc_dst };
+
+		p25_pdu_tx_build_buf(&d->side, &h, d->loc_buf, d->loc_len);
+		p25_pdu_tx_start(&d->side, d->cfg.link.nac, d->cfg.link.ss, 0);
+		return P25_DATA_TX_LOC;
+	}
+#endif
 	if (d->tx.state == P25_LLC_TX_READY)
 		return P25_DATA_TX_DATA;
 	return P25_DATA_TX_NONE;
@@ -435,6 +470,14 @@ void p25_data_sent(p25_data_t *d, p25_data_tx_kind_t kind, bool on_air)
 		if (on_air)
 			p25_llc_tx_sent(&d->tx, d->now);
 		break;
+#if CONFIG_P25_LOCATION
+	case P25_DATA_TX_LOC:
+		// Not sent again if it never went: the next trigger sends a fresh one
+		d->loc_want = false;
+		if (on_air)
+			d->stats->tx_loc++;
+		break;
+#endif
 	default:
 		break;
 	}
@@ -446,6 +489,9 @@ void p25_data_refused(p25_data_t *d)
 {
 	d->rsp_want = false;
 	d->side_want = false;
+#if CONFIG_P25_LOCATION
+	d->loc_want = false;
+#endif
 	if (d->job != JOB_NONE) {
 		p25_llc_tx_abort(&d->tx);
 		job_end(d, false);

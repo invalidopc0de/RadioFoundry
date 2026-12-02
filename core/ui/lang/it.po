@@ -1878,6 +1878,26 @@ msgid "Other TG"
 msgstr "Altro TG"
 
 #: core/ui/ui_menus.c
+msgctxt "P25L_TOAST_SENDING"
+msgid "Sending position"
+msgstr "Invio posizione"
+
+#: core/ui/ui_menus.c
+msgctxt "P25L_WHY_NO_POSITION"
+msgid "No position yet"
+msgstr "Ancora nessuna posizione"
+
+#: core/ui/ui_menus.c
+msgctxt "P25L_WHY_CONVENTIONAL_ONLY"
+msgid "P25 conventional channels only"
+msgstr "Solo canali P25 convenzionali"
+
+#: core/ui/ui_menus.c
+msgctxt "P25L_HINT_SEND_BACK"
+msgid "# send position  Back"
+msgstr "# invia posizione  Indietro"
+
+#: core/ui/ui_menus.c
 msgctxt "TITLE_CALLS_HEARD"
 msgid "Calls heard"
 msgstr "Chiamate ricevute"
@@ -3718,6 +3738,16 @@ msgid "15 min"
 msgstr "15 min"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_P25_TO_ALL"
+msgid "All units"
+msgstr "Tutte le unità"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_P25_TO_UNIT"
+msgid "One unit"
+msgstr "Una unità"
+
+#: core/ui/ui_menus.c
 msgctxt "KEYFN_VALUE_NOTHING"
 msgid "Nothing"
 msgstr "Niente"
@@ -4123,6 +4153,26 @@ msgid "Send in DMR calls"
 msgstr "Invia in chiam. DMR"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_P25_AFTER_TX"
+msgid "P25 after TX"
+msgstr "P25 dopo TX"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_P25_EVERY"
+msgid "P25 every"
+msgstr "P25 ogni"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_P25_SEND_TO"
+msgid "P25 send to"
+msgstr "P25 invia a"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_P25_UNIT"
+msgid "P25 unit"
+msgstr "P25 unità"
+
+#: core/ui/ui_menus.c
 msgctxt "SAVE_GPS_POSITION"
 msgid "Save GPS position"
 msgstr "Salva posizione GPS"
@@ -4451,6 +4501,11 @@ msgstr "Niente GPS su questa radio"
 msgctxt "WHY_DMR_POSITION_NOT_IN_BUILD"
 msgid "DMR position: not in this build"
 msgstr "Posizione DMR: non in questa build"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_WHY_P25_PICK_ONE_UNIT"
+msgid "Set P25 send to: One unit"
+msgstr "P25 invia a: Una unità"
 
 #: core/ui/ui_menus.c
 msgctxt "WHY_DIAGNOSTICS_NOT_IN_BUILD"

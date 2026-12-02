@@ -61,6 +61,7 @@ enum {
 	DL_VIEW_P25_DATA,	// P25 packet data on a conventional channel: its counters (debuglink_view_p25.c; p25 fills a reply)
 	DL_VIEW_P25_DATA_DIAG,	// ... the last packets heard, for interop: headers, response, ARP message (the same file)
 	DL_VIEW_P25_HEARD,	// the calls heard on a P25 trunked channel, with their names (debuglink_view_p25.c)
+	DL_VIEW_P25_LOC,	// P25 location reports: the last one received, counters (the same file)
 	// New sections go above: dmrip, only in builds with the switch, stays last so no other section's number moves
 #if CONFIG_DEBUGLINK_DMRIP
 	DL_VIEW_DMRIP,		// the debug link over the air: its counters and the detour (debuglink_dmrip.c)
@@ -98,6 +99,8 @@ void debuglink_view_p25_data(dl_text_t *t);
 void debuglink_view_p25_data_diag(dl_text_t *t);
 // The p25_heard section ("p25h.built=0" without CONFIG_P25_HEARD)
 void debuglink_view_p25_heard(dl_text_t *t);
+// The p25_loc section ("p25l.built=0" without CONFIG_P25_LOCATION)
+void debuglink_view_p25_loc(dl_text_t *t);
 void debuglink_p25_reset(void);
 // The nxdn section (debuglink_view_nxdn.c; "nxdn.built=0" without CONFIG_NXDN) and its counter reset
 void debuglink_view_nxdn(const radio_view_t *v, dl_text_t *t);
