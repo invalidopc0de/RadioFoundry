@@ -67,7 +67,10 @@ With confirmed IP data turned off (`tools/rfoundry_debug.py data ip-settings aut
 once, with "Sent to".
 
 In **Write...**, use the number keys to enter letters, **#** to switch between ABC, 123 and abc, and **Back** to
-delete. A DMR message can hold up to 143 characters. Messages you send aren't stored in the radio.
+delete. A DMR message can hold up to 143 characters.
+
+Messages you send appear in **Messages** once they're out, marked with an arrow and "To ...". Ones that failed don't.
+Messages holds the last 8, received and sent together.
 
 ### Sending over APRS
 
@@ -95,8 +98,14 @@ On a P25 conventional channel (where the radio has it, [feature matrix](../featu
 receives text the way P25 radios of other makes do it (tried with a BK BKR 5000): radio to radio, or to everyone.
 
 - Received messages land in the same **Messages** inbox, with the same banner.
-- Send as on DMR. A message to a contact or an ID goes to that radio; one to a talkgroup goes to every radio on the
-  channel (P25 text has no talkgroup). A reply to a P25 message goes back over P25.
+- **Messages** has two more rows on a P25 conventional channel:
+  - **New message**: type any unit ID (1 to 16777214) and press **OK**. It doesn't need to be a contact or a radio
+    you've heard. The composer opens.
+  - **Message to all**: every radio on the channel ("All call").
+- On **Calls heard**, **OK** on a talker opens its page; its **Message** row writes to it.
+- Send as on DMR from a contact's actions too. A message to a contact or an ID goes to that radio; one to a
+  talkgroup goes to every radio on the channel (P25 text has no talkgroup). A reply to a P25 message goes back over
+  P25.
 - The radio says "Sent" once the message is on the air. It can't yet tell you it was delivered.
 - Up to 143 characters. Not on trunked P25 channels.
 

@@ -19,7 +19,7 @@
 #include "dmr/dmrData.h"
 #include "dmr/dmrLrrp.h"
 
-#define DMR_DATA_INBOX_SIZE			4
+#define DMR_DATA_INBOX_SIZE			8	// received and sent: a short exchange both ways
 #define DMR_DATA_SMS_PREAMBLES		2		// preamble CSBKs before an SMS, gives receivers time to sync
 #define DMR_DATA_TX_PREAMBLES		16		// as many before a text or IP packet where it fits (docs/spec/dmr-data.md 12.6)
 #define DMR_DATA_TEXT_MAX			(sizeof(((dmrDataTMS_t *)0)->text) - 1)
@@ -32,6 +32,7 @@ typedef struct
 	bool     group;
 	uint8_t  seq;							// TMS sequence number, to spot a sender's retries
 	bool     unread;						// not shown on the radio yet
+	bool     sent;							// one we sent: src is its recipient (docs/spec/dmr-data.md 5)
 	uint8_t  format;						// dmr_sms_format_t it came in (a reply goes the same way)
 	char     text[sizeof(((dmrDataTMS_t *)0)->text)];
 } dmrDataMessage_t;

@@ -53,6 +53,9 @@ typedef enum {
 	SCR_P25_HEARD,			// the calls heard on a P25 channel (Menu > Recent there)
 	SCR_P25_STATION,		// ... one talker's: its talk group, position, when (OK on a row)
 #endif
+#if CONFIG_P25_TEXT
+	SCR_UNIT_ID,			// Messages > New message on a P25 channel: the unit ID to write to (p25-data.md 10)
+#endif
 	SCR_COUNT
 } ui_scr_t;
 

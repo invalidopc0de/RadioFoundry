@@ -297,7 +297,7 @@ static void data_raw(bool group, uint32_t from, const uint8_t *data, uint16_t le
 		bool all;
 		if (p25_text_parse(data, len, &all, text, sizeof text)) {
 			all = all || group;
-			sms_inbox_put(from, all ? P25_LLID_ALL : data_own, all, DMR_SMS_FORMAT_P25, text);
+			sms_inbox_put(from, all ? P25_LLID_ALL : data_own, all, DMR_SMS_FORMAT_P25, text, hal_millis());
 			return;
 		}
 	}
@@ -479,12 +479,11 @@ static struct {
 	bool group;
 	char text[P25_TEXT_MAX + 1];
 } text_box;
-static bool text_job;		// packet data's job is our text
-static uint32_t text_dst;
+static bool text_job;		// packet data's job is our text (the radio task's)
 
 bool radio_p25_text_send(uint32_t dst, bool group, const char *text)
 {
-	if (!data_on || text_box.want != text_box.done || text_job || text == NULL || text[0] == '\0')
+	if (!data_on || text_box.want != text_box.done || text == NULL || text[0] == '\0')
 		return false;
 	text_box.dst = group ? P25_LLID_ALL : dst & 0xFFFFFFu;
 	text_box.group = group;
@@ -495,42 +494,40 @@ bool radio_p25_text_send(uint32_t dst, bool group, const char *text)
 	return true;
 }
 
+// The message's result, then the box is free for the next. Until then the UI task leaves it alone
+static void text_end(bool ok)
+{
+	text_job = false;
+	sms_sent_elsewhere(text_box.dst, text_box.group, DMR_SMS_FORMAT_P25, text_box.text, ok, hal_millis());
+	__atomic_signal_fence(__ATOMIC_SEQ_CST);
+	text_box.done = text_box.want;
+}
+
 // The radio task, every data tick: the message waiting goes to packet data; once that job is over, its result
 static void text_tick(void)
 {
-	if (text_job) {
-		if (!p25_data_busy(&mem->data)) {
-			text_job = false;
-			sms_sent_elsewhere(text_dst, p25_data_ok(&mem->data));
-		}
-		return;
-	}
 	if (text_box.want == text_box.done)
 		return;
+	if (text_job) {
+		if (!p25_data_busy(&mem->data))
+			text_end(p25_data_ok(&mem->data));
+		return;
+	}
 	__atomic_signal_fence(__ATOMIC_SEQ_CST);
 	static uint8_t b[P25_TEXT_MAX + 2];	// packet data reads it in place until the job ends
 	size_t n = p25_text_build(b, text_box.group, text_box.text);
 	int r = n == 0 ? -1 : p25_data_send_raw(&mem->data, text_box.group, text_box.dst, b, (uint16_t)n);
-	if (r == 0)
-		return;		// packet data has another job: next tick
-	text_box.done = text_box.want;
-	if (r < 0) {
-		sms_sent_elsewhere(text_box.dst, false);
-		return;
-	}
-	text_job = true;
-	text_dst = text_box.dst;
+	if (r < 0)
+		text_end(false);
+	else if (r > 0)
+		text_job = true;	// r 0: packet data has another job, next tick
 }
 
 // Packet data stops (another channel): a message waiting or going fails
 static void text_stop(void)
 {
-	if (text_box.want != text_box.done || text_job) {
-		uint32_t dst = text_job ? text_dst : text_box.dst;
-		text_box.done = text_box.want;
-		text_job = false;
-		sms_sent_elsewhere(dst, false);
-	}
+	if (text_box.want != text_box.done)
+		text_end(false);
 }
 #endif
 

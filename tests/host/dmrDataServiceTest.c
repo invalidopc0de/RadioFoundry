@@ -900,6 +900,11 @@ static void testOurSms(void)
 	CHECK(sms_send_state() == DMR_REQ_OK);
 	CHECK(events[DMR_DATA_EV_SMS_SENT] == 1);
 	CHECK(stats.smsAcked == 1);
+	{
+		// Kept in the inbox as sent: to its recipient, read, not counted unread
+		dmrDataMessage_t sm;
+		CHECK(sms_inbox_get(0, &sm) && sm.sent && !sm.unread && sm.src == RADIO_A && strcmp(sm.text, "hello A") == 0);
+	}
 
 	// To a group: sent, no ACK expected
 	reset();
@@ -907,15 +912,21 @@ static void testOurSms(void)
 	runMainTask(200);
 	CHECK((sentCount == 1) && (sent[0].kind == 'S') && (sent[0].dst == 91));
 	CHECK(sms_send_state() == DMR_REQ_OK);
+	{
+		dmrDataMessage_t sm;
+		CHECK(sms_inbox_get(0, &sm) && sm.sent && sm.group && sm.src == 91);
+	}
 
 	// No ACK: sent SMS_TRIES times with the same sequence number, then failed
 	reset();
+	int kept = sms_inbox_count();
 	CHECK(sms_send(RADIO_B, false, "anyone?", true, DMR_SMS_FORMAT_TMS));
 	runMainTask(SMS_TRIES * SMS_ACK_MS + 1000);
 	CHECK(sentCount == SMS_TRIES);
 	CHECK((sent[0].seq == sent[1].seq) && (sent[1].kind == 'S'));
 	CHECK(sms_send_state() == DMR_REQ_FAILED);
 	CHECK(events[DMR_DATA_EV_SMS_FAILED] == 1);
+	CHECK(sms_inbox_count() == kept);	// a failed one isn't kept
 
 	// The channel never clears: given up after START_TIMEOUT_MS each try, then failed
 	reset();
@@ -955,33 +966,35 @@ static void testOurSms(void)
 	CHECK(!sms_inbox_get(DMR_DATA_INBOX_SIZE, &m));
 
 	// Delete (the UI's message actions): from the middle of a full, wrapped ring, then the newest; a new message
-	// goes in front of the rest
+	// goes in front of the rest. N + 1 messages m0 .. mN into N places: mN .. m1 (m0 dropped)
 	reset();
-	static const char *const texts[] = { "m0", "m1", "m2", "m3", "m4" };
-	for (int i = 0; i < 5; i++)
+	enum { N = DMR_DATA_INBOX_SIZE };
+	char name[8];
+	for (int i = 0; i <= N; i++)
 	{
-		receiveTMS(RADIO_A, texts[i], (uint8_t)(40 + i));
+		snprintf(name, sizeof name, "m%d", i);
+		receiveTMS(RADIO_A, name, (uint8_t)(40 + i));
 		runMainTask(500);
 	}
-	CHECK(sms_inbox_count() == DMR_DATA_INBOX_SIZE);	// m4 m3 m2 m1 (m0 dropped)
+	CHECK(sms_inbox_count() == N);
 	serial = dmr_data_serial();
-	CHECK(sms_inbox_delete(1));				// m3
+	CHECK(sms_inbox_delete(1));				// m(N-1)
 	CHECK(dmr_data_serial() != serial);
-	CHECK(sms_inbox_count() == 3);
-	const char *const after[] = { "m4", "m2", "m1" };
-	for (int i = 0; i < 3; i++)
+	CHECK(sms_inbox_count() == N - 1);
+	for (int i = 0; i < N - 1; i++)
 	{
-		CHECK(sms_inbox_get(i, &m) && (strcmp(m.text, after[i]) == 0));
+		snprintf(name, sizeof name, "m%d", i == 0 ? N : N - 1 - i);	// mN, m(N-2) .. m1
+		CHECK(sms_inbox_get(i, &m) && (strcmp(m.text, name) == 0));
 	}
-	CHECK(sms_inbox_delete(0));				// m4
-	CHECK(!sms_inbox_delete(2) && !sms_inbox_delete(-1));
-	receiveTMS(RADIO_A, "m5", 50);
+	CHECK(sms_inbox_delete(0));				// mN
+	CHECK(!sms_inbox_delete(N - 2) && !sms_inbox_delete(-1));
+	receiveTMS(RADIO_A, "new", 90);
 	runMainTask(500);
-	const char *const now3[] = { "m5", "m2", "m1" };
-	CHECK(sms_inbox_count() == 3);
-	for (int i = 0; i < 3; i++)
+	CHECK(sms_inbox_count() == N - 1);
+	for (int i = 0; i < N - 1; i++)
 	{
-		CHECK(sms_inbox_get(i, &m) && (strcmp(m.text, now3[i]) == 0));
+		snprintf(name, sizeof name, "m%d", N - 1 - i);	// new, m(N-2) .. m1
+		CHECK(sms_inbox_get(i, &m) && (strcmp(m.text, i == 0 ? "new" : name) == 0));
 	}
 	while (sms_inbox_count() > 0)
 	{

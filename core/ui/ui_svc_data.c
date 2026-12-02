@@ -53,8 +53,10 @@ bool ui_svc_msg_get(uint16_t i, ui_msg_t *out)
 	out->src = inbox_message.src;
 	out->group = inbox_message.group;
 	out->unread = inbox_message.unread;
+	out->sent = inbox_message.sent;
 	out->age_ms = hal_millis() - inbox_message.receivedAt;
-	contact_name(inbox_message.src, false, out->name, sizeof out->name);
+	// A sent one's name is its recipient's: a talk group's for a group message
+	contact_name(inbox_message.src, inbox_message.sent && inbox_message.group, out->name, sizeof out->name);
 	strncpy(out->text, inbox_message.text, UI_MSG_TEXT_MAX);
 	out->text[UI_MSG_TEXT_MAX] = 0;
 	return true;
@@ -105,11 +107,13 @@ bool ui_svc_msg_reply(uint16_t i, const char *text)
 {
 	if (!sms_inbox_get(i, &inbox_message))
 		return false;
+	// One we sent goes again to its recipient, a group message to its group; a received one to its sender
+	bool group = inbox_message.sent && inbox_message.group;
 #if CONFIG_P25_TEXT
 	if (inbox_message.format == DMR_SMS_FORMAT_P25)
-		return radio_p25_text_send(inbox_message.src, false, text);
+		return radio_p25_text_send(inbox_message.src, group, text);
 #endif
-	return sms_send(inbox_message.src, false, text, true, (dmr_sms_format_t)inbox_message.format);
+	return sms_send(inbox_message.src, group, text, !group, (dmr_sms_format_t)inbox_message.format);
 }
 
 static uint32_t check_sent_ms;

@@ -66,11 +66,14 @@ dmr_req_state_t sms_send_state(void);
 // a format without one, ETSI IP text)
 bool sms_send_confirmed(void);
 #if CONFIG_P25_TEXT
+// now_ms: the clock the inbox's ages count on (hal_millis), as the service's own tick has it: it may not run on
+// another air.
 // A text message another air carried (P25 user data text): into the inbox and announced as one received here.
 // The radio task
-void sms_inbox_put(uint32_t src, uint32_t dst, bool group, dmr_sms_format_t format, const char *text);
-// A message sent on another air (P25): its result announced as sms_send's (ok: on air; not confirmed)
-void sms_sent_elsewhere(uint32_t dst, bool ok);
+void sms_inbox_put(uint32_t src, uint32_t dst, bool group, dmr_sms_format_t format, const char *text, uint32_t now_ms);
+// A message sent on another air (P25): its result announced as sms_send's (ok: on air; not confirmed), and once on
+// air kept in the inbox as sent
+void sms_sent_elsewhere(uint32_t dst, bool group, dmr_sms_format_t format, const char *text, bool ok, uint32_t now_ms);
 #endif
 
 // --- CSBK signaling ---

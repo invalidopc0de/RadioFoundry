@@ -82,7 +82,8 @@ dmr_data_api.h (UI, debug link)                  sms_inbox_*, sms_send, dmr_sign
 - Confirmed data to us gets an ETSI response (ACK with its N(S)) before anything else (gotcha 5.6); bad or lost
   blocks a selective ACK, a CRC-32 failure with good blocks a NACK, a repeat of the packet we ACKed last (same N(S)
   and data) an ACK only (12.3).
-- Text to us (any format, 5): kept in the inbox (4 messages, newest first, the oldest replaced). A TMS ACK request is
+- Text to us (any format, 5): kept in the inbox (8 messages, newest first, the oldest replaced). A message we sent
+  goes there too once it is out (`dmrDataMessage_t.sent`, `src` its recipient, read); a failed one does not. A TMS ACK request is
   answered with a TMS ACK. The same message again from the same radio within 60 s (sender, format, text; the
   sequence number may differ) is a retry: answered again, not kept twice (gotcha 5.8).
 - An NMEA sentence from and to UDP port 10110 (a DMR APRS position), whoever it is addressed to (usually the APRS

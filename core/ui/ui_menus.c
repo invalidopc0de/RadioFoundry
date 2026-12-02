@@ -790,9 +790,17 @@ static bool aprs_new_available(void)
 #endif
 }
 
+// On a P25 conventional channel, after the messages: New message (any unit ID) and Message to all (p25-data.md 10)
+#if CONFIG_P25_TEXT
+static void ui_unit_id_open(void);
+static uint16_t msgs_p25_rows(void) { return ui_svc_msg_on_p25() ? 2u : 0u; }
+#else
+static uint16_t msgs_p25_rows(void) { return 0; }
+#endif
+
 static uint16_t msgs_count(void)
 {
-	return ui_svc_msg_count() + ui_svc_aprs_msg_count() + (aprs_new_available() ? 1u : 0u);
+	return ui_svc_msg_count() + ui_svc_aprs_msg_count() + msgs_p25_rows() + (aprs_new_available() ? 1u : 0u);
 }
 
 // Both inboxes are newest first. Merge their small RAM lists by age for the shared Messages screen.
@@ -828,7 +836,13 @@ static void msgs_item(uint16_t i, ui_item_t *it)
 {
 	uint16_t dmr_count = ui_svc_msg_count();
 	uint16_t aprs_count = ui_svc_aprs_msg_count();
-	if (aprs_new_available() && i == dmr_count + aprs_count) {
+	uint16_t p25 = msgs_p25_rows();
+	if (p25 && i >= dmr_count + aprs_count && i < dmr_count + aprs_count + p25) {
+		str_copy(it->label, sizeof it->label, i == dmr_count + aprs_count ? TR(MSG_ROW_NEW, "New message") :
+			 TR(MSG_ROW_TO_ALL, "Message to all"));
+		return;
+	}
+	if (aprs_new_available() && i == dmr_count + aprs_count + p25) {
 		str_copy(it->label, sizeof it->label, TR(MSG_ROW_NEW_APRS, "New APRS message"));
 		return;
 	}
@@ -873,7 +887,22 @@ static void msgs_item(uint16_t i, ui_item_t *it)
 static void msgs_select(uint16_t i, bool hold)
 {
 	(void)hold;
-	if (aprs_new_available() && i == ui_svc_msg_count() + ui_svc_aprs_msg_count())
+	uint16_t first = ui_svc_msg_count() + ui_svc_aprs_msg_count();
+	uint16_t p25 = msgs_p25_rows();
+#if CONFIG_P25_TEXT
+	if (p25 && i == first) {
+		ui_unit_id_open();
+		return;
+	}
+	if (p25 && i == first + 1u) {
+		memset(&ui_target, 0, sizeof ui_target);
+		ui_target.id = 0xFFFFFFu;	// everyone (P25_LLID_ALL): "All call"
+		ui_target.group = true;
+		ui_push(SCR_COMPOSE, 0);
+		return;
+	}
+#endif
+	if (aprs_new_available() && i == first + p25)
 		ui_aprs_compose("");
 	else {
 		bool aprs;
@@ -1288,8 +1317,9 @@ static bool p25st_find(ui_p25_heard_t *r)
 	return false;
 }
 
-// The rows a talker's page has: the talk group, why its call wasn't played, its position (p25-location.md 6), when
-enum { PS_TG, PS_WHY, PS_RANGE, PS_LAT, PS_LON, PS_GRID, PS_NO_POS, PS_HEARD, PS_COUNT };
+// The rows a talker's page has: the talk group, why its call wasn't played, its position (p25-location.md 6), when;
+// a known talker on a conventional channel, Message (P25 text, p25-data.md 10)
+enum { PS_TG, PS_WHY, PS_RANGE, PS_LAT, PS_LON, PS_GRID, PS_NO_POS, PS_HEARD, PS_MESSAGE, PS_COUNT };
 
 static uint8_t p25st_rows(const ui_p25_heard_t *r, uint8_t shown[PS_COUNT])
 {
@@ -1303,7 +1333,8 @@ static uint8_t p25st_rows(const ui_p25_heard_t *r, uint8_t shown[PS_COUNT])
 		if ((row == PS_TG && r->tg == 0) ||
 		    (row == PS_WHY && (r->flags & (P25_HEARD_ENC | P25_HEARD_MISSED | P25_HEARD_OTHER)) == 0) ||
 		    (row == PS_RANGE && !range) || ((row == PS_LAT || row == PS_LON || row == PS_GRID) && !pos) ||
-		    (row == PS_NO_POS && (pos || !CONFIG_P25_LOCATION)))
+		    (row == PS_NO_POS && (pos || !CONFIG_P25_LOCATION)) ||
+		    (row == PS_MESSAGE && (r->src == 0 || !ui_svc_msg_on_p25())))
 			continue;
 		shown[n++] = row;
 	}
@@ -1385,10 +1416,29 @@ static void p25st_item(uint16_t i, ui_item_t *it)
 		label = TR(APRS_TITLE_HEARD, "Heard");
 		ui_sb_age(it->value, sizeof it->value, ui_st.now_ms - r.ms);
 		break;
+	case PS_MESSAGE:
+		label = TR(WORD_MESSAGE, "Message");
+		sb_str(&b, ">");
+		break;
 	default:
 		break;
 	}
 	str_copy(it->label, sizeof it->label, label);
+}
+
+// OK on Message writes to the talker (P25 text); the other rows only show
+static void p25st_select(uint16_t i, bool hold)
+{
+	ui_p25_heard_t r;
+	uint8_t shown[PS_COUNT];
+	(void)hold;
+	if (!p25st_find(&r) || i >= p25st_rows(&r, shown) || shown[i] != PS_MESSAGE)
+		return;
+	memset(&ui_target, 0, sizeof ui_target);
+	ui_target.id = r.src;
+	str_copy(ui_target.name, sizeof ui_target.name, r.src_name);
+	ui_target.saved = r.src_name[0] != '\0';
+	ui_push(SCR_COMPOSE, 0);
 }
 
 // The talker: its name, else its unit ID ("?" not known yet)
@@ -1412,7 +1462,7 @@ static const char *p25st_title(void)
 static const ui_scr_def_t p25_station_screen = {
 	.name = "p25-station", .flags = SF_LIST | SF_FIELD, .prefix = TRN(TITLE_CALLS_HEARD, "Calls heard"),
 	.hint = TRN(HINT_BACK, "Back"),
-	.count = p25st_count, .item = p25st_item, .title = p25st_title,
+	.count = p25st_count, .item = p25st_item, .select = p25st_select, .title = p25st_title,
 };
 
 #if CONFIG_P25_LOCATION
@@ -2412,6 +2462,9 @@ enum { TEXT_NAME, TEXT_MESSAGE, TEXT_CALLSIGN,
 #if CONFIG_SATELLITE_TLE
 	TEXT_SATELLITE,
 #endif
+#if CONFIG_P25_TEXT
+	TEXT_UNIT,
+#endif
 	TEXT_PREFIXES };
 static uint8_t text_prefix;
 
@@ -2513,12 +2566,16 @@ static void text_append(char c)
 
 static void text_draw(void)
 {
-	static const tr_id_t prefixes[TEXT_PREFIXES] = { TRN(LABEL_NAME, "Name"), TRN(WORD_MESSAGE, "Message"),
+	static const tr_id_t prefixes[TEXT_PREFIXES] = {
+		[TEXT_NAME] = TRN(LABEL_NAME, "Name"), [TEXT_MESSAGE] = TRN(WORD_MESSAGE, "Message"),
+		[TEXT_CALLSIGN] = TRN(TEXT_TITLE_CALLSIGN, "Callsign"),
 #if CONFIG_SATELLITE_TLE
-		TRN(TEXT_TITLE_CALLSIGN, "Callsign"), TRN(SATELLITE_2, "Satellite") };
-#else
-		TRN(TEXT_TITLE_CALLSIGN, "Callsign") };
+		[TEXT_SATELLITE] = TRN(SATELLITE_2, "Satellite"),
 #endif
+#if CONFIG_P25_TEXT
+		[TEXT_UNIT] = TRN(MSG_TITLE_UNIT_ID, "Unit ID"),
+#endif
+	};
 	static const char *const modes[TEXT_MODES] = { "ABC", "123", "abc" };
 #if CONFIG_SATELLITE_TLE
 	static const tr_id_t satellite_titles[2][TEXT_MODES] = {
@@ -2680,6 +2737,49 @@ static const ui_scr_def_t satellite_text_screen = {
 #if CONFIG_APRS_AFSK
 static const ui_scr_def_t aprs_to_screen = {
 	.name = "aprs-to", .flags = 0, .key = text_key_fn, .enter = text_enter, .draw = text_draw,
+};
+#endif
+
+#if CONFIG_P25_TEXT
+// Messages > New message on a P25 channel: any unit ID, typed (p25-data.md 10). Starts in 123
+static char unit_id_buf[9];
+
+static void unit_id_kept(void)
+{
+	uint32_t id = 0;
+	bool ok = unit_id_buf[0] != '\0';
+	for (const char *p = unit_id_buf; *p != '\0'; p++) {
+		if (*p < '0' || *p > '9') {
+			ok = false;
+			break;
+		}
+		id = id * 10u + (uint32_t)(*p - '0');
+	}
+	if (!ok || id == 0 || id >= 0xFFFFFFu) {
+		ui_toast(TR(MSG_WHY_UNIT_ID_RANGE, "Unit ID: 1 to 16777214"));
+		return;
+	}
+	memset(&ui_target, 0, sizeof ui_target);
+	ui_target.id = id;
+	ui_push(SCR_COMPOSE, 0);
+}
+
+static void unit_id_enter(void)
+{
+	text_enter();
+	text_mode = TEXT_DIGITS;
+}
+
+static void ui_unit_id_open(void)
+{
+	unit_id_buf[0] = '\0';
+	text_open(unit_id_buf, sizeof unit_id_buf - 1u, SCR_UNIT_ID);
+	text_done = unit_id_kept;
+	text_prefix = TEXT_UNIT;
+}
+
+static const ui_scr_def_t unit_id_screen = {
+	.name = "unit-id", .flags = 0, .key = text_key_fn, .enter = unit_id_enter, .draw = text_draw,
 };
 #endif
 
@@ -8561,6 +8661,9 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 #endif
 #if CONFIG_DMR_SMS || CONFIG_APRS_AFSK
 	[SCR_MESSAGE_TEXT] = &message_text_screen,
+#endif
+#if CONFIG_P25_TEXT
+	[SCR_UNIT_ID] = &unit_id_screen,
 #endif
 #if CONFIG_CHANNEL_LIST
 	[SCR_CHANNELS] = &chlist_screen, [SCR_CHANNEL] = &chinfo_screen,

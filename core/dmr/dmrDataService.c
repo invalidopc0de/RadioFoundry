@@ -1064,6 +1064,8 @@ static bool ipResponse(const dmrDataPacket_t *packet)
 // --- Our SMS ---
 
 // event: what the UI is told (DMR_DATA_EV_SMS_*)
+static void inboxPut(uint32_t src, uint32_t dst, bool group, uint8_t seq, uint8_t format, const char *text, bool sent);
+
 static void smsEnd(uint8_t state, uint8_t event)
 {
 	sms.state = state;
@@ -1071,6 +1073,10 @@ static void smsEnd(uint8_t state, uint8_t event)
 	if (state != DMR_REQ_OK)
 	{
 		stats.smsFailed++;
+	}
+	else
+	{
+		inboxPut(sms.dst, sms.dst, sms.group, 0, sms.format, sms.text, true);	// in the list, as sent
 	}
 	post(event, sms.dst);
 }
@@ -2358,8 +2364,8 @@ static void rxResult(dmrDataRxResult_t result, bool block)
 	queueReplyEntry(&reply);
 }
 
-// A received message into the inbox (replacing the oldest when full), announced
-static void inboxStore(uint32_t src, uint32_t dst, bool group, uint8_t seq, uint8_t format, const char *text)
+// A message into the inbox (replacing the oldest when full): received (announced), or one we sent (src: its recipient)
+static void inboxPut(uint32_t src, uint32_t dst, bool group, uint8_t seq, uint8_t format, const char *text, bool sent)
 {
 	lock();
 	uint8_t next = (inboxUsed == 0) ? 0 : ((inboxNewest + 1) % DMR_DATA_INBOX_SIZE);
@@ -2369,7 +2375,8 @@ static void inboxStore(uint32_t src, uint32_t dst, bool group, uint8_t seq, uint
 	message->group = group;
 	message->seq = seq;
 	message->receivedAt = now;
-	message->unread = true;
+	message->unread = !sent;
+	message->sent = sent;
 	message->format = format;
 	strncpy(message->text, text, sizeof(message->text) - 1);
 	message->text[sizeof(message->text) - 1] = '\0';
@@ -2379,6 +2386,11 @@ static void inboxStore(uint32_t src, uint32_t dst, bool group, uint8_t seq, uint
 		inboxUsed++;
 	}
 	unlock();
+}
+
+static void inboxStore(uint32_t src, uint32_t dst, bool group, uint8_t seq, uint8_t format, const char *text)
+{
+	inboxPut(src, dst, group, seq, format, text, false);
 	stats.smsReceived++;
 	post(DMR_DATA_EV_SMS_RECEIVED, src);
 }
@@ -3034,18 +3046,23 @@ bool sms_send(uint32_t dst, bool group, const char *text, bool ack_requested, dm
 }
 
 #if CONFIG_P25_TEXT
-void sms_inbox_put(uint32_t src, uint32_t dst, bool group, dmr_sms_format_t format, const char *text)
+void sms_inbox_put(uint32_t src, uint32_t dst, bool group, dmr_sms_format_t format, const char *text, uint32_t now_ms)
 {
+	now = now_ms;
 	inboxStore(src, dst, group, 0, (uint8_t)format, text);
 }
 
-void sms_sent_elsewhere(uint32_t dst, bool ok)
+void sms_sent_elsewhere(uint32_t dst, bool group, dmr_sms_format_t format, const char *text, bool ok, uint32_t now_ms)
 {
+	now = now_ms;
 	lock();
 	sms.ack = false;	// nothing confirmed it: the UI says it went on air
 	unlock();
 	if (ok)
+	{
 		stats.smsSent++;
+		inboxPut(dst, dst, group, 0, (uint8_t)format, text, true);
+	}
 	post(ok ? DMR_DATA_EV_SMS_SENT : DMR_DATA_EV_SMS_FAILED, dst);
 }
 #endif

@@ -1788,6 +1788,16 @@ msgid "Contacts: not in this build"
 msgstr "Contacts indispo."
 
 #: core/ui/ui_menus.c
+msgctxt "MSG_ROW_NEW"
+msgid "New message"
+msgstr "Nouveau message"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_ROW_TO_ALL"
+msgid "Message to all"
+msgstr "Message à tous"
+
+#: core/ui/ui_menus.c
 msgctxt "MSG_ROW_NEW_APRS"
 msgid "New APRS message"
 msgstr "Nouveau message APRS"
@@ -2198,6 +2208,11 @@ msgid "Satellite"
 msgstr "Satellite"
 
 #: core/ui/ui_menus.c
+msgctxt "MSG_TITLE_UNIT_ID"
+msgid "Unit ID"
+msgstr "ID d'unité"
+
+#: core/ui/ui_menus.c
 msgctxt "SATELLITE_TLE_TITLE_LINE1_UPPER"
 msgid "1 ABC"
 msgstr "1 ABC"
@@ -2236,6 +2251,11 @@ msgstr "{Ret eff  # mode  OK|Ret eff  # mode  OK}"
 msgctxt "TEXT_HINT_SEND"
 msgid "{Back delete  # ABC/123/abc  OK send|Back del  # mode  OK}"
 msgstr "{Retour effacer  # ABC/123/abc  OK envoyer|Retour eff  # mode  OK}"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_WHY_UNIT_ID_RANGE"
+msgid "Unit ID: 1 to 16777214"
+msgstr "ID d'unité : 1 à 16777214"
 
 #: core/ui/ui_menus.c
 msgctxt "CHAN_ROW_NEW_FROM_CURRENT"

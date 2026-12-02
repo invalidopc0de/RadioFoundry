@@ -381,6 +381,22 @@ static const flow_t flows[] = {
 #if CONFIG_P25_TEXT
 	// A P25 conventional channel: text goes as P25 text (p25-data.md 10), whatever DMR's data says; DMR's still refuses
 	{ "6 message on a P25 channel", "dlmode:p25 datadeny:not_dmr", "5 6 3 ctx 3 ok", "sent=1 text=OK", 6, false },
+	// Messages on a P25 conventional channel: New message (any unit ID) and Message to all; neither on DMR or trunked
+	{ "6 P25: Messages offers new and to all", "dlmode:p25", "ok 2", "shows=New_message shows=Message_to_all", 2, false },
+	{ "6 P25: not on DMR", "", "ok 2", "hides=New_message hides=Message_to_all", 2, false },
+	{ "6 P25: not trunked", "dlmode:p25 p25t:2", "ok 2", "hides=Message_to_all", 2, false },
+	{ "6 P25: New message asks for a unit ID", "dlmode:p25 ok 2", "ok", "screen=unit-id shows=Unit_ID shows=123", 1,
+	  false },
+	{ "6 P25: a unit ID never seen", "dlmode:p25 ok 2 ok", "1 2 3 4 5 6 7 ok ok", "sent=1 txid=1234567 text=OK", 9,
+	  false },
+	{ "6 P25: no unit ID", "dlmode:p25 ok 2 ok", "ok", "sent=0 toast=Unit_ID:_1_to_16777214", 1, false },
+	{ "6 P25: Message to all", "dlmode:p25 ok 2 down", "ok ok", "sent=1 txid=16777215 text=OK toast=Sending_to_All_call",
+	  2, false },
+	// A talker's page on Calls heard: Message writes to it
+	{ "6 P25: Message from a talker's page", "dlmode:p25 p25heard:1234567,201 ok 3 ok", "down down down ok ok",
+	  "sent=1 txid=1234567 text=OK", 5, false },
+	{ "6 P25: no Message on a trunked talker's page", "dlmode:p25 p25t:2 p25heard:1234567,201 ok 3 ok", "",
+	  "screen=p25-station hides=Message", 0, false },
 	{ "6 message on a trunked P25 channel refused", "dlmode:p25 p25t:2 datadeny:not_dmr", "5 6 3 ctx 3",
 	  "sent=0 screen=actions", 5, false },
 #endif
