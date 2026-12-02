@@ -233,6 +233,7 @@ static bool data_went;			// ... and it started
 static uint32_t data_own;		// the radio's DMR ID: the host's and the radio's addresses (12.x, 13.x) come from it
 static dmrDataPacket_t *data_slot;	// the datagram being put together for the host
 static p25_data_stats_t data_stats;	// packet data's counters, from power on (RESET_COUNTERS clears them)
+static p25_data_caps_t data_caps;	// the last data fragments received, as they came (p25_data_diag)
 
 static void data_cfg(const p25_engine_cfg_t *c, p25_data_cfg_t *d)
 {
@@ -411,6 +412,7 @@ static void data_begin(const p25_engine_cfg_t *cfg, uint32_t own_id)
 	data_went = false;
 	data_slot = NULL;
 	p25_data_begin(&mem->data, &dc, &data_hooks, hal_millis(), &data_stats);
+	mem->data.caps = &data_caps;
 #if CONFIG_P25_LOCATION
 	p25_loc_sched_begin(&loc_sched, hal_millis());
 #endif
@@ -513,6 +515,16 @@ static void data_tx_over(void)
 static bool data_resolves(void)
 {
 	return data_on;
+}
+
+bool radio_p25_data_cap(uint8_t i, p25_data_cap_t *out, uint32_t *count)
+{
+	// i 0 the newest
+	if (i >= P25_DATA_CAP_N || i >= data_caps.count)
+		return false;
+	*out = data_caps.pkt[(data_caps.next + P25_DATA_CAP_N - 1u - i) % P25_DATA_CAP_N];
+	*count = data_caps.count;
+	return true;
 }
 
 bool radio_p25_data_view(p25_data_stats_t *out)

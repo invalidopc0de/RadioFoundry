@@ -257,6 +257,15 @@ void debuglink_view_p25_data_diag(dl_text_t *t)
 		(unsigned)ds.last_rsp_src);
 	dl_text(t, "p25dd.other_sap=%u\np25dd.arp_raw=", ds.last_other_sap);
 	hex(t, ds.arp_raw, ds.arp_raw_len);
+	// The last data fragments received, newest first: "from F to T sap S first/last len L" and their first octets
+	p25_data_cap_t c;
+	uint32_t n = 0;
+	for (uint8_t i = 0; radio_p25_data_cap(i, &c, &n); i++) {
+		dl_text(t, "p25dd.pkt%u=from %u to %u sap %u %s%s len %u ", i, (unsigned)c.from, (unsigned)c.to, c.sap,
+			c.first ? "F" : "-", c.last ? "L" : "-", c.len);
+		hex(t, c.b, c.len < P25_DATA_CAP_BYTES ? c.len : P25_DATA_CAP_BYTES);
+	}
+	dl_text(t, "p25dd.pkts=%u\n", (unsigned)n);
 #else
 	dl_text(t, "p25dd.built=0\n");
 #endif

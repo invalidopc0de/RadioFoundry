@@ -84,6 +84,23 @@ typedef struct {
 	uint32_t last_rsp_llid, last_rsp_src;
 } p25_data_stats_t;
 
+// The last data fragments received (any SAP, to us or not yet dropped as another's), as they came: for working out
+// another make's format (the debug link's p25_data_diag, docs/spec/p25-data.md 7)
+#define P25_DATA_CAP_N		3
+#define P25_DATA_CAP_BYTES	64
+typedef struct {
+	uint32_t from, to;	// the source and destination LLIDs
+	uint8_t sap;
+	bool first, last;	// where the fragment sits in its logical message
+	uint16_t len;		// its length (the first P25_DATA_CAP_BYTES kept)
+	uint8_t b[P25_DATA_CAP_BYTES];
+} p25_data_cap_t;
+typedef struct {
+	uint8_t next;		// the newest is next - 1
+	uint32_t count;
+	p25_data_cap_t pkt[P25_DATA_CAP_N];
+} p25_data_caps_t;
+
 typedef struct {
 	p25_data_cfg_t cfg;
 	p25_data_hooks_t hooks;
@@ -119,6 +136,7 @@ typedef struct {
 	p25_arp_entry_t arp[P25_ARP_ENTRIES];
 	// The counters, the caller's: they outlive the channel (p25_data_begin doesn't clear them)
 	p25_data_stats_t *stats;
+	p25_data_caps_t *caps;	// the caller's, set after p25_data_begin; NULL: nothing kept
 	// The link control's and the packet receiver's counters as last added to them (they restart with the channel)
 	uint32_t seen_units, seen_bad, seen_not_ours, seen_crc, seen_dups, seen_chain, seen_rsp_ok, seen_rsp_ign,
 		 seen_heads, seen_heads_bad;

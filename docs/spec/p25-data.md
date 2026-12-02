@@ -185,7 +185,8 @@ Settings (the P25 settings, RAM only; the debug link's op 42 flags, [debuglink.m
 The `p25` view section shows them (`p25.data_fne`, `p25.data_host`, `p25.data_unconfirmed`). The `p25_data` section
 has the counters (`p25d.*`, from power on), the `p25_data_diag` section what the last packets heard looked like
 (`p25dd.*`: the last header, the last data packet's header and SAP, the last response's fields, the last ARP message
-as it came), for working out another make's format.
+as it came, and the last three data fragments received with their first 64 octets), for working out another make's
+format.
 
 ### 7.1 Another make's radio
 

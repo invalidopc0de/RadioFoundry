@@ -311,6 +311,18 @@ static void got_unit(p25_data_t *d)
 	p25_llc_rx_unit(&d->rx, &o);
 	if (o.fragment)
 		d->stats->last_data_sap = o.sap;
+	if (o.fragment && d->caps != NULL) {
+		p25_data_cap_t *c = &d->caps->pkt[d->caps->next];
+		c->from = o.from;
+		c->to = o.to;
+		c->sap = o.sap;
+		c->first = o.frag_first;
+		c->last = o.frag_last;
+		c->len = o.frag_len;
+		memcpy(c->b, o.frag, o.frag_len < P25_DATA_CAP_BYTES ? o.frag_len : P25_DATA_CAP_BYTES);
+		d->caps->next = (uint8_t)((d->caps->next + 1u) % P25_DATA_CAP_N);
+		d->caps->count++;
+	}
 	if (o.heard_rsp) {
 		d->stats->rsp_rx++;
 		d->stats->last_rsp_kind = o.rsp_in.kind;

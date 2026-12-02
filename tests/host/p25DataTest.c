@@ -356,6 +356,17 @@ static void test_location(void)
 	CHECK(p25_data_send_loc(&ra.d, 0xFEF000u + 201u, (const uint8_t *)rep, sizeof rep - 1) == 1, "again");
 	run(2000);
 	CHECK(rb.locs == 3 && rb.last_to == 0xFEF000u + 201u, "B listens to it");
+	// What came in is kept as it came, newest first (the debug link's p25_data_diag)
+	{
+		static p25_data_caps_t caps;
+		rb.d.caps = &caps;
+		CHECK(p25_data_send_loc(&ra.d, P25_LLID_ALL, (const uint8_t *)rep, sizeof rep - 1) == 1, "kept: taken");
+		run(2000);
+		const p25_data_cap_t *c = &caps.pkt[(caps.next + P25_DATA_CAP_N - 1u) % P25_DATA_CAP_N];
+		CHECK(caps.count == 1 && c->from == A_ID && c->to == P25_LLID_ALL && c->sap == P25_SAP_LOCATION && c->first &&
+		      c->last && c->len == sizeof rep - 1 && memcmp(c->b, rep, P25_DATA_CAP_BYTES) == 0, "kept as it came");
+		rb.d.caps = NULL;
+	}
 	// Too long, no destination, or not direct / repeated: never
 	memset(big, 'x', sizeof big);
 	CHECK(p25_data_send_loc(&ra.d, P25_LLID_ALL, big, sizeof big) == -1, "too long");
@@ -367,7 +378,7 @@ static void test_location(void)
 	CHECK(p25_data_send_loc(&ra.d, P25_LLID_ALL, (const uint8_t *)rep, sizeof rep - 1) == 1, "taken");
 	p25_data_refused(&ra.d);
 	run(1000);
-	CHECK(rb.locs == 3 && ra.st.tx_loc == 5, "dropped (%u)", (unsigned)ra.st.tx_loc);
+	CHECK(rb.locs == 4 && ra.st.tx_loc == 6, "dropped (%u)", (unsigned)ra.st.tx_loc);
 }
 
 int main(void)

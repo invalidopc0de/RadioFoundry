@@ -202,6 +202,8 @@ bool radio_p25_data_start(void);
 void radio_p25_data_drop(void);
 // Its counters, from power on (any task: a read that crosses a tick may mix; diagnostics only). True while it runs
 bool radio_p25_data_view(p25_data_stats_t *out);
+// The i-th newest data fragment received (0 the newest) as it came, and how many were (p25_data_diag); false past them
+bool radio_p25_data_cap(uint8_t i, p25_data_cap_t *out, uint32_t *count);
 #endif
 void radio_p25_reset_stats(void);
 
