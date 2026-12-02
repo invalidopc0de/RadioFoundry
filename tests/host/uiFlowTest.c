@@ -214,6 +214,23 @@ static const flow_t flows[] = {
 	{ "P25 location: a report with no call", "dlmode:p25 p25heard:1003,0,-,-,-,850,180", "ok 3",
 	  "screen=p25-heard shows=1003 shows=850_m_S hides=1003_@", 2, false },
 	{ "P25 location: # sends ours", "dlmode:p25 ok 3", "ctx", "toast=Sending_position p25_loc_sends=1", 1, false },
+	// OK on a row: the talker's page (p25-location.md 6): its talk group, position in the Position format, grid
+	// (the cursor on Lon, so a small screen scrolls the position into view)
+	{ "P25 location: a talker's page", "dlmode:p25 p25heard:9991234,201,-,Joe,Main_Ops,2300,45,337490000,-843880000 ok 3",
+	  "ok down down down", "screen=p25-station focus=Lon shows=33.749000_N shows=84.388000_W", 4, false },
+	{ "P25 location: the page's first rows", "dlmode:p25 p25heard:9991234,201,-,Joe,Main_Ops,2300,45,337490000,-843880000 "
+	  "ok 3", "ok", "screen=p25-station shows=Joe shows=Main_Ops_201 shows=2.3_km_NE", 1, false },
+	{ "P25 location: the page's grid", "dlmode:p25 p25heard:9991234,201,-,Joe,Main_Ops,2300,45,337490000,-843880000 ok 3",
+	  "ok down down down down", "screen=p25-station focus=Grid shows=EM73tr", 5, false },
+	// (Position format with a GPS on the radio: one down from the GPS row the page opens on)
+	{ "P25 location: the page in deg min sec", "gps:fix dlmode:p25 "
+	  "p25heard:9991234,201,-,Joe,-,2300,45,337490000,-843880000 ok 7 5 down ok back back back ok 3", "ok down down down",
+	  "screen=p25-station shows=33_44'56.4 shows=84_23'16.8", 4, false },
+	{ "P25 location: a talker with no position", "dlmode:p25 p25heard:1234567,201 ok 3", "ok",
+	  "screen=p25-station shows=1234567 shows=No_position shows=Talkgroup shows=201", 1, false },
+	{ "P25 location: a call not played", "dlmode:p25 p25heard:5,7,o ok 3", "ok", "screen=p25-station shows=Other_TG", 1,
+	  false },
+	{ "P25 location: BACK to the list", "dlmode:p25 p25heard:5,7 ok 3 ok", "back", "screen=p25-heard", 1, false },
 	{ "P25 location: # with rows", "dlmode:p25 p25heard:5,7 ok 3", "ctx", "toast=Sending_position p25_loc_sends=1", 1,
 	  false },
 	{ "P25 location: # without a position", "dlmode:p25 p25locnopos ok 3", "ctx", "toast=No_position_yet p25_loc_sends=0",

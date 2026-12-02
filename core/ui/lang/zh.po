@@ -894,7 +894,7 @@ msgctxt "APRS_BODY_SENDING"
 msgid " (sending)"
 msgstr " （发送中）"
 
-#: core/ui/ui_aprs.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c
 msgctxt "APRS_BODY_NO_POSITION"
 msgid "No position"
 msgstr "无位置"
@@ -1019,7 +1019,7 @@ msgctxt "APRS_WHY_CANT_RECEIVE"
 msgid "This radio can't receive APRS"
 msgstr "本机无法接收 APRS"
 
-#: core/ui/ui_aprs.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c
 msgctxt "APRS_TITLE_HEARD"
 msgid "Heard"
 msgstr "收到"
@@ -1039,12 +1039,12 @@ msgctxt "WORD_MESSAGE"
 msgid "Message"
 msgstr "消息"
 
-#: core/ui/ui_aprs.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c
 msgctxt "APRS_BODY_STATION_GONE"
 msgid "No longer in list"
 msgstr "已不在列表"
 
-#: core/ui/ui_aprs.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c
 msgctxt "APRS_LABEL_DISTANCE"
 msgid "{Distance|Dist|}"
 msgstr "{距离|距离|}"
@@ -1084,7 +1084,7 @@ msgctxt "APRS_LABEL_PACKETS"
 msgid "Packets"
 msgstr "数据包"
 
-#: core/ui/ui_aprs.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c
 msgctxt "HINT_OK_CHOOSE_BACK"
 msgid "OK choose  Back"
 msgstr "OK 选  返回"
@@ -1494,12 +1494,12 @@ msgctxt "GPS_LABEL_SATS"
 msgid "Sats"
 msgstr "卫星"
 
-#: core/ui/ui_gps.c
+#: core/ui/ui_gps.c core/ui/ui_menus.c
 msgctxt "GPS_LABEL_LAT"
 msgid "Lat"
 msgstr "纬度"
 
-#: core/ui/ui_gps.c
+#: core/ui/ui_gps.c core/ui/ui_menus.c
 msgctxt "GPS_LABEL_LON"
 msgid "Lon"
 msgstr "经度"
@@ -1880,6 +1880,16 @@ msgid "Other TG"
 msgstr "其他通话组"
 
 #: core/ui/ui_menus.c
+msgctxt "CONTACT_VALUE_TALKGROUP"
+msgid "Talkgroup"
+msgstr "通话组"
+
+#: core/ui/ui_menus.c
+msgctxt "TITLE_CALLS_HEARD"
+msgid "Calls heard"
+msgstr "已收听通话"
+
+#: core/ui/ui_menus.c
 msgctxt "P25L_TOAST_SENDING"
 msgid "Sending position"
 msgstr "正在发送位置"
@@ -1895,14 +1905,9 @@ msgid "P25 conventional channels only"
 msgstr "仅限 P25 非集群信道"
 
 #: core/ui/ui_menus.c
-msgctxt "P25L_HINT_SEND_BACK"
-msgid "# send position  Back"
-msgstr "# 发送位置  返回"
-
-#: core/ui/ui_menus.c
-msgctxt "TITLE_CALLS_HEARD"
-msgid "Calls heard"
-msgstr "已收听通话"
+msgctxt "P25L_HINT_CHOOSE_SEND_BACK"
+msgid "{OK choose  # send position  Back|OK choose  # send  Back}"
+msgstr "{OK 选  # 发送位置  返回|OK 选  # 发送  返回}"
 
 #: core/ui/ui_menus.c
 msgctxt "ZONE_ROW_CREATE"
@@ -2593,11 +2598,6 @@ msgstr "{OK 选  返回继续编辑|OK 选  返回}"
 msgctxt "CONTACT_LABEL_TYPE"
 msgid "Type"
 msgstr "类型"
-
-#: core/ui/ui_menus.c
-msgctxt "CONTACT_VALUE_TALKGROUP"
-msgid "Talkgroup"
-msgstr "通话组"
 
 #: core/ui/ui_menus.c
 msgctxt "CONTACT_VALUE_CHANNEL_DEFAULT"

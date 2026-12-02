@@ -43,6 +43,8 @@ static void heard_get(const radio_p25_heard_view_t *x, void *ctx)
 	}
 #if CONFIG_P25_LOCATION
 	c->out->pos = r->pos;
+	c->out->lat = r->lat;
+	c->out->lon = r->lon;
 	c->out->range = r->range;
 	c->out->dist_m = r->dist_m;
 	c->out->bearing = r->bearing;

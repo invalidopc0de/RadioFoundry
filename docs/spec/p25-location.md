@@ -135,6 +135,22 @@ A report with a position goes onto the calls heard ([p25-trunking.md](p25-trunki
 On a Calls heard row: "Joe @ Main Ops 2.3 km NE 12s ago", where narrow "2.3 km NE" alone (the label is cut before it
 is). A row whose call wasn't played keeps its reason instead.
 
+**OK** on a row opens the talker's page (`p25-station`, `CONFIG_P25_HEARD`), titled with its name or unit ID. It
+follows the talker, not the row: each draw finds the talker's newest row again (by talk group for a talker not known
+yet), and says "No longer in list" once it is gone. Its rows, each where it applies:
+
+| Row | Shows |
+|---|---|
+| Talkgroup | the talk group's name and number |
+| Encrypted, Missed or Other TG | why the call wasn't played |
+| Distance | how far and which way, from our position |
+| Lat, Lon | the reported position, in Settings > Location > Position format: degrees to 6 decimals, or degrees, minutes and seconds (Grid: degrees, the grid has its own row) |
+| Grid | the Maidenhead locator to 6 characters |
+| No position | the talker never reported one |
+| Heard | how long ago |
+
+Position format can be changed only on a radio with a GPS, as before; elsewhere it stays degrees.
+
 ## 7. Debug link
 
 The `p25_loc` section ([debuglink.md](debuglink.md) 3.7): `p25l.built` (0 without `CONFIG_P25_LOCATION`, and nothing
@@ -150,7 +166,7 @@ position), `rx rx_pos rx_nopos` (reports received, with a position, without one)
 | `p25LocTest` | the report built and read back; others' reports: minimum GGA, GLL with VTG, RMC, user data, lines without CR LF, bad checksums, other sentences; the scheduler: each trigger, freshness, no position, the interval and a wrapping clock |
 | `p25DataTest` (`test_location`) | the packet between two radios: to everyone, a unit, a talk group listened to or not; too long, no destination, FNE data; refused |
 | `p25HeardTest` (`testPosition`) | positions on rows, a row of its own, taken over by a call, a new row starting with it |
-| `uiFlowTest` | the Settings > Location rows; distance on a row, a row with no call; **#** sending, without a position, on a trunked channel |
+| `uiFlowTest` | the Settings > Location rows; distance on a row, a row with no call; **#** sending, without a position, on a trunked channel; a talker's page: its rows, the position in degrees and in degrees, minutes and seconds, the grid, no position, a call not played, BACK |
 
 | `test_p25_location_settings` (HIL, radio only) | the settings round trip through the debug link, out of range refused; the `p25_loc` section answers |
 

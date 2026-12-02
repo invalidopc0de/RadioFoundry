@@ -187,6 +187,41 @@ void sb_age(sbuf_t *b, uint32_t ms)
 	sb_str(b, TEXT_ALT_CLOSE);
 }
 
+// The Maidenhead locator to 6 characters ("FN42li")
+void fmt_locator(char out[7], int32_t lat_e7, int32_t lon_e7)
+{
+	uint32_t lo = (uint32_t)lon_e7 + 1800000000u, la = (uint32_t)lat_e7 + 900000000u;	// unsigned: no overflow east of 34.7 E
+	if (lo >= 3600000000u)
+		lo = 3599999999u;
+	if (la >= 1800000000u)
+		la = 1799999999u;
+	out[0] = (char)('A' + lo / 200000000u);
+	out[1] = (char)('A' + la / 100000000u);
+	lo %= 200000000u;
+	la %= 100000000u;
+	out[2] = (char)('0' + lo / 20000000u);
+	out[3] = (char)('0' + la / 10000000u);
+	out[4] = (char)('a' + (lo % 20000000u) * 24u / 20000000u);
+	out[5] = (char)('a' + (la % 10000000u) * 24u / 10000000u);
+	out[6] = 0;
+}
+
+void sb_dms(sbuf_t *b, int32_t e7, char pos, char neg)
+{
+	uint32_t a = (uint32_t)(e7 < 0 ? -e7 : e7);
+	uint64_t m = (uint64_t)(a % 10000000u) * 60u;	// minutes x 1e7
+	uint32_t s10 = (uint32_t)((m % 10000000u) * 600u / 10000000u);
+	sb_u32(b, a / 10000000u, 1);
+	sb_chr(b, ' ');
+	sb_u32(b, (uint32_t)(m / 10000000u), 2);
+	sb_chr(b, '\'');
+	sb_u32(b, s10 / 10u, 2);
+	sb_chr(b, '.');
+	sb_u32(b, s10 % 10u, 1);
+	sb_str(b, "\"");
+	sb_chr(b, e7 < 0 ? neg : pos);
+}
+
 void sb_degrees(sbuf_t *b, int32_t e7)
 {
 	uint32_t v = (uint32_t)(e7 < 0 ? -(int64_t)e7 : e7);

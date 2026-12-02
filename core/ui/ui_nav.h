@@ -51,6 +51,7 @@ typedef enum {
 #endif
 #if CONFIG_P25_HEARD
 	SCR_P25_HEARD,			// the calls heard on a P25 channel (Menu > Recent there)
+	SCR_P25_STATION,		// ... one talker's: its talk group, position, when (OK on a row)
 #endif
 	SCR_COUNT
 } ui_scr_t;

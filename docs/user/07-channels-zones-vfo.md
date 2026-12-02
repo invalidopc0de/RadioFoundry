@@ -429,7 +429,10 @@ reads theirs; this hasn't been tried with another make yet.
   more from the same place.
 - **Receiving**: a position another radio sends shows on its row in **Calls heard**, with how far and which way it
   is from you: "Joe @ Main Ops 2.3 km NE 12s ago". A radio that sent a position without talking gets a row of its
-  own, its name alone.
+  own, its name alone. How far needs your own position (**Settings > Location**: a GPS fix, or a fixed position).
+- **OK** on a row opens that radio's page: its talkgroup, how far and which way, its latitude and longitude (in
+  **Settings > Location > Position format**: degrees, or degrees, minutes and seconds), its grid locator, and how
+  long ago. "No position" when it never sent one.
 - It works radio to radio and through a repeater, not through a P25 data system (FNE), and not on trunked channels.
 - Nothing is sent when you select a channel or while scanning, and nothing without a position ("No position yet").
 

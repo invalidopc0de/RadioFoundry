@@ -33,9 +33,9 @@
 //                       (both not played); p25rxend ends it
 //   nxdnrx:<src>,<dst>[,e|p]    an NXDN call: e scrambled and muted, p scrambled and played
 //   chkind:<n>,p25|nxdn[,<name>]  a stored P25 or NXDN channel, with an optional name (_ = space)
-//   p25heard:<src>,<tg>[,e|m|o[,<src name>[,<tg name>[,<m>,<deg>]]]]  a call heard on the P25 channel
-//                       (CONFIG_P25_HEARD builds; tg 0: a location report with no call), with its talker <m> meters
-//                       away at bearing <deg> (CONFIG_P25_LOCATION);
+//   p25heard:<src>,<tg>[,e|m|o[,<src name>[,<tg name>[,<m>,<deg>[,<lat>,<lon>]]]]]  a call heard on the P25
+//                       channel (CONFIG_P25_HEARD builds; tg 0: a location report with no call), with its talker <m>
+//                       meters away at bearing <deg>, at lat, lon (1e-7 degree) (CONFIG_P25_LOCATION);
 //                       newest first (the same talker and group again moves up): e encrypted, m missed, o another
 //                       talk group (conventional), - none of them;
 //                       the names as the radio found them (_ = space, - none); p25heardclear empties the list
@@ -2810,6 +2810,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	ui_svc_setting_set(UI_SET_POS_SOURCE, 0);
 	ui_svc_setting_set(UI_SET_POS_FIXED_LAT, 0);
 	ui_svc_setting_set(UI_SET_POS_FIXED_LON, 0);
+	ui_svc_setting_set(UI_SET_POS_FORMAT, 0);
 #if CONFIG_P25_LOCATION
 	ui_svc_setting_set(UI_SET_P25_LOC_AFTER_TX, 0);
 	ui_svc_setting_set(UI_SET_P25_LOC_INTERVAL, 0);
@@ -3617,9 +3618,10 @@ static bool run_token(char *t, char *err, size_t len)
 	if (strcmp(t, "p25heard") == 0) {
 		unsigned src = 0, tg = 0;
 		unsigned dist = 0, bearing = 0;
+		int lat = 0, lon = 0;
 		char kind[2] = "-", sname[CODEPLUG_NAME_LEN + 1] = "-", tname[CODEPLUG_NAME_LEN + 1] = "-";
-		int got = arg == NULL ? 0 : sscanf(arg, "%u,%u,%1[^,],%16[^,],%16[^,],%u,%u", &src, &tg, kind, sname, tname,
-						   &dist, &bearing);
+		int got = arg == NULL ? 0 : sscanf(arg, "%u,%u,%1[^,],%16[^,],%16[^,],%u,%u,%d,%d", &src, &tg, kind, sname,
+						   tname, &dist, &bearing, &lat, &lon);
 		if (got < 2 || (tg == 0 && got < 7)) {
 			snprintf(err, len, "bad %s", t);
 			return false;
@@ -3635,6 +3637,8 @@ static bool run_token(char *t, char *err, size_t len)
 		snprintf(r.tg_name, sizeof r.tg_name, "%s", strcmp(tname, "-") ? tname : "");
 #if CONFIG_P25_LOCATION
 		r.pos = r.range = got >= 7;
+		r.lat = lat;
+		r.lon = lon;
 		r.dist_m = dist;
 		r.bearing = (uint16_t)bearing;
 #endif

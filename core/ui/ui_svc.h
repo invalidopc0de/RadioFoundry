@@ -192,6 +192,7 @@ typedef struct {
 	char src_name[CODEPLUG_NAME_LEN + 1], tg_name[CODEPLUG_NAME_LEN + 1];	// "" without one
 #if CONFIG_P25_LOCATION
 	bool pos, range;	// the talker's location report; with our position, how far and which way (dist_m, bearing)
+	int32_t lat, lon;	// with pos, 1e-7 degree
 	uint32_t dist_m;
 	uint16_t bearing;
 #endif

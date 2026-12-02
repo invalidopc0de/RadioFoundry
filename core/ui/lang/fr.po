@@ -892,7 +892,7 @@ msgctxt "APRS_BODY_SENDING"
 msgid " (sending)"
 msgstr " (envoi)"
 
-#: core/ui/ui_aprs.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c
 msgctxt "APRS_BODY_NO_POSITION"
 msgid "No position"
 msgstr "Aucune position"
@@ -1017,7 +1017,7 @@ msgctxt "APRS_WHY_CANT_RECEIVE"
 msgid "This radio can't receive APRS"
 msgstr "Pas de RX APRS"
 
-#: core/ui/ui_aprs.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c
 msgctxt "APRS_TITLE_HEARD"
 msgid "Heard"
 msgstr "Entendu"
@@ -1037,12 +1037,12 @@ msgctxt "WORD_MESSAGE"
 msgid "Message"
 msgstr "Message"
 
-#: core/ui/ui_aprs.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c
 msgctxt "APRS_BODY_STATION_GONE"
 msgid "No longer in list"
 msgstr "Plus dans la liste"
 
-#: core/ui/ui_aprs.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c
 msgctxt "APRS_LABEL_DISTANCE"
 msgid "{Distance|Dist|}"
 msgstr "{Distance|Dist|}"
@@ -1082,7 +1082,7 @@ msgctxt "APRS_LABEL_PACKETS"
 msgid "Packets"
 msgstr "Paquets"
 
-#: core/ui/ui_aprs.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c
 msgctxt "HINT_OK_CHOOSE_BACK"
 msgid "OK choose  Back"
 msgstr "OK choisir  Retour"
@@ -1492,12 +1492,12 @@ msgctxt "GPS_LABEL_SATS"
 msgid "Sats"
 msgstr "Sats"
 
-#: core/ui/ui_gps.c
+#: core/ui/ui_gps.c core/ui/ui_menus.c
 msgctxt "GPS_LABEL_LAT"
 msgid "Lat"
 msgstr "Lat"
 
-#: core/ui/ui_gps.c
+#: core/ui/ui_gps.c core/ui/ui_menus.c
 msgctxt "GPS_LABEL_LON"
 msgid "Lon"
 msgstr "Lon"
@@ -1878,6 +1878,16 @@ msgid "Other TG"
 msgstr "Autre TG"
 
 #: core/ui/ui_menus.c
+msgctxt "CONTACT_VALUE_TALKGROUP"
+msgid "Talkgroup"
+msgstr "Groupe (TG)"
+
+#: core/ui/ui_menus.c
+msgctxt "TITLE_CALLS_HEARD"
+msgid "Calls heard"
+msgstr "Appels reçus"
+
+#: core/ui/ui_menus.c
 msgctxt "P25L_TOAST_SENDING"
 msgid "Sending position"
 msgstr "Envoi de la position"
@@ -1893,14 +1903,9 @@ msgid "P25 conventional channels only"
 msgstr "Canaux P25 conventionnels seuls"
 
 #: core/ui/ui_menus.c
-msgctxt "P25L_HINT_SEND_BACK"
-msgid "# send position  Back"
-msgstr "# envoyer position  Retour"
-
-#: core/ui/ui_menus.c
-msgctxt "TITLE_CALLS_HEARD"
-msgid "Calls heard"
-msgstr "Appels reçus"
+msgctxt "P25L_HINT_CHOOSE_SEND_BACK"
+msgid "{OK choose  # send position  Back|OK choose  # send  Back}"
+msgstr "{OK choisir  # envoyer position  Retour|OK choisir  # envoyer  Retour}"
 
 #: core/ui/ui_menus.c
 msgctxt "ZONE_ROW_CREATE"
@@ -2591,11 +2596,6 @@ msgstr "{OK choix  Ret continu|OK choix  Retour}"
 msgctxt "CONTACT_LABEL_TYPE"
 msgid "Type"
 msgstr "Type"
-
-#: core/ui/ui_menus.c
-msgctxt "CONTACT_VALUE_TALKGROUP"
-msgid "Talkgroup"
-msgstr "Groupe (TG)"
 
 #: core/ui/ui_menus.c
 msgctxt "CONTACT_VALUE_CHANNEL_DEFAULT"

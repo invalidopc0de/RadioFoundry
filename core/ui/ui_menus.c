@@ -1260,6 +1260,158 @@ static void p25h_item(uint16_t i, ui_item_t *it)
 	sb_age(&vb, ui_st.now_ms - r.ms);
 }
 
+// The talker a row opened (OK): its page looks it up again on every draw, by its unit ID (its newest row), or by the
+// talk group for a talker not known yet
+static uint32_t p25st_src;
+static uint16_t p25st_tg;
+
+static void p25h_select(uint16_t i, bool hold)
+{
+	ui_p25_heard_t r;
+	(void)hold;
+	if (!ui_svc_p25_heard_row((uint8_t)i, &r))
+		return;
+	p25st_src = r.src;
+	p25st_tg = r.tg;
+	ui_push(SCR_P25_STATION, 0);
+}
+
+static bool p25st_find(ui_p25_heard_t *r)
+{
+	uint8_t n = ui_svc_p25_heard_count();
+	for (uint8_t i = 0; i < n; i++)
+		if (ui_svc_p25_heard_row(i, r) && r->src == p25st_src && (p25st_src != 0 || r->tg == p25st_tg))
+			return true;
+	return false;
+}
+
+// The rows a talker's page has: the talk group, why its call wasn't played, its position (p25-location.md 6), when
+enum { PS_TG, PS_WHY, PS_RANGE, PS_LAT, PS_LON, PS_GRID, PS_NO_POS, PS_HEARD, PS_COUNT };
+
+static uint8_t p25st_rows(const ui_p25_heard_t *r, uint8_t shown[PS_COUNT])
+{
+	bool pos = false, range = false;
+#if CONFIG_P25_LOCATION
+	pos = r->pos;
+	range = r->range;
+#endif
+	uint8_t n = 0;
+	for (uint8_t row = 0; row < PS_COUNT; row++) {
+		if ((row == PS_TG && r->tg == 0) ||
+		    (row == PS_WHY && (r->flags & (P25_HEARD_ENC | P25_HEARD_MISSED | P25_HEARD_OTHER)) == 0) ||
+		    (row == PS_RANGE && !range) || ((row == PS_LAT || row == PS_LON || row == PS_GRID) && !pos) ||
+		    (row == PS_NO_POS && (pos || !CONFIG_P25_LOCATION)))
+			continue;
+		shown[n++] = row;
+	}
+	return n;
+}
+
+static uint16_t p25st_count(void)
+{
+	ui_p25_heard_t r;
+	uint8_t shown[PS_COUNT];
+	return p25st_find(&r) ? p25st_rows(&r, shown) : 1;
+}
+
+#if CONFIG_P25_LOCATION
+// A coordinate as Settings > Location > Position format has it: degrees, or degrees, minutes and seconds (the grid
+// has its own row)
+static void p25st_coord(sbuf_t *b, int32_t e7, char pos, char neg)
+{
+	if (ui_svc_setting_get(UI_SET_POS_FORMAT) == 1)
+		sb_dms(b, e7, pos, neg);
+	else
+		sb_coord(b, e7, pos, neg);
+}
+#endif
+
+static void p25st_item(uint16_t i, ui_item_t *it)
+{
+	ui_p25_heard_t r;
+	if (!p25st_find(&r)) {
+		str_copy(it->label, sizeof it->label, TR(APRS_BODY_STATION_GONE, "No longer in list"));
+		return;
+	}
+	uint8_t shown[PS_COUNT];
+	uint8_t n = p25st_rows(&r, shown);
+	sbuf_t b;
+	sb_init(&b, it->value, sizeof it->value);
+	const char *label = "";
+	switch (i < n ? shown[i] : PS_COUNT) {
+	case PS_TG:
+		label = TR(CONTACT_VALUE_TALKGROUP, "Talkgroup");
+		if (r.tg_name[0]) {
+			sb_str(&b, r.tg_name);
+			sb_chr(&b, ' ');
+		}
+		sb_u32(&b, r.tg, 1);
+		break;
+	case PS_WHY:
+		label = (r.flags & P25_HEARD_ENC) ? TR(RECENT_VALUE_ENCRYPTED, "Encrypted") :
+			(r.flags & P25_HEARD_MISSED) ? TR(RECENT_VALUE_MISSED, "Missed") :
+			TR(RECENT_VALUE_OTHER_TG, "Other TG");
+		it->flags |= UI_ITEM_WARN;
+		break;
+#if CONFIG_P25_LOCATION
+	case PS_RANGE:
+		label = TR(APRS_LABEL_DISTANCE, TEXT_ALT_OPEN "Distance" TEXT_ALT_NEXT "Dist" TEXT_ALT_NEXT "" TEXT_ALT_CLOSE);
+		sb_range(&b, r.dist_m, r.bearing);
+		break;
+	case PS_LAT:
+		label = TR(GPS_LABEL_LAT, "Lat");
+		p25st_coord(&b, r.lat, 'N', 'S');
+		break;
+	case PS_LON:
+		label = TR(GPS_LABEL_LON, "Lon");
+		p25st_coord(&b, r.lon, 'E', 'W');
+		break;
+	case PS_GRID: {
+		char loc[7];
+		label = TR(WORD_GRID, "Grid");
+		fmt_locator(loc, r.lat, r.lon);
+		sb_str(&b, loc);
+		break;
+	}
+	case PS_NO_POS:
+		label = TR(APRS_BODY_NO_POSITION, "No position");
+		it->flags |= UI_ITEM_DIM;
+		break;
+#endif
+	case PS_HEARD:
+		label = TR(APRS_TITLE_HEARD, "Heard");
+		ui_sb_age(it->value, sizeof it->value, ui_st.now_ms - r.ms);
+		break;
+	default:
+		break;
+	}
+	str_copy(it->label, sizeof it->label, label);
+}
+
+// The talker: its name, else its unit ID ("?" not known yet)
+static const char *p25st_title(void)
+{
+	static char t[CODEPLUG_NAME_LEN + 1];
+	ui_p25_heard_t r;
+	sbuf_t b;
+	sb_init(&b, t, sizeof t);
+	if (!p25st_find(&r) || r.src_name[0] == '\0') {
+		if (p25st_src != 0)
+			sb_u32(&b, p25st_src, 1);
+		else
+			sb_chr(&b, '?');
+	} else {
+		sb_str(&b, r.src_name);
+	}
+	return t;
+}
+
+static const ui_scr_def_t p25_station_screen = {
+	.name = "p25-station", .flags = SF_LIST | SF_FIELD, .prefix = TRN(TITLE_CALLS_HEARD, "Calls heard"),
+	.hint = TRN(HINT_BACK, "Back"),
+	.count = p25st_count, .item = p25st_item, .title = p25st_title,
+};
+
 #if CONFIG_P25_LOCATION
 // # sends our position now (p25-location.md 4), with the list empty too
 static bool p25h_key(const input_event_t *ev)
@@ -1273,17 +1425,18 @@ static bool p25h_key(const input_event_t *ev)
 	return true;
 }
 #define P25H_KEY	p25h_key
-#define P25H_HINT	TRN(P25L_HINT_SEND_BACK, "# send position  Back")
+// (one line: tools/i18n.py reads the mark whole)
+#define P25H_HINT	TRN(P25L_HINT_CHOOSE_SEND_BACK, TEXT_ALT_OPEN "OK choose  # send position  Back" TEXT_ALT_NEXT "OK choose  # send  Back" TEXT_ALT_CLOSE)
 #else
 #define P25H_KEY	NULL
-#define P25H_HINT	TRN(HINT_BACK, "Back")
+#define P25H_HINT	TRN(HINT_OK_CHOOSE_BACK, "OK choose  Back")
 #endif
 
 static const ui_scr_def_t p25_heard_screen = {
 	.name = "p25-heard", .flags = SF_LIST | SF_FIELD, .prefix = TRN(TITLE_CALLS_HEARD, "Calls heard"),
 	.hint = P25H_HINT,
 	.empty = TRN(EMPTY_NO_CALLS_HEARD, "No calls heard yet"),
-	.count = p25h_count, .item = p25h_item, .key = P25H_KEY,
+	.count = p25h_count, .item = p25h_item, .select = p25h_select, .key = P25H_KEY,
 };
 #endif
 
@@ -8392,7 +8545,7 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_BL_TEST] = &bl_test_screen,
 #endif
 #if CONFIG_P25_HEARD
-	[SCR_P25_HEARD] = &p25_heard_screen,
+	[SCR_P25_HEARD] = &p25_heard_screen, [SCR_P25_STATION] = &p25_station_screen,
 #endif
 #if CONFIG_REF_TRIM
 	[SCR_REF_TRIM] = &trim_screen,
