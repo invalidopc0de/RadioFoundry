@@ -12,7 +12,9 @@ CONFIG_DISPLAY_INSET_BOTTOM ?= 0
 # APRS receive takes the HR_C6000's FM receive audio from the I2S stream (docs/spec/aprs.md 5.3). The iGate (RF to
 # APRS-IS through tools/aprs_gate.py, 1.9 KB) is off by default
 CONFIG_APRS_IGATE ?= n
-MAXIMAL_VARS := LTO=1
+# P25 packet data, on by default (it fits the default image), doesn't fit beside every other switch (about 11 KB,
+# docs/feature-matrix.md): the maximal build turns it off
+MAXIMAL_VARS := LTO=1 CONFIG_P25_DATA=n
 # Left out of tools/ci.sh's maximal configuration: PPP stands in for the USB network adapter on UART-only radios
 # (docs/spec/ppp.md), and this one has the adapter; the APRS iGate is off by default (above); French, off by
 # default, so that the maximal build keeps satellite tracking and still fits the app region; Chinese stays out too
