@@ -8305,7 +8305,9 @@ static void test_p25_trunk(void)
 	run(600);
 	p25_engine_tx_stop(&far_eng);
 	site.grant_tg = 0;
-	run(600);
+	// (a radio's terminator ends its transmission, not the call: the channel is kept for a reply until it is quiet,
+	// p25-trunking.md 4)
+	run(600 + P25_FOLLOW_VOICE_LOST_MS);
 	CHECK(!far_tx && hw.rx_hz == TS_CC1 && v->trunk == RADIO_P25_TRUNK_CONTROL && sm.view.state == RS_IDLE);
 	p25VoiceGetStats(&vs);
 	radio_p25_stats(&st);
@@ -8407,7 +8409,9 @@ static bool heard_call(uint32_t src, uint16_t tg)
 	run(400);
 	p25_engine_tx_stop(&far_eng);
 	site.grant_tg = 0;
-	run(600);
+	// (a radio's terminator ends its transmission, not the call: the channel is kept for a reply until it is quiet,
+	// p25-trunking.md 4)
+	run(600 + P25_FOLLOW_VOICE_LOST_MS);
 	CHECK(!far_tx && hw.rx_hz == TS_CC1 && v->trunk == RADIO_P25_TRUNK_CONTROL);
 	run(P25_FOLLOW_REJOIN_MS);
 	return played;

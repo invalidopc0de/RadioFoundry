@@ -306,6 +306,7 @@ static bool consider(p25_follow_t *f, uint8_t op, bool unit, uint16_t ch, uint16
 		return false;
 	}
 	f->view.state = P25_FOLLOW_VOICE;
+	f->hang = false;
 	f->view.voice_hz = hz;
 	f->view.unit_call = unit;
 	f->view.enc = has_svc && (svc & P25_SVC_PROTECTED);
@@ -656,6 +657,7 @@ static bool acc_grant(p25_follow_t *f, uint8_t op, const p25_grant_t *g, uint32_
 	}
 	f->view.req = P25_REQ_TALK;
 	f->view.state = P25_FOLLOW_VOICE;
+	f->hang = false;
 	f->view.voice_hz = rx;
 	f->view.talk_hz = tx;
 	f->view.unit_call = false;
@@ -866,6 +868,15 @@ void p25_follow_tsbk(p25_follow_t *f, const uint8_t blk[P25_TSBK_BYTES], uint16_
 	view_end(f);
 }
 
+// A TDULC whose link control is Call Termination/Cancellation (TIA-102.AABF-D 7.3.8: LCO 15, standard format): the
+// call is over and the channel released. Any other terminator ends a transmission only
+static bool released(const p25_rx_unit_t *u)
+{
+	uint8_t raw[P25_LC_BYTES];
+
+	return p25_tdulc_get(u->air, raw) >= 0 && (raw[0] & 0x7F) == 0x4F;
+}
+
 void p25_follow_unit(p25_follow_t *f, const p25_rx_unit_t *u, uint32_t now)
 {
 	uint8_t blk[P25_TSBK_BYTES];
@@ -922,14 +933,34 @@ void p25_follow_unit(p25_follow_t *f, const p25_rx_unit_t *u, uint32_t now)
 	case P25_DUID_HDU:
 	case P25_DUID_LDU1:
 	case P25_DUID_LDU2:
-		if (f->view.state == P25_FOLLOW_VOICE)
+		if (f->view.state == P25_FOLLOW_VOICE) {
 			f->t_good = now;
+			if (f->hang) {
+				// The call's next transmission, in its hang time: its talker from its own link control
+				f->hang = false;
+				count8(&f->view.hang_rx);
+				if (!f->view.unit_call)
+					f->view.src = 0;
+			}
+		}
 		break;
 	case P25_DUID_TDU:
 	case P25_DUID_TDULC:
 		// (on our own voice channel the caller ends it: p25_follow_talk_end)
-		if (f->view.state == P25_FOLLOW_VOICE && f->view.req != P25_REQ_TALK)
+		if (f->view.state != P25_FOLLOW_VOICE || f->view.req == P25_REQ_TALK)
+			break;
+		if (u->duid == P25_DUID_TDULC && released(u)) {
 			leave(f, LEAVE_TERM, now);
+		} else {
+			// A transmission's end, not the call's (TIA-102.AABF-D 7.3.8): the channel stays the call's for the
+			// system's hang time, and a reply comes on it with only updates on the control channel. Kept until
+			// the call's release, nothing heard (voice lost) or P25_FOLLOW_HANG_MS
+			if (!f->hang) {
+				f->hang = true;
+				f->t_left = now;
+			}
+			f->t_good = now;
+		}
 		break;
 	default:
 		break;
@@ -1004,7 +1035,9 @@ void p25_follow_tick(p25_follow_t *f, uint32_t now)
 			}
 		} else if (elapsed(now, f->t_good, c->voice_lost_ms ? c->voice_lost_ms : P25_FOLLOW_VOICE_LOST_MS)) {
 			count(&f->view.voice_lost);
-			leave(f, LEAVE_OTHER, now);
+			leave(f, LEAVE_OTHER, now);	// (a system quiet in its hang time: its updates bring us back)
+		} else if (f->hang && elapsed(now, f->t_left, P25_FOLLOW_HANG_MS)) {
+			leave(f, LEAVE_TERM, now);
 		} else if (elapsed(now, f->t_call, c->call_max_ms ? c->call_max_ms : P25_FOLLOW_CALL_MAX_MS)) {
 			leave(f, LEAVE_OTHER, now);
 		}

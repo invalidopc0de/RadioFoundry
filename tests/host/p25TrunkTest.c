@@ -460,6 +460,18 @@ static void unit_duid(p25_follow_t *f, uint8_t duid)
 
 	p25_follow_unit(f, &u, now_ms);
 }
+// The call's release: a TDULC with Call Termination/Cancellation (TIA-102.AABF-D 7.3.8: LCO 15, standard format).
+// A bare terminator (unit_duid TDU or TDULC) ends a transmission only: the channel is kept in its hang time
+static void unit_release(p25_follow_t *f)
+{
+	static uint8_t air[P25_UNIT_BYTES_MAX];
+	static const uint8_t lc[P25_LC_BYTES] = { 0x4F };
+	p25_rx_unit_t u = { .duid = P25_DUID_TDULC, .nac = NAC, .nsyms = P25_TDULC_SYMS, .air = air };
+
+	p25_unit_begin(air, P25_TDULC_SYMS, NAC, P25_DUID_TDULC, P25_SS_IDLE);
+	p25_tdulc_put(air, lc);
+	p25_follow_unit(f, &u, now_ms);
+}
 static bool cc_alive;	// the control channel keeps sending (a network status block every 200 ms)
 static uint32_t cc_wacn = WACN;	// ... naming this WACN
 static void run_ms(p25_follow_t *f, uint32_t ms)
@@ -624,9 +636,49 @@ static void testFollowHand(void)
 		unit_duid(&f, k & 1 ? P25_DUID_LDU2 : P25_DUID_LDU1);
 	}
 	CHECK(view(&f).state == P25_FOLLOW_VOICE, "on the voice channel while voice comes");
+	// A transmission's terminator: the channel is kept through the hang time, and the reply on it is taken (only
+	// updates announce it on the control channel), its talker from its link control
+	unit_duid(&f, P25_DUID_TDU);
+	run_ms(&f, 400);
+	CHECK(view(&f).state == P25_FOLLOW_VOICE && ntunes == n + 1, "hang: kept after a transmission's terminator");
+	unit_duid(&f, P25_DUID_LDU1);
+	CHECK(view(&f).state == P25_FOLLOW_VOICE && view(&f).hang_rx == 1 && view(&f).src == 0, "the reply in the hang time");
+	{
+		p25_call_t c = { .nac = NAC, .have_lc = true, .lc = { .lcf = P25_LCF_GROUP, .tgid = 100, .src = 6060 } };
+
+		p25_follow_call(&f, &c, now_ms);
+		CHECK(view(&f).src == 6060, "the reply's talker");
+	}
+	// A system that repeats terminators through a long hang: left after P25_FOLLOW_HANG_MS
 	unit_duid(&f, P25_DUID_TDULC);
+	for (uint32_t t = 0; t < P25_FOLLOW_HANG_MS - 500; t += 300) {
+		run_ms(&f, 300);
+		unit_duid(&f, P25_DUID_TDULC);
+	}
+	CHECK(view(&f).state == P25_FOLLOW_VOICE, "hang: still within the limit");
+	run_ms(&f, 600);
+	CHECK(view(&f).state == P25_FOLLOW_CONTROL && ntunes == n + 2, "hang: left at the limit");
+	retune(&f);
+	run_ms(&f, P25_FOLLOW_REJOIN_MS);
+	mk_grant(b, P25_OP_GRP_V_GRANT, 0, 0x100A, 100, 5555);
+	p25_follow_tsbk(&f, b, NAC, now_ms);
+	CHECK(view(&f).state == P25_FOLLOW_VOICE && ntunes == n + 3, "followed again");
+	retune(&f);
+	// A system quiet in its hang time: voice lost, and its updates bring us back for the reply
+	unit_duid(&f, P25_DUID_LDU1);
+	unit_duid(&f, P25_DUID_TDU);
+	run_ms(&f, P25_FOLLOW_VOICE_LOST_MS + 20);
+	CHECK(view(&f).state == P25_FOLLOW_CONTROL && ntunes == n + 4, "quiet hang: back");
+	retune(&f);
+	mk_grant(b, P25_OP_GRP_V_UPDT, 0, 0x100A, 100, 0);
+	p25_follow_tsbk(&f, b, NAC, now_ms);
+	CHECK(view(&f).state == P25_FOLLOW_VOICE && ntunes == n + 5, "quiet hang: its update followed at once");
+	retune(&f);
+	n += 4;
+	// The call's release (Call Termination): back to the control channel
+	unit_release(&f);
 	v = view(&f);
-	CHECK(v.state == P25_FOLLOW_CONTROL && ntunes == n + 2 && tunes[n + 1].hz == HZ_CC1 && v.follows == 1, "back on the terminator");
+	CHECK(v.state == P25_FOLLOW_CONTROL && ntunes == n + 2 && tunes[n + 1].hz == HZ_CC1 && v.follows == 3, "back on the release");
 	retune(&f);
 	// The call's updates go on a moment: not joined again; a new grant after that is
 	mk_grant(b, P25_OP_GRP_V_UPDT, 0, 0x100A, 100, 0);
@@ -653,7 +705,7 @@ static void testFollowHand(void)
 	CHECK(view(&f).state == P25_FOLLOW_VOICE, "voice lost: not yet");
 	run_ms(&f, 200);
 	v = view(&f);
-	CHECK(v.state == P25_FOLLOW_CONTROL && v.voice_lost == 1 && ntunes == n + 6 && tunes[n + 5].hz == HZ_CC1, "voice lost: back");
+	CHECK(v.state == P25_FOLLOW_CONTROL && v.voice_lost == 2 && ntunes == n + 6 && tunes[n + 5].hz == HZ_CC1, "voice lost: back");
 	retune(&f);
 	// An encrypted grant is skipped, and its updates with it, for as long as they come
 	mk_grant(b, P25_OP_GRP_V_GRANT, P25_SVC_PROTECTED, 0x100B, 100, 7777);
@@ -697,7 +749,7 @@ static void testFollowHand(void)
 	CHECK(v.state == P25_FOLLOW_VOICE && v.unit_call && v.dst == OUR_UNIT && v.src == 4242 && ntunes == n + 9 &&
 	      tunes[n + 8].what == P25_FOLLOW_TUNE_UNIT && tunes[n + 8].id == OUR_UNIT, "unit call to us");
 	retune(&f);
-	unit_duid(&f, P25_DUID_TDU);
+	unit_release(&f);
 	retune(&f);
 	// ... and one between two others: not ours
 	mk_grant(b, P25_OP_UU_V_GRANT, 0, 0x100D, 1, 2);
@@ -800,7 +852,7 @@ static void testFollowHeard(void)
 		p25_follow_call(&f, &c, now_ms);
 		CHECK(nheards == 1, "link control with the talker known: nothing new");
 	}
-	unit_duid(&f, P25_DUID_TDULC);
+	unit_release(&f);
 	retune(&f);
 	// A group not followed: not heard
 	mk_grant(b, P25_OP_GRP_V_GRANT, 0, 0x100A, 400, 6666);
@@ -820,7 +872,7 @@ static void testFollowHeard(void)
 		p25_follow_call(&f, &c, now_ms);
 		CHECK(nheards == 3, "once");
 	}
-	unit_duid(&f, P25_DUID_TDULC);
+	unit_release(&f);
 	retune(&f);
 	run_ms(&f, P25_FOLLOW_REJOIN_MS);
 	// An encrypted grant of the talk group: skipped, heard as encrypted; its repeats aren't heard again
@@ -1193,7 +1245,7 @@ static void testAccess(void)
 	CHECK(view(&f).req == P25_REQ_IDLE && tunes[ntunes - 1].what != P25_FOLLOW_TUNE_TALK, "a grant after release not taken");
 	if (view(&f).state == P25_FOLLOW_VOICE) {	// (followed as a listener: back)
 		retune(&f);
-		unit_duid(&f, P25_DUID_TDU);
+		unit_release(&f);
 		retune(&f);
 	}
 	run_ms(&f, 500);
@@ -1695,7 +1747,7 @@ static void testFollowOptions(void)
 	p25_follow_tsbk(&f, b, 0x5A5, now_ms);
 	CHECK(view(&f).state == P25_FOLLOW_VOICE && tunes[ntunes - 1].hz == HZ_VA, "programmed plan used");
 	retune(&f);
-	unit_duid(&f, P25_DUID_TDU);
+	unit_release(&f);
 	retune(&f);
 	// Hold: only group 100 for 3 s
 	mk_grant(b, P25_OP_GRP_V_GRANT, 0, 0x100B, 200, 1);
@@ -1708,7 +1760,7 @@ static void testFollowOptions(void)
 	p25_follow_tsbk(&f, b, 0x5A5, now_ms);
 	CHECK(view(&f).state == P25_FOLLOW_VOICE, "hold: the held group is followed");
 	retune(&f);
-	unit_duid(&f, P25_DUID_TDU);
+	unit_release(&f);
 	retune(&f);
 	run_ms(&f, 3100);
 	// (the control channel was lost meanwhile: nothing came; feed it again)
@@ -1999,9 +2051,12 @@ static void voice_unit(tx_t *t)
 
 	if (ms >= c->t1) {
 		if (c->term) {
-			p25_lc_t lc = { .lcf = P25_LCF_GROUP, .tgid = c->tg, .src = c->src };
-
-			p25_lc_build(&lc, lcraw);
+			// The call's release: Call Termination/Cancellation (TIA-102.AABF-D 7.3.8), the source in octets 6-8
+			memset(lcraw, 0, sizeof lcraw);
+			lcraw[0] = 0x4F;
+			lcraw[6] = (uint8_t)(c->src >> 16);
+			lcraw[7] = (uint8_t)(c->src >> 8);
+			lcraw[8] = (uint8_t)c->src;
 			p25_unit_begin(unit, P25_TDULC_SYMS, c->sys->nac, P25_DUID_TDULC, P25_SS_UNKNOWN);
 			p25_tdulc_put(unit, lcraw);
 			tx_add(t, unit, P25_TDULC_SYMS, true);

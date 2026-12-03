@@ -158,7 +158,7 @@ one lock).
 |---|---|---|
 | HUNT | tunes the control channel candidates in turn: the programmed ones (`cfg.cc`, first the primary), then the ones learned off air (adjacent sites, secondary channels of this system), from the last one that answered | a candidate decodes and is the system: CONTROL |
 | CONTROL | reads every block; learns identifiers and control channels; follows grants it wants | a grant followed: VOICE. Nothing decoded for 1 s, or the network status names another system: HUNT |
-| VOICE | the conventional call layer plays the call | a terminator, no voice for 1 s, the longest call, another call on the channel, an encrypted call skipped: CONTROL |
+| VOICE | the conventional call layer plays the call | the call's release, no voice for 1 s, the end of the hang time, the longest call, another call on the channel, an encrypted call skipped: CONTROL |
 
 Hunting:
 
@@ -183,7 +183,9 @@ to or from `unit_id`, unless `P25_FOLLOW_NO_UNIT`):
 | Its identifier unknown | not followed (view: refused NO_IDEN); followed once the identifier arrives |
 | A TDMA identifier other than single-slot full rate | not followed (view: refused TDMA): the voice path plays Phase 1 only |
 | A group grant whose source is our own unit | not followed: not a call to listen to. As the answer to our voice request it is taken by the transmit side (5) |
-| A call left on its terminator | its updates are not followed for 1.5 s; a new grant is |
+| A transmission's terminator: a TDU, or a TDULC whose link control is not Call Termination | only the transmission ended (TIA-102.AABF-D 7.3.8): the channel stays the call's for the system's hang time, and a reply comes on it while the control channel sends only updates. The follower stays (view `hang_rx` counts the replies taken there, each with its own talker), until the release, 1 s with nothing received, or 6 s after the transmission ended (`P25_FOLLOW_HANG_MS`, a system that keeps sending terminators) |
+| The call's release: a TDULC with Call Termination/Cancellation (LCO 15, AABF-D 7.3.8), or the hang limit | back; the call's updates are not followed for 1.5 s; a new grant is |
+| Nothing received for 1 s in the hang time (a system quiet between transmissions) | back, and the call's updates followed again at once: the reply is joined from them |
 | `hold_ms` after a followed group call | only that group is followed |
 | Otherwise | `tune(hz, GROUP or UNIT, group or target)`, state VOICE |
 
@@ -192,7 +194,7 @@ it back (the channel was given to another call), an ALGID other than clear marks
 `P25_FOLLOW_SKIP_ENC`, sends it back and skips that call's grants and updates as above. The engine never plays
 encrypted voice in any case.
 
-Timers (`p25_follow.h`): dwell 600 ms, identity 4 s, control channel lost 1 s, backoff 2 s to 30 s, rejoin 1.5 s,
+Timers (`p25_follow.h`): dwell 600 ms, identity 4 s, control channel lost 1 s, backoff 2 s to 30 s, rejoin 1.5 s, hang 6 s,
 voice lost 1 s (`cfg.voice_lost_ms`), longest call 120 s (`cfg.call_max_ms`).
 
 **A bad CRC.** A TSDU block whose CRC fails is dropped and counted. With `P25_FOLLOW_BAD_CRC` (the channel's Accept

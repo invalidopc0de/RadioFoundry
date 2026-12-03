@@ -30,7 +30,9 @@
 #define P25_FOLLOW_CC_LOST_MS	1000	// nothing decoded on the control channel held: hunt again
 #define P25_FOLLOW_BACKOFF_MS	2000	// after a pass with no control channel, the wait on the first, doubled each pass
 #define P25_FOLLOW_BACKOFF_MAX	30000
-#define P25_FOLLOW_REJOIN_MS	1500	// after a call's terminator, its updates are not followed again for this long
+#define P25_FOLLOW_REJOIN_MS	1500	// after a call's release, its updates are not followed again for this long
+#define P25_FOLLOW_HANG_MS	6000	// after a transmission's terminator, the channel is kept (the system's hang time,
+					// the call's next transmission) at most this long without voice
 #define P25_FOLLOW_VOICE_LOST_MS 1000	// defaults for the cfg's 0
 #define P25_FOLLOW_CALL_MAX_MS	120000
 
@@ -178,6 +180,7 @@ typedef struct {
 	uint16_t aff_tg;	// the talk group affiliated, 0 none
 	uint32_t talk_hz;	// our voice channel's transmit frequency
 	uint8_t reg_tx, reg_ok, aff_tx, aff_ok, req_tx, req_grant, denials, queued, timeouts, send_fail, inb_busy;
+	uint8_t hang_rx;	// transmissions taken on a call's voice channel in its hang time (a reply), saturating
 } p25_follow_view_t;
 
 typedef struct {
@@ -218,7 +221,7 @@ typedef struct {
 	uint32_t t_nocc;	// no control channel since
 	uint32_t t_call;	// on the voice channel since
 	uint32_t t_hold;	// the talk group hold began
-	uint32_t t_left;	// left a call on its terminator
+	uint32_t t_left;	// left a call on its release; on a voice channel in hang, when its transmission ended
 	uint32_t backoff;	// ms
 	uint16_t hold_tg, left_tg, left_ch;
 	uint16_t learn[P25_FOLLOW_LEARN];
@@ -226,9 +229,11 @@ typedef struct {
 	uint8_t good;		// the last control channel that answered, 0xFF none
 	uint8_t tried;		// candidates tried in this pass
 	uint8_t phase;		// in a hunt: dwell, identity wait, backoff
-	bool left_enc;		// left_ch / left_tg is an encrypted call skipped
 	bool tuning;		// a tune was asked: units are of the old channel until p25_follow_retuned
-	bool have_id;		// the candidate's system identity matched
+	// (one octet: the follower is at its budget)
+	bool left_enc : 1;	// left_ch / left_tg is an encrypted call skipped
+	bool have_id : 1;	// the candidate's system identity matched
+	bool hang : 1;		// on the voice channel between a call's transmissions
 	volatile uint8_t seq;	// odd while view is written
 	p25_follow_acc_t acc;
 	rx_seen_t seen;		// P25_FOLLOW_BAD_CRC: blocks that failed their CRC lately
