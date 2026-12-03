@@ -8602,12 +8602,12 @@ static void test_p25_trunk_tx(void)
 	CHECK(strstr(buf, "p25t.deny_svc=0\np25t.deny_reason=89\n") != NULL);
 	req(RREQ_PTT, 0);
 	run(500);
-	// Unanswered: three sends, then refused
+	// Unanswered: Nmax sends (TIA-102.AABD-B 4.1.3), then refused and the control channel hunted for again
 	site.ans_req = SITE_ANS_NONE;
 	uint16_t sent = site.req_rx;
 	req(RREQ_PTT, 1);
 	run(5000);
-	CHECK(sm.view.tx_deny == TXDENY_TRUNK && v->twhy == RADIO_TRUNK_WHY_NO_ANSWER && site.req_rx == sent + 3);
+	CHECK(sm.view.tx_deny == TXDENY_TRUNK && v->twhy == RADIO_TRUNK_WHY_NO_ANSWER && site.req_rx == sent + P25_ACC_TRIES);
 	req(RREQ_PTT, 0);
 	// Released while waiting: the grant that comes later is not used
 	site.ans_req = SITE_ANS_QUEUE;

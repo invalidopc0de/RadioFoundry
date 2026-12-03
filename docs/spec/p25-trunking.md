@@ -22,7 +22,7 @@ State:
 | Inbound requests and their answers (2.1) | yes | yes | the three requests decoded off air by `p25tool.py`; the bench's answers taken |
 | Registration, affiliation, voice request, transmit on the grant, return (5) | yes | yes (`radioCoreTestP25T`, a fake site) | `test_p25_trunk_tx` |
 | Bench control channel and inbound decode (`tools/bench/p25tool.py`, 8) | yes | `p25tool.py selftest` | yes |
-| Unit to unit calls out, emergency, deregistration, location registration, acknowledgements, roaming by signal level, TDMA (Phase 2) voice channels, other multi-block message bodies | no | | |
+| Unit to unit calls out, emergency, deregistration, location registration, roaming by signal level, TDMA (Phase 2) voice channels, other multi-block message bodies | no | | |
 
 The radio runs are against a control channel `p25tool.py` writes from the same descriptions as the firmware, so they
 check the radio's timing, retunes and transmissions, not the layouts. Explicit network/RFSS status acquisition has
@@ -236,11 +236,11 @@ Registration (`view.reg`, `P25_REG_*`):
 |---|---|---|
 | OFF | the transmit side is off, or `P25_FOLLOW_NO_REG` | |
 | IDLE | waits for a control channel held and verified by its network status broadcast, and its RFSS status heard (or 2 s after the verification) | sends the registration request: WAIT |
-| WAIT | registration sent | accepted: sends the affiliation request, AFF. Failed: RETRY. Denied or refused: DENIED. No answer after 3 sends: RETRY |
+| WAIT | registration sent | accepted, or failed (the RFSS registered us locally, TIA-102.AABD-B 6.4.1.2): sends the affiliation request, AFF. Denied: DENIED at this site, and with another control channel programmed or learned, a hunt from the next one. Refused: DENIED. Acknowledged (`ACK_RSP_FNE`): no more sends, the answer waited for 5 s, then RETRY. No answer after 5 sends: RETRY and a hunt |
 | AFF | affiliation sent | accepted for our group: READY. Failed: RETRY. Denied or refused: DENIED |
 | READY | registered and affiliated | another site (system, RFSS or site differs from the one registered): IDLE |
 | RETRY | waits 10 s, doubled each round up to 60 s | registers again: WAIT |
-| DENIED | final: PTT says why | a channel restart or another site |
+| DENIED | final at this site (denied) or on the system (refused): PTT says why | a channel restart or another site |
 | NO_TX | the control channel has no inbound frequency | one becomes known (an identifier's offset, a channel (R)): IDLE |
 | BLOCKED | the system's WACN is in BEE00..BEEFF (`p25_wacn_no_tx`) or its system ID is 00A (`p25_sysid_no_tx`), named by the network status broadcast, the RFSS status broadcast of the control channel held, voice channel link control (LCO 35, 36, 41) or the programming; an adjacent site's status blocks nothing: nothing is sent, a request in hand is dropped, answers are ignored, PTT says why | a follower restart only; the radio core then starts that system blocked until power off (7) |
 
@@ -248,8 +248,12 @@ Losing the control channel and finding the same site again keeps the registratio
 
 Sending (`acc_tick`): a block goes out only after a block of the control channel was heard since the tune, so its
 status symbols are known; while the last status symbol of the last unit said the inbound channel is busy, it waits
-20 ms plus up to 60 ms at random and looks again (`view.inb_busy`). An unanswered block is sent again after 1 s plus
-100-400 ms at random, three sends in all. A deny or queued response must name the request's opcode and our unit.
+20 ms plus up to 60 ms at random and looks again (`view.inb_busy`). Random access as TIA-102.AABD-B 4.1.3 and table
+17-1 have it: a block without an answer in TRFSS_RSP (500 ms) is sent again after a random wait of up to Nrandom x
+TSLOT (188 ms), Nmax (5) sends in all; then the request is given up and the control channel left for a hunt (5.6.2).
+An acknowledgement from the FNE (`ACK_RSP_FNE`) for the request stops the sends, and its answer is waited for 5 s
+(3.7). A voice request carries the default service options, `$04` (priority 4, AABC-E 2.3.24). A deny, queued or
+acknowledge response must name the request's opcode and our unit.
 An answer counts only for a request that went out at least once: a registration or affiliation response, a deny, a
 queued response or a grant heard while the request still waits for its turn is not ours and changes nothing.
 
@@ -265,10 +269,11 @@ PTT (`p25_follow_ptt`, `view.req`, `P25_REQ_*`):
 | Talk | on our channel the follower ignores voice loss and terminators (the radio is the one talking); after the longest call plus 10 s it goes back regardless |
 | End | `p25_follow_talk_end` (the terminator went out): back to the control channel. Grants of our own call that the site keeps repeating are skipped for 1.5 s |
 | Released early | before the grant the request is dropped |
-| Failure | deny: DENIED (`deny_svc`, `deny_reason`); no answer after 3 sends, or queued too long: TIMEOUT |
+| Failure | deny: DENIED (`deny_svc`, `deny_reason`); no answer after 5 sends: TIMEOUT and a hunt; queued or acknowledged too long: TIMEOUT |
 
-Timers (`p25_follow.h`, `P25_ACC_*`): site 2 s, answer 1 s, three sends, resend gap 100 ms plus up to 300 ms, busy
-20 ms plus up to 60 ms, registration retry 10 s doubled up to 60 s, queue 10 s, talk the longest call plus 10 s.
+Timers (`p25_follow.h`, `P25_ACC_*`): site 2 s, answer 500 ms, five sends, resend wait up to 188 ms, acknowledged
+5 s, busy 20 ms plus up to 60 ms, registration retry 10 s doubled up to 60 s (kept through the hunt), queue 10 s, talk
+the longest call plus 10 s.
 
 View additions: `reg`, `req`, `deny_svc`, `deny_reason`, `aff_tg`, `talk_hz`, and counters of registrations sent and
 accepted, affiliations sent and accepted, requests sent and granted, denials, queued responses, timeouts, sends the
@@ -345,7 +350,7 @@ the call there, comes back, leaves another group's grant and an encrypted one (s
 outside the radio's bands, finds the system on a second control channel programmed by number, stops with the channel
 and hunts again on return. With transmit on, the fake site reads the radio's inbound bursts and answers: registration
 and affiliation, PTT refused before them, a request granted (the radio keys on the voice channel's inbound frequency
-with its unit and group, then comes back), a denied and a queued request, no answer (three sends, then a timeout), a
+with its unit and group, then comes back), a denied and a queued request, no answer (five sends, then a timeout), a
 grant to a channel outside the bands. `p25TrunkTest` checks the inbound layouts and the follower's access timers.
 `tests/hil/test_p25.py`: `test_p25_trunk_follow` (opt-in, receive only) on a live system; `test_p25_trunk_tx` (opt-in,
 the bench and the radio transmit) against a control channel the bench plays (8); and `test_p25_trunk_rx` (opt-in, two
@@ -390,7 +395,7 @@ of a live control channel settles them.
 | The inbound request layouts (2.1): field order and reserved bits of `0x2C`, `0x28`, `0x00` | as stated; a capture of another radio, or the site's answers, settles them |
 | The answer layouts (2): registration, affiliation, deny and queued responses | as stated; an answer that doesn't name our unit is ignored, so a wrong guess shows as no answer (`timeouts`) |
 | When a subscriber may send on the inbound channel: after an idle status symbol, how long after it, and the random wait | after a block heard since the tune, not while the last status symbol says busy; waits as in 5 |
-| The response timer, resend count and registration backoff a site expects | 1 s, three sends, 10 s to 60 s |
+| The registration backoff a site expects (AABD-B gives none) | 10 s to 60 s |
 | A one-block inbound TSDU's status symbols: "unknown" | as stated |
 | Whether a site needs the affiliation's announcement group, or a registration's address, kept for later requests | not kept |
 | The system service broadcast's layout | view only |

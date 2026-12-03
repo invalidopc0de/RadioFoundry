@@ -50,9 +50,13 @@
 
 // Access timers, ms (docs/spec/p25-trunking.md 5)
 #define P25_ACC_SITE_MS		2000	// system verified, site's identity not heard yet: register anyway
-#define P25_ACC_ANSWER_MS	1000	// an inbound block without an answer: sent again
-#define P25_ACC_TRIES		3	// sends of one request
-#define P25_ACC_GAP_MS		100	// a resend waits this much plus up to P25_ACC_GAP_MS x 3 at random
+// Random access (TIA-102.AABD-B 4.1.3, table 17-1): no answer within TRFSS_RSP, a random wait up to Nrandom x TSLOT
+// (5 x 37.5 ms), sent again; Nmax sends in all, then the control channel is left
+#define P25_ACC_ANSWER_MS	500	// TRFSS_RSP
+#define P25_ACC_RANDOM_MS	188	// Nrandom x TSLOT
+#define P25_ACC_TRIES		5	// Nmax
+#define P25_ACC_GAP_MS		100	// a new request waits up to this at random (registration up to twice it)
+#define P25_ACC_ACK_MS		5000	// acknowledged by the FNE (ACK_RSP_FNE): the wait for the answer itself
 #define P25_ACC_BUSY_MS		20	// the inbound channel busy: look again after this plus up to 3 times it
 #define P25_ACC_RETRY_MS	10000	// registration unanswered: the wait before the next round, doubled each round
 #define P25_ACC_RETRY_MAX	60000
@@ -207,6 +211,7 @@ typedef struct {
 	bool busy : 1;		// the last outbound status symbol said the inbound channel is busy
 	bool ptt : 1;		// PTT is held
 	bool blocked : 1;	// a blocked system heard or programmed: silent until p25_follow_begin
+	bool acked : 1;		// the FNE acknowledged pend: no more sends, its answer waited for (P25_ACC_ACK_MS)
 	uint16_t talk_ch;	// our granted channel
 	uint16_t cc_chan;	// the control channel's own number, from its broadcasts
 	uint16_t cc_chan_r;	// the inbound channel (R) of the control channel held, from an explicit message whose

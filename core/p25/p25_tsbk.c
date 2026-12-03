@@ -183,7 +183,12 @@ bool p25_tsbk_parse(const uint8_t blk[P25_TSBK_BYTES], p25_tsbk_t *m)
 		return true;
 	case P25_OP_DENY_RSP:
 	case P25_OP_QUE_RSP:
-		m->kind = m->opcode == P25_OP_DENY_RSP ? P25_TSBK_DENY : P25_TSBK_QUEUED;
+	case P25_OP_ACK_RSP_FNE:
+		// AIV, EX (0 in the deny and queued forms), the service answered, then: a reason and 24 bits of information
+		// (deny, queued), or a reserved octet and the source address (the acknowledgement with AIV and not EX;
+		// TIA-102.AABC-E 6.2.1, 6.2.5, 6.2.14); the target last
+		m->kind = m->opcode == P25_OP_DENY_RSP ? P25_TSBK_DENY :
+			  m->opcode == P25_OP_QUE_RSP ? P25_TSBK_QUEUED : P25_TSBK_ACK;
 		m->u.rsp.aiv = arg(blk, 0, 1) != 0;
 		m->u.rsp.ex = arg(blk, 1, 1) != 0;
 		m->u.rsp.svc = (uint8_t)arg(blk, 2, 6);
@@ -304,7 +309,9 @@ void p25_tsbk_make(const p25_tsbk_t *m, uint8_t blk[P25_TSBK_BYTES])
 		break;
 	case P25_TSBK_DENY:
 	case P25_TSBK_QUEUED:
-		op = m->kind == P25_TSBK_DENY ? P25_OP_DENY_RSP : P25_OP_QUE_RSP;
+	case P25_TSBK_ACK:
+		op = m->kind == P25_TSBK_DENY ? P25_OP_DENY_RSP :
+		     m->kind == P25_TSBK_QUEUED ? P25_OP_QUE_RSP : P25_OP_ACK_RSP_FNE;
 		arg_put(blk, 0, 1, m->u.rsp.aiv);
 		arg_put(blk, 1, 1, m->u.rsp.ex);
 		arg_put(blk, 2, 6, m->u.rsp.svc);

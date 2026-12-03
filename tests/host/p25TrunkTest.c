@@ -646,6 +646,17 @@ static void testInbound(void)
 	r.kind = P25_TSBK_QUEUED;
 	p25_tsbk_make(&r, b);
 	CHECK(p25_tsbk_parse(b, &q) && q.kind == P25_TSBK_QUEUED && q.opcode == 0x21 && q.u.rsp.reason == 0x59, "queued response");
+	// Acknowledge response, FNE (TIA-102.AABC-E 6.2.1), by hand: AIV, EX, the service; a reserved octet and the source
+	// address (AIV set, EX clear); the target
+	blk_hand(b, P25_OP_ACK_RSP_FNE, 0x00);
+	b[2] = 0x80 | P25_ISP_U_REG_REQ;
+	b[4] = 0x00; b[5] = 0x01; b[6] = 0x02;
+	b[7] = (uint8_t)(OUR_UNIT >> 16); b[8] = (uint8_t)(OUR_UNIT >> 8); b[9] = (uint8_t)OUR_UNIT;
+	p25_tsbk_seal(b);
+	CHECK(p25_tsbk_parse(b, &q) && q.kind == P25_TSBK_ACK && q.u.rsp.aiv && !q.u.rsp.ex && q.u.rsp.svc == P25_ISP_U_REG_REQ &&
+	      q.u.rsp.info == 0x000102 && q.u.rsp.dst == OUR_UNIT, "acknowledge response");
+	p25_tsbk_make(&q, c);
+	CHECK(!memcmp(b, c, P25_TSBK_BYTES), "acknowledge response made back");
 }
 
 static void testFollowHand(void)
@@ -1077,6 +1088,66 @@ static void cc_unit_ss(p25_follow_t *f, uint8_t ss)
 #define HZ_CC1_IN	(HZ_CC1 - 45000000u)
 #define HZ_VA_IN	(HZ_VA - 45000000u)
 
+// Registration answers (TIA-102.AABD-B 6.4.1.2): REG_FAIL is a local registration, affiliation follows; REG_DENY is
+// this site's: another control channel is looked for, and the denied site stays unregistered if it comes back
+static void testRegAnswers(void)
+{
+	static const p25_follow_cc_t cc[] = { { .hz = HZ_CC1, .chan = 0x1004, .site = 3 },
+					      { .hz = HZ_CC2, .tx_hz = HZ_CC2 - 45000000u, .site = 4 } };
+	static const p25_follow_iden_t iden[P25_FOLLOW_IDENS] = {
+		[1] = { .base_hz = 851006250u, .spacing_hz = 6250, .tx_off_hz = -45000000 } };
+	static p25_follow_t f;
+	p25_follow_cfg_t cfg = { .wacn = WACN, .sysid = SYSID, .nac = NAC, .flags = P25_FOLLOW_TX, .unit_id = OUR_UNIT,
+				 .talk_group = 100, .ncc = 2, .cc = cc, .iden_set = 1u << 1, .iden = iden };
+	p25_follow_view_t v;
+
+	ntunes = nsends = 0;
+	now_ms = 200000;
+	cc_alive = true;
+	p25_follow_begin(&f, &cfg, &ahooks, NULL, now_ms);
+	retune(&f);
+	site_ident(&f, 3);
+	run_ms(&f, 300);
+	CHECK(nsends == 1 && last_isp().opcode == P25_ISP_U_REG_REQ, "registration request");
+	answer_reg(&f, P25_RV_FAIL);
+	run_ms(&f, 300);
+	CHECK(view(&f).reg == P25_REG_AFF && nsends == 2 && last_isp().opcode == P25_ISP_GRP_AFF_REQ,
+	      "REG_FAIL: registered locally, affiliation next (reg %u)", view(&f).reg);
+	answer_aff(&f, P25_RV_ACCEPT, 100);
+	CHECK(view(&f).reg == P25_REG_READY, "ready");
+	p25_follow_end(&f);
+
+	// Denied at site 3: to the other control channel, registered there
+	nsends = 0;
+	p25_follow_begin(&f, &cfg, &ahooks, NULL, now_ms);
+	retune(&f);
+	site_ident(&f, 3);
+	run_ms(&f, 300);
+	answer_reg(&f, P25_RV_DENY);
+	v = view(&f);
+	CHECK(v.reg == P25_REG_DENIED && v.state == P25_FOLLOW_HUNT && tunes[ntunes - 1].hz == HZ_CC2,
+	      "REG_DENY: the next control channel (reg %u state %u at %u)", v.reg, v.state, tunes[ntunes - 1].hz);
+	retune(&f);
+	site_ident(&f, 4);
+	run_ms(&f, 300);
+	CHECK(view(&f).reg == P25_REG_WAIT && sends[nsends - 1].hz == HZ_CC2 - 45000000u &&
+	      last_isp().opcode == P25_ISP_U_REG_REQ, "another site: registers there");
+	p25_follow_end(&f);
+
+	// Refused: final, wherever (an invalid unit on this system)
+	nsends = 0;
+	p25_follow_begin(&f, &cfg, &ahooks, NULL, now_ms);
+	retune(&f);
+	site_ident(&f, 3);
+	run_ms(&f, 300);
+	answer_reg(&f, P25_RV_REFUSED);
+	run_ms(&f, 15000);
+	v = view(&f);
+	CHECK(v.reg == P25_REG_DENIED && v.state == P25_FOLLOW_CONTROL && nsends == 1, "REG_REFUSED: final, stays");
+	p25_follow_end(&f);
+	cc_alive = false;
+}
+
 // An answer heard while the request still waits for its turn is not ours: nothing is taken before it went out
 static void hold_request(p25_follow_t *f)
 {
@@ -1198,6 +1269,21 @@ static void testAcceptBadCrc(void)
 	}
 }
 
+// Run until the request in hand is given up (no answer to Nmax sends), at most 10 s. True when the sends from send
+// number first on are spaced as TIA-102.AABD-B 4.1.3 has it: TRFSS_RSP, then a random wait of up to Nrandom x TSLOT
+static bool exhaust(p25_follow_t *f, unsigned first)
+{
+	for (unsigned k = 0; k < 10000 && f->acc.pend != 0xFF; k++)	// (NO_OP)
+		run_ms(f, 1);
+	for (unsigned i = first + 1; i < nsends; i++) {
+		uint32_t gap = sends[i].at - sends[i - 1].at;
+
+		if (gap < P25_ACC_ANSWER_MS || gap > P25_ACC_ANSWER_MS + P25_ACC_RANDOM_MS + 2)
+			return false;
+	}
+	return f->acc.pend == 0xFF;
+}
+
 static void testAccess(void)
 {
 	static const p25_follow_cc_t cc[] = { { .hz = HZ_CC1, .chan = 0x1004, .site = 3 } };
@@ -1229,21 +1315,40 @@ static void testAccess(void)
 	CHECK(v.reg == P25_REG_WAIT && v.req == P25_REQ_IDLE && v.reg_tx == 1, "PTT before registration asks nothing");
 	CHECK(p25_follow_can_talk(&v, cfg.flags) == P25_TALK_NOT_REG, "not registered");
 	p25_follow_ptt(&f, false, now_ms);
-	// No answer: sent again twice, then a pause of P25_ACC_RETRY_MS, then a new round
-	run_ms(&f, 2 * (P25_ACC_ANSWER_MS + 4 * P25_ACC_GAP_MS));
-	CHECK(nsends == 3 && view(&f).reg == P25_REG_WAIT, "two resends: %u", nsends);
-	run_ms(&f, P25_ACC_ANSWER_MS + 20);
+	// No answer: sent again after TRFSS_RSP and a random wait, Nmax sends in all; then the control channel is left
+	// (TIA-102.AABD-B 4.1.3, 5.6.2) and, found again, a new round after the pause of P25_ACC_RETRY_MS
+	CHECK(exhaust(&f, 0), "resends spaced as AABD-B 4.1.3");
 	v = view(&f);
-	CHECK(nsends == 3 && v.reg == P25_REG_RETRY && v.timeouts == 1, "no answer: retry later (%u)", v.reg);
-	run_ms(&f, P25_ACC_RETRY_MS - 1200);
-	CHECK(nsends == 3, "the pause");
-	run_ms(&f, 1600);
-	CHECK(nsends == 4 && view(&f).reg == P25_REG_WAIT, "the next round: %u", nsends);
+	CHECK(nsends == P25_ACC_TRIES && v.reg == P25_REG_RETRY && v.timeouts == 1 && v.state == P25_FOLLOW_HUNT,
+	      "no answer to %u sends: retry later, hunt (reg %u state %u)", nsends, v.reg, v.state);
+	{
+		uint32_t t_gave_up = now_ms;
+
+		retune(&f);
+		site_ident(&f, 3);
+		run_ms(&f, P25_ACC_RETRY_MS - 300);
+		CHECK(nsends == P25_ACC_TRIES && view(&f).state == P25_FOLLOW_CONTROL && view(&f).reg == P25_REG_RETRY,
+		      "the pause, the control channel found again");
+		run_ms(&f, t_gave_up + P25_ACC_RETRY_MS + 300 - now_ms);
+	}
+	CHECK(nsends == P25_ACC_TRIES + 1 && view(&f).reg == P25_REG_WAIT, "the next round: %u", nsends);
+	// The FNE acknowledges (ACK_RSP_FNE, TIA-102.AABD-B 3.7, 6.4.1.2 d): no more sends while the answer is waited for
+	{
+		p25_tsbk_t am = { .kind = P25_TSBK_ACK, .u.rsp = { .aiv = false, .svc = P25_ISP_GRP_V_REQ, .dst = OUR_UNIT } };
+
+		answer(&f, &am);	// for another request: not this one's
+		run_ms(&f, P25_ACC_ANSWER_MS + P25_ACC_RANDOM_MS + 10);
+		CHECK(nsends == P25_ACC_TRIES + 2, "an acknowledgement of another request ignored");
+		am.u.rsp.svc = P25_ISP_U_REG_REQ;
+		answer(&f, &am);
+		run_ms(&f, P25_ACC_ACK_MS - 200);
+		CHECK(nsends == P25_ACC_TRIES + 2 && view(&f).reg == P25_REG_WAIT, "acknowledged: not sent again (%u)", nsends);
+	}
 	// Accepted: affiliation to the talk group, then ready
 	answer_reg(&f, P25_RV_ACCEPT);
 	run_ms(&f, 200);
 	m = last_isp();
-	CHECK(nsends == 5 && m.opcode == P25_ISP_GRP_AFF_REQ && m.tg == 100 && m.src == OUR_UNIT && m.sysid == SYSID &&
+	CHECK(nsends == P25_ACC_TRIES + 3 && m.opcode == P25_ISP_GRP_AFF_REQ && m.tg == 100 && m.src == OUR_UNIT && m.sysid == SYSID &&
 	      view(&f).reg == P25_REG_AFF, "affiliation request");
 	answer_aff(&f, P25_RV_ACCEPT, 300);	// another group's answer: not ours
 	CHECK(view(&f).reg == P25_REG_AFF, "another group's affiliation ignored");
@@ -1252,14 +1357,15 @@ static void testAccess(void)
 	CHECK(v.reg == P25_REG_READY && v.aff_tg == 100 && v.reg_ok == 1 && v.aff_ok == 1 &&
 	      p25_follow_can_talk(&v, cfg.flags) == P25_TALK_OK, "ready");
 	run_ms(&f, 3000);
-	CHECK(nsends == 5, "ready: quiet");
+	CHECK(nsends == P25_ACC_TRIES + 3, "ready: quiet");
 
 	// A voice request granted: our voice channel, its transmit frequency, held without voice until the end
 	p25_follow_ptt(&f, true, now_ms);
 	run_ms(&f, 200);
 	m = last_isp();
-	CHECK(nsends == 6 && m.opcode == P25_ISP_GRP_V_REQ && m.tg == 100 && m.src == OUR_UNIT && view(&f).req == P25_REQ_WAIT,
-	      "voice request");
+	CHECK(nsends == P25_ACC_TRIES + 4 && m.opcode == P25_ISP_GRP_V_REQ && m.tg == 100 && m.src == OUR_UNIT &&
+	      view(&f).req == P25_REQ_WAIT && sends[nsends - 1].blk[2] == P25_SVC_DEFAULT,
+	      "voice request, default service options (%02x)", sends[nsends - 1].blk[2]);
 	mk_grant(b, P25_OP_GRP_V_GRANT, 0, 0x100A, 100, 4444);	// another unit's grant for our group: not ours
 	n = ntunes;
 	p25_follow_tsbk(&f, b, NAC, now_ms);
@@ -1314,13 +1420,18 @@ static void testAccess(void)
 	p25_follow_ptt(&f, false, now_ms);
 	CHECK(view(&f).req == P25_REQ_IDLE, "released: idle");
 
-	// No answer at all: three sends, then timed out
+	// No answer at all: Nmax sends, then timed out and the control channel left; registration stands
 	n = nsends;
 	p25_follow_ptt(&f, true, now_ms);
-	run_ms(&f, 3 * (P25_ACC_ANSWER_MS + 4 * P25_ACC_GAP_MS) + 100);
+	run_ms(&f, 10);
+	CHECK(exhaust(&f, n), "voice request resends spaced as AABD-B 4.1.3");
 	v = view(&f);
-	CHECK(nsends == n + 3 && v.req == P25_REQ_TIMEOUT, "voice request timed out after %u sends", nsends - n);
+	CHECK(nsends == n + P25_ACC_TRIES && v.req == P25_REQ_TIMEOUT && v.state == P25_FOLLOW_HUNT && v.reg == P25_REG_READY,
+	      "voice request timed out after %u sends", nsends - n);
 	p25_follow_ptt(&f, false, now_ms);
+	retune(&f);
+	site_ident(&f, 3);
+	run_ms(&f, 300);
 	// Released before the grant: the grant that comes later is not taken
 	p25_follow_ptt(&f, true, now_ms);
 	run_ms(&f, 200);
@@ -1343,11 +1454,13 @@ static void testAccess(void)
 	retune(&f);
 	CHECK(view(&f).state == P25_FOLLOW_VOICE && view(&f).req == P25_REQ_IDLE, "following our group's call");
 	n = nsends;
+	cc_alive = false;	// (the control channel silent for the check below, wherever the clock stands)
 	p25_follow_ptt(&f, true, now_ms);
 	CHECK(view(&f).state == P25_FOLLOW_CONTROL && tunes[ntunes - 1].hz == HZ_CC1 && view(&f).req == P25_REQ_WAIT,
 	      "PTT on a voice channel: back to ask");
 	run_ms(&f, 100);
 	CHECK(nsends == n, "nothing sent before the control channel is heard again");
+	cc_alive = true;
 	retune(&f);
 	run_ms(&f, 400);
 	CHECK(nsends == n + 1 && last_isp().opcode == P25_ISP_GRP_V_REQ, "then the request");
@@ -2777,6 +2890,7 @@ int main(void)
 	testFollowOptions();
 	testAccess();
 	testAccessEarlyAnswers();
+	testRegAnswers();
 	testAcceptBadCrc();
 	testWacnBlocked();
 	testWacnExtended();

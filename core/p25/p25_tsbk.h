@@ -30,6 +30,7 @@
 #define P25_OP_GRP_V_UPDT_EXP	0x03
 #define P25_OP_UU_V_GRANT	0x04
 #define P25_OP_UU_V_UPDT	0x06
+#define P25_OP_ACK_RSP_FNE	0x20
 #define P25_OP_QUE_RSP		0x21
 #define P25_OP_DENY_RSP		0x27
 #define P25_OP_GRP_AFF_RSP	0x28
@@ -48,6 +49,9 @@
 // Service options of a grant
 #define P25_SVC_EMERGENCY	0x80
 #define P25_SVC_PROTECTED	0x40	// encrypted
+// The default service options of a request: not emergency, not protected, half duplex, circuit mode, priority 4
+// (TIA-102.AABC-E 2.3.24; priority 0 is reserved)
+#define P25_SVC_DEFAULT		0x04
 
 // What a parse made of a block
 enum {
@@ -64,6 +68,7 @@ enum {
 	P25_TSBK_AFF_RSP,	// group affiliation response: aff
 	P25_TSBK_DENY,		// deny response: rsp
 	P25_TSBK_QUEUED,	// queued response: rsp
+	P25_TSBK_ACK,		// acknowledge response from the FNE: rsp (info: the source address when aiv and not ex)
 };
 
 // The answer values of a registration and an affiliation response

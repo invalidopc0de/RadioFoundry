@@ -400,6 +400,7 @@ static void acc_queue(p25_follow_t *f, uint8_t op, uint32_t now, uint32_t wait)
 	f->acc.pend = op;
 	f->acc.tries = 0;
 	f->acc.sent = false;
+	f->acc.acked = false;
 	f->acc.t_next = now + wait;
 }
 
@@ -407,6 +408,7 @@ static void acc_drop(p25_follow_t *f)
 {
 	f->acc.pend = NO_OP;
 	f->acc.sent = false;
+	f->acc.acked = false;
 }
 
 // A blocked system (p25_wacn_no_tx, p25_sysid_no_tx): the transmit side goes silent until p25_follow_begin, whatever
@@ -518,6 +520,7 @@ static void acc_send(p25_follow_t *f, uint32_t now)
 	}
 	memset(&m, 0, sizeof m);
 	m.opcode = a->pend;
+	m.svc = P25_SVC_DEFAULT;	// (used by the voice request only)
 	m.src = c->unit_id;
 	m.tg = c->talk_group;
 	m.wacn = f->view.wacn <= 0xFFFFFu ? f->view.wacn : any_wacn(c) ? 0 : c->wacn;
@@ -535,8 +538,10 @@ static void acc_send(p25_follow_t *f, uint32_t now)
 	a->t_sent = now;
 }
 
-// The block in hand got no answer after its last send
-static void acc_no_answer(p25_follow_t *f, uint32_t now)
+// The block in hand got no answer: after Nmax sends (exhausted: the control channel is left, TIA-102.AABD-B 4.1.3,
+// 5.6.2), or after the wait an acknowledgement or a queued response began. A registration starts over after its
+// backoff, which the hunt keeps
+static void acc_no_answer(p25_follow_t *f, uint32_t now, bool exhausted)
 {
 	uint8_t op = f->acc.pend;
 
@@ -548,6 +553,8 @@ static void acc_no_answer(p25_follow_t *f, uint32_t now)
 		f->view.reg = P25_REG_RETRY;
 		f->acc.t_sent = now;
 	}
+	if (exhausted)
+		hunt_start(f, now);
 }
 
 // On the control channel held, every tick: registration when due, the block in hand sent, resent or given up
@@ -573,14 +580,18 @@ static void acc_tick(p25_follow_t *f, uint32_t now)
 	if (a->sent) {
 		bool queued = f->view.req == P25_REQ_QUEUED;
 
-		if (!elapsed(now, a->t_sent, queued ? P25_ACC_QUEUE_MS : P25_ACC_ANSWER_MS))
+		if (!elapsed(now, a->t_sent, queued ? P25_ACC_QUEUE_MS : a->acked ? P25_ACC_ACK_MS : P25_ACC_ANSWER_MS))
 			return;
-		if (queued || ++a->tries >= P25_ACC_TRIES) {
-			acc_no_answer(f, now);
+		if (queued || a->acked) {
+			acc_no_answer(f, now, false);
+			return;
+		}
+		if (++a->tries >= P25_ACC_TRIES) {
+			acc_no_answer(f, now, true);
 			return;
 		}
 		a->sent = false;
-		a->t_next = now + P25_ACC_GAP_MS + acc_rand(f, 3 * P25_ACC_GAP_MS);
+		a->t_next = now + acc_rand(f, P25_ACC_RANDOM_MS + 1);
 		return;
 	}
 	// Sent only after a block of this channel was heard since the tune, so its status symbols are known
@@ -614,18 +625,21 @@ static void acc_block(p25_follow_t *f, const p25_tsbk_t *m, uint32_t now)
 	case P25_TSBK_REG_RSP:
 		if (m->u.reg.id != c->unit_id || f->view.reg != P25_REG_WAIT || !acc_asked(f, P25_ISP_U_REG_REQ))
 			return;
-		if (m->u.reg.rv == P25_RV_ACCEPT) {
+		// TIA-102.AABD-B 6.4.1.2: accepted, or failed (the RFSS couldn't verify and registered us locally): registered,
+		// affiliation next. Denied at this site: the site is noted (DENIED until another site) and another control
+		// channel looked for, if there is one. Refused (the unit is not valid on the system): DENIED, final
+		if (m->u.reg.rv == P25_RV_ACCEPT || m->u.reg.rv == P25_RV_FAIL) {
 			count8(&f->view.reg_ok);
 			a->backoff = P25_ACC_RETRY_MS;
 			aff_start(f, now);
-		} else if (m->u.reg.rv == P25_RV_FAIL) {
-			acc_drop(f);
-			f->view.reg = P25_REG_RETRY;
-			a->t_sent = now;
 		} else {
 			acc_drop(f);
 			f->view.reg = P25_REG_DENIED;
 			denied(f, P25_ISP_U_REG_REQ, m->u.reg.rv);
+			if (m->u.reg.rv == P25_RV_DENY && cc_count(f) > 1) {
+				f->good = (uint8_t)(f->view.cc + 1 >= cc_count(f) ? 0 : f->view.cc + 1);
+				hunt_start(f, now);
+			}
 		}
 		break;
 	case P25_TSBK_AFF_RSP:
@@ -645,11 +659,19 @@ static void acc_block(p25_follow_t *f, const p25_tsbk_t *m, uint32_t now)
 			denied(f, P25_ISP_GRP_AFF_REQ, m->u.aff.gav);
 		}
 		break;
+	case P25_TSBK_ACK:
 	case P25_TSBK_DENY:
 	case P25_TSBK_QUEUED:
 		// The answer names the request by its opcode
 		if (m->u.rsp.dst != c->unit_id || a->pend == NO_OP || !acc_asked(f, m->u.rsp.svc))
 			return;
+		if (m->kind == P25_TSBK_ACK) {
+			// The FNE has the request: no more sends, the answer is waited for (TIA-102.AABD-B 3.7)
+			a->acked = true;
+			a->sent = true;
+			a->t_sent = now;
+			return;
+		}
 		if (m->kind == P25_TSBK_QUEUED) {
 			if (a->pend == P25_ISP_GRP_V_REQ) {
 				count8(&f->view.queued);
@@ -812,6 +834,7 @@ static void on_msg(p25_follow_t *f, const p25_tsbk_t *msg, bool known, uint16_t 
 	case P25_TSBK_AFF_RSP:
 	case P25_TSBK_DENY:
 	case P25_TSBK_QUEUED:
+	case P25_TSBK_ACK:
 		if (tx_on(f))
 			acc_block(f, &m, now);
 		break;
