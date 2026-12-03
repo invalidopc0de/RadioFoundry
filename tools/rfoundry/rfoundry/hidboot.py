@@ -7,7 +7,9 @@ and sends the body in short blocks with a running sum; every step gets a one-byt
 
 Unverified on a radio. FakeBootloader models the protocol as the spec reads it, for the host tests.
 """
+import os
 import struct
+import sys
 import time
 
 VID, PID = 0x15A2, 0x0073
@@ -33,6 +35,16 @@ def parse(report):
     return bytes(report[4:4 + n])
 
 
+# RFOUNDRY_HID_TRACE=1: every report both ways on stderr, in hex (bring-up of a loader whose answers aren't known yet)
+TRACE = os.environ.get("RFOUNDRY_HID_TRACE", "") not in ("", "0")
+
+
+def _trace(way, report):
+    if TRACE:
+        body = bytes(report).rstrip(b"\0")
+        sys.stderr.write("hid %s %s\n" % (way, body.hex(" ") if body else "(zeros)"))
+
+
 class HidLink:
     """The radio through hidapi (pip install hidapi). write(report) and read(timeout_s) -> bytes or None."""
 
@@ -49,11 +61,13 @@ class HidLink:
                             "switch it on and connect the USB cable")
 
     def write(self, report):
+        _trace(">", report)
         if self.dev.write(report) < 0:
             raise BootError("write to the radio failed")
 
     def read(self, timeout_s):
         r = self.dev.read(64, int(timeout_s * 1000))
+        _trace("<", r if r else b"")
         return bytes(r) if r else None
 
     def close(self):
@@ -70,6 +84,10 @@ def present():
 
 
 TAG_ACK = 4	# the bytes of the tag the loader sends back
+# A data block's address field: 4 bytes, big endian, whatever the file's address width nibble says (3 in the GD-77's
+# files). On a radio a 3-byte address is refused with 0x03 and the loader stops answering until restarted; 4 bytes
+# are acknowledged. With the 2-byte length and 32 data bytes a block fills a report exactly
+ADDR_BYTES = 4
 
 
 class Updater:
@@ -122,7 +140,7 @@ class Updater:
         while addr < total:
             n = min(bs - addr % bs, total - addr)
             data = body[addr:addr + n]
-            self.step(addr.to_bytes(u.addr_width, "big") + n.to_bytes(u.len_width, "big") + data, "block at 0x%X" % addr)
+            self.step(addr.to_bytes(ADDR_BYTES, "big") + n.to_bytes(u.len_width, "big") + data, "block at 0x%X" % addr)
             acc = (acc + sum(data)) & 0xFFFFFFFF
             addr += n
             since += n
@@ -166,11 +184,11 @@ class FakeBootloader:
                     return b"N"
                 self.sum = 0
                 return b"A"
-            aw, lw = u.addr_width, u.len_width
+            aw, lw = ADDR_BYTES, u.len_width
             addr, n = int.from_bytes(p[:aw], "big"), int.from_bytes(p[aw:aw + lw], "big")
             data = p[aw + lw:]
             if len(data) != n or addr % u.block_size + n > u.block_size:
-                return b"N"
+                return b"\x03"	# as the radio answers a block it can't take
             self.mem[addr] = data
             self.sum = (self.sum + sum(data)) & 0xFFFFFFFF
             return b"A"

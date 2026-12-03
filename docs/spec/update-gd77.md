@@ -31,7 +31,7 @@ Information block (offsets inside the block):
 | 6..9 | body length (u32 LE), the zero byte included |
 | 10..13 | the complement of the 32-bit sum of the scrambled body bytes |
 | 50..65, 66..73, 74..81 | company, model, version, 0xFF padded |
-| 91 | high nibble: address width in bytes; bit 0: use the program/erase flow of 3 |
+| 91 | high nibble: 3 in every GD-77 file, though that loader takes a 4-byte address (3, step 8); bit 0: use the program/erase flow of 3 |
 | 92 | bits 2:0 checksum width; bits 4:3 length width; bit 5: send the tag first |
 | 93..94 | block size (u16 LE) |
 | 95..102 | the tag |
@@ -58,7 +58,7 @@ reply is read (2 s; 10 s for the erase).
 | 5 | company, model, version | `A` each |
 | 6 | `F-ERASE\xFF` (else `ERASEROM`), then `A` | `A` |
 | 7 | `PROGRAM\xFF` | `A` |
-| 8 | blocks: address (big endian), length (big endian), data, never across a block-size boundary | `A` each |
+| 8 | blocks: address (4 bytes, big endian, from the information block's image start), length (big endian, the width of byte 92), data as scrambled in the file, never across a block-size boundary | `A` each; a block it can't take: `0x03`, and the loader answers nothing more until restarted in update mode |
 | 9 | after every 1024 bytes and the last block: `END\xFF` and the u32 LE sum of the data sent since the last one | `A` |
 
 The radio restarts by itself afterwards (unverified).
