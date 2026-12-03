@@ -289,6 +289,18 @@ static bool any_wacn(const p25_follow_cfg_t *c) { return c->wacn > 0xFFFFFu; }
 static bool any_sysid(const p25_follow_cfg_t *c) { return c->sysid > 0xFFFu; }
 
 // ── Following ──
+// Our address in requests after registration: the working unit ID it gave, else the unit ID (the SUID's)
+static uint32_t self_id(const p25_follow_t *f)
+{
+	return f->acc.wuid ? f->acc.wuid : f->cfg->unit_id;
+}
+
+// An address that is ours: the unit ID, or the working unit ID the registration gave
+static bool ours(const p25_follow_t *f, uint32_t id)
+{
+	return id && (id == f->cfg->unit_id || id == f->acc.wuid);
+}
+
 static bool group_wanted(const p25_follow_t *f, uint16_t tg, uint32_t now)
 {
 	const p25_follow_cfg_t *c = f->cfg;
@@ -297,7 +309,8 @@ static bool group_wanted(const p25_follow_t *f, uint16_t tg, uint32_t now)
 		return false;
 	if (f->hold_tg && c->hold_ms && !elapsed(now, f->t_hold, c->hold_ms))
 		return tg == f->hold_tg;
-	if ((c->flags & P25_FOLLOW_ALL_GROUPS) || tg == c->talk_group)
+	// The talk group, or the announcement group the affiliation gave (TIA-102.AABD-B 6.7)
+	if ((c->flags & P25_FOLLOW_ALL_GROUPS) || tg == c->talk_group || tg == f->acc.agid)
 		return true;
 	for (uint8_t i = 0; i < c->ngroups; i++)
 		if (c->groups[i] == tg)
@@ -328,11 +341,11 @@ static bool consider(p25_follow_t *f, uint8_t op, bool unit, uint16_t ch, uint16
 	uint32_t hz;
 
 	if (unit) {
-		if ((c->flags & P25_FOLLOW_NO_UNIT) || !c->unit_id || (dst != c->unit_id && src != c->unit_id))
+		if ((c->flags & P25_FOLLOW_NO_UNIT) || !c->unit_id || (!ours(f, dst) && !ours(f, src)))
 			return false;
 	} else if (!group_wanted(f, tg, now)) {
 		return false;
-	} else if (src && src == c->unit_id) {
+	} else if (ours(f, src)) {
 		// A group call that names us as its talker is not one to listen to: the site repeating the grant of a call
 		// we don't hold (its answer to our request is acc_grant's), or another unit with our identity
 		return false;
@@ -340,7 +353,7 @@ static bool consider(p25_follow_t *f, uint8_t op, bool unit, uint16_t ch, uint16
 	// The call just left on its terminator: its updates go on a little while, and so do the grants of our own call
 	// (we talked, the site repeats them). An encrypted call skipped: its grants repeated and its updates (which carry
 	// no service options) are skipped for as long as they come
-	if ((update || f->left_enc || (src && src == c->unit_id)) && ch == f->left_ch && tg == f->left_tg && !elapsed(now, f->t_left, P25_FOLLOW_REJOIN_MS)) {
+	if ((update || f->left_enc || ours(f, src)) && ch == f->left_ch && tg == f->left_tg && !elapsed(now, f->t_left, P25_FOLLOW_REJOIN_MS)) {
 		if (f->left_enc)
 			f->t_left = now;
 		return false;
@@ -474,6 +487,9 @@ static void reg_start(p25_follow_t *f, uint32_t now)
 		f->view.req = P25_REQ_TIMEOUT;	// (registration takes the inbound side: a request in hand is dropped)
 	f->view.reg = P25_REG_WAIT;
 	f->view.aff_tg = 0;
+	a->wuid = 0;
+	a->agid = 0;
+	a->reg_lra = a->lra;
 	a->reg_sysid = f->view.sysid;
 	a->reg_rfss = f->view.rfss;
 	a->reg_site = f->view.site;
@@ -525,10 +541,30 @@ static void acc_site(p25_follow_t *f)
 		a->reg_site = f->view.site;
 		return;
 	}
-	if (a->reg_sysid != f->view.sysid || a->reg_rfss != f->view.rfss || a->reg_site != f->view.site) {
-		f->view.reg = P25_REG_IDLE;
-		acc_drop(f);
+	if (a->pend == P25_ISP_LOC_REG_REQ ||
+	    (a->reg_sysid == f->view.sysid && a->reg_rfss == f->view.rfss && a->reg_site == f->view.site))
+		return;
+	if (r == P25_REG_READY && a->reg_sysid == f->view.sysid) {
+		// Another site of the system we registered on (the registration area, TIA-102.AABD-B 6.3.1): a location
+		// registration keeps the working IDs (6.5); in the same LRA with them, in a new one with the unit ID
+		f->view.reg = P25_REG_WAIT;
+		acc_queue(f, P25_ISP_LOC_REG_REQ, 0, 0);
+		a->t_next = f->t_good + acc_rand(f, 2 * P25_ACC_GAP_MS);
+		return;
 	}
+	f->view.reg = P25_REG_IDLE;
+	acc_drop(f);
+}
+
+// A unit registration command (TSBK, or link control on a voice channel): a full registration (TIA-102.AABD-B 6.4.2)
+static void reg_command(p25_follow_t *f)
+{
+	uint8_t r = f->view.reg;
+
+	if (f->acc.blocked || r == P25_REG_OFF || r == P25_REG_NO_TX || r == P25_REG_BLOCKED)
+		return;
+	f->view.reg = P25_REG_IDLE;
+	acc_drop(f);
 }
 
 // The block in hand goes now: on the control channel's inbound frequency, through the caller
@@ -557,8 +593,14 @@ static void acc_send(p25_follow_t *f, uint32_t now)
 	memset(&m, 0, sizeof m);
 	m.opcode = a->pend;
 	m.svc = P25_SVC_DEFAULT;	// (used by the voice request only)
-	m.src = c->unit_id;
-	m.tg = c->talk_group;
+	// Registration and its de-registration name the unit ID (the SUID's), the rest the working unit ID
+	// (TIA-102.AABD-B 6.4.1, 6.9.1); a location registration in a new LRA the unit ID too (6.5.1.1)
+	m.src = a->pend == P25_ISP_U_REG_REQ || (a->pend == P25_ISP_LOC_REG_REQ && a->lra != a->reg_lra) ? c->unit_id :
+		self_id(f);
+	m.tg = a->pend == P25_ISP_GRP_V_REQ || a->pend == P25_ISP_GRP_AFF_REQ || !f->view.aff_tg ? c->talk_group :
+	       f->view.aff_tg;
+	m.ann = a->agid;
+	m.lra = a->reg_lra;
 	m.wacn = f->view.wacn <= 0xFFFFFu ? f->view.wacn : any_wacn(c) ? 0 : c->wacn;
 	m.sysid = f->view.sysid <= 0xFFFu ? f->view.sysid : any_sysid(c) ? 0 : c->sysid;
 	p25_isp_make(&m, blk);
@@ -583,7 +625,9 @@ static void acc_no_answer(p25_follow_t *f, uint32_t now, bool exhausted)
 
 	acc_drop(f);
 	count8(&f->view.timeouts);
-	if (op == P25_ISP_GRP_V_REQ) {
+	if (op == P25_ISP_GRP_AFF_Q_RSP) {
+		// (an answer to the system: nothing of ours waits on it)
+	} else if (op == P25_ISP_GRP_V_REQ) {
 		f->view.req = P25_REQ_TIMEOUT;
 	} else {
 		f->view.reg = P25_REG_RETRY;
@@ -607,9 +651,14 @@ static void acc_tick(p25_follow_t *f, uint32_t now)
 		if (f->view.reg == P25_REG_IDLE && f->view.sys_ok && (a->site_heard || elapsed(now, a->t_cc, P25_ACC_SITE_MS))) {
 			reg_start(f, now);
 		} else if (f->view.reg == P25_REG_RETRY && elapsed(now, a->t_sent, a->backoff)) {
-			a->backoff = a->backoff * 2 > P25_ACC_RETRY_MAX ? P25_ACC_RETRY_MAX : a->backoff * 2;
+			a->backoff = (uint16_t)(a->backoff * 2 > P25_ACC_RETRY_MAX ? P25_ACC_RETRY_MAX : a->backoff * 2);
 			reg_start(f, now);
 		}
+	}
+	if (a->pend == NO_OP && a->aff_q && f->view.state == P25_FOLLOW_CONTROL) {
+		// A group affiliation query: answered with the groups in force (TIA-102.AABD-B 6.7.3.1)
+		a->aff_q = false;
+		acc_queue(f, P25_ISP_GRP_AFF_Q_RSP, now, acc_rand(f, P25_ACC_GAP_MS));
 	}
 	if (a->pend == NO_OP)
 		return;
@@ -666,6 +715,7 @@ static void acc_block(p25_follow_t *f, const p25_tsbk_t *m, uint32_t now)
 		// channel looked for, if there is one. Refused (the unit is not valid on the system): DENIED, final
 		if (m->u.reg.rv == P25_RV_ACCEPT || m->u.reg.rv == P25_RV_FAIL) {
 			count8(&f->view.reg_ok);
+			a->wuid = m->u.reg.addr;	// our address from now on (0: the unit ID)
 			a->backoff = P25_ACC_RETRY_MS;
 			aff_start(f, now);
 		} else {
@@ -679,28 +729,65 @@ static void acc_block(p25_follow_t *f, const p25_tsbk_t *m, uint32_t now)
 		}
 		break;
 	case P25_TSBK_AFF_RSP:
-		if (m->u.aff.dst != c->unit_id || f->view.reg != P25_REG_AFF || m->u.aff.tg != c->talk_group ||
-		    !acc_asked(f, P25_ISP_GRP_AFF_REQ))
+		// Ours, about our group (a denial or refusal may name group 0, TIA-102.AABD-B 6.7.2.1)
+		if (!ours(f, m->u.aff.dst) || f->view.reg != P25_REG_AFF || !acc_asked(f, P25_ISP_GRP_AFF_REQ) ||
+		    (m->u.aff.tg != c->talk_group && !(m->u.aff.gav >= P25_RV_DENY && m->u.aff.tg == 0)))
 			return;
 		acc_drop(f);
-		if (m->u.aff.gav == P25_RV_ACCEPT) {
+		// 6.7.2.2: accepted or failed, the working and announcement groups are ours; denied at this site, another
+		// control channel looked for, if there is one; refused (the group isn't valid on the system): final
+		if (m->u.aff.gav == P25_RV_ACCEPT || m->u.aff.gav == P25_RV_FAIL) {
 			count8(&f->view.aff_ok);
 			f->view.reg = P25_REG_READY;
 			f->view.aff_tg = m->u.aff.tg;
-		} else if (m->u.aff.gav == P25_RV_FAIL) {
-			f->view.reg = P25_REG_RETRY;
-			a->t_sent = now;
+			a->agid = m->u.aff.ann != m->u.aff.tg ? m->u.aff.ann : 0;
 		} else {
 			f->view.reg = P25_REG_DENIED;
 			denied(f, P25_ISP_GRP_AFF_REQ, m->u.aff.gav);
+			if (m->u.aff.gav == P25_RV_DENY && cc_count(f) > 1) {
+				f->good = (uint8_t)(f->view.cc + 1 >= cc_count(f) ? 0 : f->view.cc + 1);
+				hunt_start(f, now);
+			}
 		}
+		break;
+	case P25_TSBK_LOC_RSP:
+		// TIA-102.AABD-B 6.5.1.3: accepted or failed, registered here, the working IDs kept; denied at this site,
+		// another control channel looked for, if there is one; refused: final
+		if (!ours(f, m->u.loc.dst) || !acc_asked(f, P25_ISP_LOC_REG_REQ))
+			return;
+		acc_drop(f);
+		if (m->u.loc.rv == P25_RV_ACCEPT || m->u.loc.rv == P25_RV_FAIL) {
+			f->view.reg = P25_REG_READY;
+			a->reg_rfss = f->view.rfss;
+			a->reg_site = f->view.site;
+			a->reg_lra = a->lra;
+		} else {
+			f->view.reg = P25_REG_DENIED;
+			denied(f, P25_ISP_LOC_REG_REQ, m->u.loc.rv);
+			if (m->u.loc.rv == P25_RV_DENY && cc_count(f) > 1) {
+				f->good = (uint8_t)(f->view.cc + 1 >= cc_count(f) ? 0 : f->view.cc + 1);
+				hunt_start(f, now);
+			}
+		}
+		break;
+	case P25_TSBK_REG_CMD:
+		if (ours(f, m->u.rsp.dst))
+			reg_command(f);
+		break;
+	case P25_TSBK_AFF_Q:
+		if (ours(f, m->u.rsp.dst))
+			a->aff_q = true;
 		break;
 	case P25_TSBK_ACK:
 	case P25_TSBK_DENY:
 	case P25_TSBK_QUEUED:
 		// The answer names the request by its opcode
-		if (m->u.rsp.dst != c->unit_id || a->pend == NO_OP || !acc_asked(f, m->u.rsp.svc))
+		if (!ours(f, m->u.rsp.dst) || a->pend == NO_OP || !acc_asked(f, m->u.rsp.svc))
 			return;
+		if (m->kind == P25_TSBK_ACK && a->pend == P25_ISP_GRP_AFF_Q_RSP) {
+			acc_drop(f);	// (the acknowledgement is all a query response gets)
+			return;
+		}
 		if (m->kind == P25_TSBK_ACK) {
 			// The FNE has the request: no more sends, the answer is waited for (TIA-102.AABD-B 3.7)
 			a->acked = true;
@@ -737,7 +824,7 @@ static bool acc_grant(p25_follow_t *f, uint8_t op, const p25_grant_t *g, uint32_
 
 	// The abbreviated grant or the explicit one (same opcode, from a multi-block packet: channel (R) set)
 	if ((f->view.req != P25_REQ_WAIT && f->view.req != P25_REQ_QUEUED) || op != P25_OP_GRP_V_GRANT || g->unit ||
-	    g->src != c->unit_id || g->tg != c->talk_group || !acc_asked(f, P25_ISP_GRP_V_REQ))
+	    !ours(f, g->src) || g->tg != c->talk_group || !acc_asked(f, P25_ISP_GRP_V_REQ))
 		return false;
 	acc_drop(f);
 	count8(&f->view.req_grant);
@@ -840,6 +927,7 @@ static void on_msg(p25_follow_t *f, const p25_tsbk_t *msg, bool known, uint16_t 
 		f->view.wacn = m.u.net.wacn;
 		f->view.sysid = m.u.net.sysid;
 		f->acc.cc_chan = m.u.net.ch;
+		f->acc.lra = m.u.net.lra;
 		cc_explicit(f, m.u.net.ch, m.u.net.ch_r);
 		break;
 	case P25_TSBK_RFSS:
@@ -849,6 +937,7 @@ static void on_msg(p25_follow_t *f, const p25_tsbk_t *msg, bool known, uint16_t 
 		f->view.rfss = m.u.site.rfss;
 		f->view.site = m.u.site.site;
 		f->acc.cc_chan = m.u.site.ch;
+		f->acc.lra = m.u.site.lra;
 		cc_explicit(f, m.u.site.ch, m.u.site.ch_r);
 		acc_site(f);
 		break;
@@ -881,6 +970,9 @@ static void on_msg(p25_follow_t *f, const p25_tsbk_t *msg, bool known, uint16_t 
 	case P25_TSBK_DENY:
 	case P25_TSBK_QUEUED:
 	case P25_TSBK_ACK:
+	case P25_TSBK_LOC_RSP:
+	case P25_TSBK_REG_CMD:
+	case P25_TSBK_AFF_Q:
 		if (tx_on(f))
 			acc_block(f, &m, now);
 		break;
@@ -1005,10 +1097,21 @@ void p25_follow_unit(p25_follow_t *f, const p25_rx_unit_t *u, uint32_t now)
 	if (f->tuning || f->view.state == P25_FOLLOW_OFF || other_nac(f, u->nac))
 		return;
 	view_begin(f);
-	// A voice channel's link control may carry the network or RFSS status broadcast: a blocked system there blocks
-	// as it does here
-	if (p25_unit_sys_no_tx(u))
-		sys_block(f);
+	// A voice channel's link control may carry the network or RFSS status broadcast (a blocked system there blocks as
+	// it does here), a unit registration command or a group affiliation query for us (TIA-102.AABF-D 7.3.9, 7.3.10;
+	// AABD-B 6.4.2, 6.7.3.1: answered on the control channel)
+	{
+		uint8_t lc[P25_LC_BYTES];
+
+		if (p25_unit_lc(u, lc)) {
+			if (p25_lc_sys_no_tx(lc))
+				sys_block(f);
+			if (lc[0] == (0x40 | 17) && ours(f, (uint32_t)lc[5] << 16 | (uint32_t)lc[6] << 8 | lc[7]) && tx_on(f))
+				reg_command(f);
+			if (lc[0] == (0x40 | 16) && ours(f, (uint32_t)lc[3] << 16 | (uint32_t)lc[4] << 8 | lc[5]) && tx_on(f))
+				f->acc.aff_q = true;
+		}
+	}
 	switch (u->duid) {
 	case P25_DUID_TSDU: {
 		uint8_t n = u->nsyms <= p25_blocks_syms(1) ? 1 : u->nsyms <= p25_blocks_syms(2) ? 2 : 3;
@@ -1157,7 +1260,7 @@ void p25_follow_tick(p25_follow_t *f, uint32_t now)
 		} else if (f->phase == PH_IDENT && elapsed(now, f->t_state, P25_FOLLOW_ID_MS)) {
 			hunt_next(f, now);
 		} else if (f->phase == PH_BACKOFF && elapsed(now, f->t_state, f->backoff)) {
-			f->backoff = f->backoff * 2 > P25_FOLLOW_BACKOFF_MAX ? P25_FOLLOW_BACKOFF_MAX : f->backoff * 2;
+			f->backoff = (uint16_t)(f->backoff * 2 > P25_FOLLOW_BACKOFF_MAX ? P25_FOLLOW_BACKOFF_MAX : f->backoff * 2);
 			f->tried = 0;
 			hunt_try(f, now);
 		}

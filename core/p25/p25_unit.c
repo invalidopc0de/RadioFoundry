@@ -441,20 +441,26 @@ void p25_lc_build(const p25_lc_t *lc, uint8_t raw[P25_LC_BYTES])
 	raw[8] = (uint8_t)lc->src;
 }
 
+bool p25_unit_lc(const p25_rx_unit_t *u, uint8_t raw[P25_LC_BYTES])
+{
+	if (u->duid == P25_DUID_LDU1)
+		return p25_ldu_lc_get(u->air, raw) >= 0;
+	if (u->duid == P25_DUID_TDULC)
+		return p25_tdulc_get(u->air, raw) >= 0;
+	return false;
+}
+
 bool p25_unit_sys_no_tx(const p25_rx_unit_t *u)
 {
 	uint8_t raw[P25_LC_BYTES];
+
+	return p25_unit_lc(u, raw) && p25_lc_sys_no_tx(raw);
+}
+
+bool p25_lc_sys_no_tx(const uint8_t raw[P25_LC_BYTES])
+{
 	const uint8_t *w;
 
-	if (u->duid == P25_DUID_LDU1) {
-		if (p25_ldu_lc_get(u->air, raw) < 0)
-			return false;
-	} else if (u->duid == P25_DUID_TDULC) {
-		if (p25_tdulc_get(u->air, raw) < 0)
-			return false;
-	} else {
-		return false;
-	}
 	if ((raw[0] & 0xC0) != 0x40)
 		return false;
 	switch (raw[0] & 0x3F) {

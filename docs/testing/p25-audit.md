@@ -38,7 +38,12 @@ Severity:
 | R-2 | deferred: a live capture first (below) | |
 | R-3 | fixed: class `$00` forgets a learned channel; an adjacent site with C or F is not learned. Not done: dropping every learned channel on a new control channel (they are the hunt list) | `p25TrunkTest` testFollowRules |
 | R-4 | fixed: another service, another group, or a unit to unit call naming no party or none: left; ID 0 and talk group 0 ignored. Not done: leaving on the error rate | `p25TrunkTest` testFollowRules |
-| T-8 to T-13, R-5, R-6, C-1 to C-5, D-1, F-1 to F-3 | open | |
+| T-8 | fixed: the working unit ID from the registration answer is the address of later requests and of answers to us | `p25TrunkTest` testWorkingIds |
+| T-9 | fixed: the announcement group from the affiliation answer is followed; AFF_FAIL taken as affiliated; AFF_DENY (group 0 too) hunts when there is another control channel | `p25TrunkTest` testWorkingIds |
+| T-10 | fixed: another site of the system registered on gets the location registration (working IDs in the same LRA, the unit ID in a new one) | `p25TrunkTest` testWorkingIds, testAccess |
+| T-11 | fixed: the registration command and the affiliation query, on the control channel and in a voice channel's link control | `p25TrunkTest` testWorkingIds |
+| T-12 | deferred: the radio core leaves at once (below); the request and its acknowledgement are built and decoded | `p25TrunkTest` (layouts) |
+| T-13, R-5, R-6, C-1 to C-5, D-1, F-1 to F-3 | open | |
 
 ### Deferred
 
@@ -51,6 +56,12 @@ under half power until THEAD (2.0-4.15 ms at 37.5 ms slots), and received times 
 and pad the first chunk so the frame sync falls near a boundary, about 2 ms either way, the early carrier remaining.
 AABD-B 4.1.1.2 lets a subscriber too slow for the slot operate, overflowing it. Transmit side only; worth doing with
 a provider that can start a burst at a given symbol time.
+
+**T-12** (de-registration). `air_stop()` in the radio core closes the engine at once, and every path that takes the
+modem calls it: another channel or mode, the bench, power off. A de-registration request needs the transmitter keyed
+once more on the control channel's inbound frequency before that, which means holding all of those paths for a burst
+(about 40 ms plus keying): a new state in the radio core. The site's WUID validity timer (AABD-B 6.6) clears a unit
+that never de-registers.
 
 **R-2** (a network status naming another control channel). AABD-B 12.1 has the subscriber hunt to the channel a
 `NET_STS_BCST` names when it isn't the frequency it is on. On a secondary control channel the broadcast names the

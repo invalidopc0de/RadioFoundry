@@ -195,16 +195,22 @@ typedef struct {
 	uint8_t flags;		// IDEN_xxx in p25_follow.c
 } p25_follow_iden_e;
 
-// The transmit side's state
+// The transmit side's state (widest fields first: the follower is at its budget)
 typedef struct {
 	uint32_t t_next;	// the pending block goes at or after this
 	uint32_t t_sent;	// the pending block went (its answer timer), or the queued answer came
 	uint32_t t_cc;		// the control channel was taken
-	uint32_t backoff;	// registration rounds, ms
 	uint32_t rng;
+	uint32_t wuid;		// the working unit ID the registration gave, 0: unit_id (TIA-102.AABD-B 6.4.1.2)
+	uint16_t backoff;	// registration rounds, ms (at most P25_ACC_RETRY_MAX)
+	uint16_t talk_ch;	// our granted channel
+	uint16_t cc_chan;	// the control channel's own number, from its broadcasts
+	uint16_t cc_chan_r;	// the inbound channel (R) of the control channel held, from an explicit message whose
+				// channel (T) is its frequency (0, P25_CH_NONE: none, the implicit method)
+	uint16_t reg_sysid;
+	uint16_t agid;		// the announcement group the affiliation gave, 0 none (TIA-102.AABD-B 6.7)
 	uint8_t pend;		// the inbound opcode waiting to go or for its answer, 0xFF none
 	uint8_t tries;
-	// (one octet: the follower is at its budget)
 	bool sent : 1;		// pend went: waiting for its answer
 	bool heard : 1;		// a block decoded since the last tune
 	bool site_heard : 1;	// the site's identity heard on the control channel held
@@ -212,12 +218,9 @@ typedef struct {
 	bool ptt : 1;		// PTT is held
 	bool blocked : 1;	// a blocked system heard or programmed: silent until p25_follow_begin
 	bool acked : 1;		// the FNE acknowledged pend: no more sends, its answer waited for (P25_ACC_ACK_MS)
-	uint16_t talk_ch;	// our granted channel
-	uint16_t cc_chan;	// the control channel's own number, from its broadcasts
-	uint16_t cc_chan_r;	// the inbound channel (R) of the control channel held, from an explicit message whose
-				// channel (T) is its frequency (0, P25_CH_NONE: none, the implicit method)
+	bool aff_q : 1;		// a group affiliation query to answer (GRP_AFF_Q_RSP) once nothing else is in hand
 	uint8_t reg_rfss, reg_site;	// where registration was accepted
-	uint16_t reg_sysid;
+	uint8_t lra, reg_lra;	// the LRA of the control channel held (its status broadcasts), and where we registered
 } p25_follow_acc_t;
 
 typedef struct {
@@ -230,7 +233,7 @@ typedef struct {
 	uint32_t t_call;	// on the voice channel since
 	uint32_t t_hold;	// the talk group hold began
 	uint32_t t_left;	// left a call on its release; on a voice channel in hang, when its transmission ended
-	uint32_t backoff;	// ms
+	uint16_t backoff;	// ms (at most P25_FOLLOW_BACKOFF_MAX)
 	uint16_t hold_tg, left_tg, left_ch;
 	uint16_t learn[P25_FOLLOW_LEARN];
 	uint8_t nlearn;

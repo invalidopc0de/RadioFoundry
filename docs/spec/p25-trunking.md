@@ -90,8 +90,14 @@ Answers to one unit, read when the transmit side is on (5):
 | `0x28` | group affiliation response | LG 1 @0, reserved 5, GAV 2 @6, announcement group 16 @8, group 16 @24, target 24 @40 |
 | `0x27` | deny response | AIV 1 @0, EX 1 @1, service type 6 @2, reason 8 @8, additional information 24 @16, target 24 @40 |
 | `0x21` | queued response | as `0x27` |
+| `0x20` | acknowledge response, FNE | as `0x27`, with a reserved octet and the source address 24 @16 in place of the reason and information |
+| `0x2B` | location registration response | reserved 6, RV 2 @6, group 16 @8, RFSS 8 @24, site 8 @32, target 24 @40 |
+| `0x2D` | unit registration command | reserved 16, target 24 @16, source 24 @40 |
+| `0x2A` | group affiliation query | as `0x2D` |
+| `0x2F` | de-registration acknowledge | reserved 8, WACN 20 @8, system 12 @28, unit ID 24 @40 (decoded, not used) |
 
-RV and GAV: 0 accepted, 1 failed (try again), 2 denied, 3 refused. The service type of a deny or queued response is the
+Layouts as TIA-102.AABC-E 6.2. RV and GAV: 0 accepted, 1 failed (the RFSS registered us locally: taken as accepted,
+AABD-B 6.4.1.2, 6.7.2.2), 2 denied (this site), 3 refused (the system). The service type of a deny or queued response is the
 opcode of the request it answers.
 
 Not decoded, counted by opcode in the view and skipped: every other opcode of the standard table; any block with a
@@ -121,9 +127,14 @@ MFID `0x00`, LB set.
 | `0x2C` | unit registration request | reserved 8, WACN 20 @8, system 12 @28, unit ID 24 @40 |
 | `0x28` | group affiliation request | reserved 12, system 12 @12, group 16 @24, unit ID 24 @40 |
 | `0x00` | group voice service request | service options 8 @0, reserved 16, group 16 @24, unit ID 24 @40 |
+| `0x2D` | location registration request, abbreviated | E and capabilities 8, reserved 8, LRA 8 @16, group 16 @24, unit ID 24 @40 |
+| `0x29` | group affiliation query response | E and reserved 8, announcement group 16 @8, group 16 @24, unit ID 24 @40 |
+| `0x2B` | de-registration request | reserved 8, WACN 20 @8, system 12 @28, unit ID 24 @40 (built, not sent: 9) |
 
-The registration request carries the WACN and system ID the control channel names (or the configured ones). Service
-options are 0 (no emergency, clear, half duplex, priority 0). The affiliation request's reserved bits are 0; it
+Layouts as TIA-102.AABC-E 4.1.1, 6.1. The registration request carries the WACN and system ID the control channel
+names (or the configured ones) and the unit ID; the other requests the working unit ID the registration gave (the unit
+ID when it gave 0), except a location registration in a new LRA, which names the unit ID (AABD-B 6.5.1.1). Service
+options are `$04` (no emergency, clear, half duplex, circuit, priority 4). The affiliation request's reserved bits are 0; it
 carries no emergency flag. Its group and unit ID places were confirmed on a live control channel, which read them
 one octet early when they were packed at bits 16 and 32.
 
@@ -246,14 +257,17 @@ Registration (`view.reg`, `P25_REG_*`):
 | OFF | the transmit side is off, or `P25_FOLLOW_NO_REG` | |
 | IDLE | waits for a control channel held and verified by its network status broadcast, and its RFSS status heard (or 2 s after the verification) | sends the registration request: WAIT |
 | WAIT | registration sent | accepted, or failed (the RFSS registered us locally, TIA-102.AABD-B 6.4.1.2): sends the affiliation request, AFF. Denied: DENIED at this site, and with another control channel programmed or learned, a hunt from the next one. Refused: DENIED. Acknowledged (`ACK_RSP_FNE`): no more sends, the answer waited for 5 s, then RETRY. No answer after 5 sends: RETRY and a hunt |
-| AFF | affiliation sent | accepted for our group: READY. Failed: RETRY. Denied or refused: DENIED |
-| READY | registered and affiliated | another site (system, RFSS or site differs from the one registered): IDLE |
+| AFF | affiliation sent | accepted or failed, for our group: READY, with the working group and the announcement group it gives (whose calls are followed too). Denied (the group may be 0): DENIED, and a hunt from the next control channel if there is one. Refused: DENIED |
+| READY | registered and affiliated | another site of the same system: the location registration request (the LRA registered in, the working group), WAIT; accepted or failed: READY, denied: DENIED and a hunt as above, refused: DENIED. Another system: IDLE |
 | RETRY | waits 10 s, doubled each round up to 60 s | registers again: WAIT |
 | DENIED | final at this site (denied) or on the system (refused): PTT says why | a channel restart or another site |
 | NO_TX | the control channel has no inbound frequency | one becomes known (an identifier's offset, a channel (R)): IDLE |
 | BLOCKED | the system's WACN is in BEE00..BEEFF (`p25_wacn_no_tx`) or its system ID is 00A (`p25_sysid_no_tx`), named by the network status broadcast, the RFSS status broadcast of the control channel held, voice channel link control (LCO 35, 36, 41) or the programming; an adjacent site's status blocks nothing: nothing is sent, a request in hand is dropped, answers are ignored, PTT says why | a follower restart only; the radio core then starts that system blocked until power off (7) |
 
 Losing the control channel and finding the same site again keeps the registration. Hunting resets the site to unknown.
+Answers name the unit ID or the working unit ID. A unit registration command for us (`0x2D`, or link control LCO 17
+on a voice channel) starts registration again: IDLE. A group affiliation query (`0x2A`, or LCO 16) is answered with
+`0x29` once nothing else is in hand, on the control channel; its acknowledgement ends it (AABD-B 6.4.2, 6.7.3).
 
 Sending (`acc_tick`): a block goes out only after a block of the control channel was heard since the tune, so its
 status symbols are known; while the last status symbol of the last unit said the inbound channel is busy, it waits
@@ -401,12 +415,9 @@ of a live control channel settles them.
 | A TSDU or packet is padded with null bits to the next status symbol | as stated (180, 288, 360 symbols) |
 | MFID `0x01` uses the standard table | taken as the standard's |
 | The TDMA identifier's channel types: slots per carrier (types 0-2 one, 3 two, 4 four, others two) | only type 1 counts as FDMA; every other type is refused as TDMA |
-| The inbound request layouts (2.1): field order and reserved bits of `0x2C`, `0x28`, `0x00` | as stated; a capture of another radio, or the site's answers, settles them |
-| The answer layouts (2): registration, affiliation, deny and queued responses | as stated; an answer that doesn't name our unit is ignored, so a wrong guess shows as no answer (`timeouts`) |
-| When a subscriber may send on the inbound channel: after an idle status symbol, how long after it, and the random wait | after a block heard since the tune, not while the last status symbol says busy; waits as in 5 |
+| When a subscriber may send on the inbound channel: TIA-102.AABD-B 4.1.2 slots it on idle status symbols, THEAD 2.0-4.15 ms | not slotted: after a block heard since the tune, not while the last status symbol says busy; the HR_C7000's transmit path can't meet the slot (`docs/testing/p25-audit.md` T-3) |
 | The registration backoff a site expects (AABD-B gives none) | 10 s to 60 s |
 | A one-block inbound TSDU's status symbols: "unknown" | as stated |
-| Whether a site needs the affiliation's announcement group, or a registration's address, kept for later requests | not kept |
 | The system service broadcast's layout | view only |
 
 ## 10. Calls heard

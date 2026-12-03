@@ -181,6 +181,26 @@ bool p25_tsbk_parse(const uint8_t blk[P25_TSBK_BYTES], p25_tsbk_t *m)
 		m->u.aff.tg = (uint16_t)arg(blk, 24, 16);
 		m->u.aff.dst = arg(blk, 40, 24);
 		return true;
+	case P25_OP_LOC_REG_RSP:	// TIA-102.AABC-E 6.2.23: reserved, RV; group; RFSS; site; target
+		m->kind = P25_TSBK_LOC_RSP;
+		m->u.loc.rv = (uint8_t)arg(blk, 6, 2);
+		m->u.loc.tg = (uint16_t)arg(blk, 8, 16);
+		m->u.loc.rfss = (uint8_t)arg(blk, 24, 8);
+		m->u.loc.site = (uint8_t)arg(blk, 32, 8);
+		m->u.loc.dst = arg(blk, 40, 24);
+		return true;
+	case P25_OP_U_REG_CMD:		// 6.2.20: reserved 16, target, source
+	case P25_OP_GRP_AFF_Q:		// 6.2.7: the same
+		m->kind = m->opcode == P25_OP_U_REG_CMD ? P25_TSBK_REG_CMD : P25_TSBK_AFF_Q;
+		m->u.rsp.dst = arg(blk, 16, 24);
+		m->u.rsp.info = arg(blk, 40, 24);
+		return true;
+	case P25_OP_U_DE_REG_ACK:	// 6.2.22: reserved 8, WACN 20, system 12, source ID
+		m->kind = P25_TSBK_DE_REG_ACK;
+		m->u.reg.sysid = (uint16_t)arg(blk, 28, 12);
+		m->u.reg.id = arg(blk, 40, 24);
+		m->u.reg.addr = arg(blk, 8, 20);	// (the WACN)
+		return true;
 	case P25_OP_DENY_RSP:
 	case P25_OP_QUE_RSP:
 	case P25_OP_ACK_RSP_FNE:
@@ -307,6 +327,26 @@ void p25_tsbk_make(const p25_tsbk_t *m, uint8_t blk[P25_TSBK_BYTES])
 		arg_put(blk, 24, 16, m->u.aff.tg);
 		arg_put(blk, 40, 24, m->u.aff.dst);
 		break;
+	case P25_TSBK_LOC_RSP:
+		op = P25_OP_LOC_REG_RSP;
+		arg_put(blk, 6, 2, m->u.loc.rv);
+		arg_put(blk, 8, 16, m->u.loc.tg);
+		arg_put(blk, 24, 8, m->u.loc.rfss);
+		arg_put(blk, 32, 8, m->u.loc.site);
+		arg_put(blk, 40, 24, m->u.loc.dst);
+		break;
+	case P25_TSBK_REG_CMD:
+	case P25_TSBK_AFF_Q:
+		op = m->kind == P25_TSBK_REG_CMD ? P25_OP_U_REG_CMD : P25_OP_GRP_AFF_Q;
+		arg_put(blk, 16, 24, m->u.rsp.dst);
+		arg_put(blk, 40, 24, m->u.rsp.info);
+		break;
+	case P25_TSBK_DE_REG_ACK:
+		op = P25_OP_U_DE_REG_ACK;
+		arg_put(blk, 8, 20, m->u.reg.addr);
+		arg_put(blk, 28, 12, m->u.reg.sysid);
+		arg_put(blk, 40, 24, m->u.reg.id);
+		break;
 	case P25_TSBK_DENY:
 	case P25_TSBK_QUEUED:
 	case P25_TSBK_ACK:
@@ -327,7 +367,7 @@ void p25_tsbk_make(const p25_tsbk_t *m, uint8_t blk[P25_TSBK_BYTES])
 	p25_tsbk_seal(blk);
 }
 
-// ── Inbound signaling (layouts in docs/spec/p25-trunking.md 2.1; their argument places are unconfirmed) ──
+// ── Inbound signaling (TIA-102.AABC-E 4.1.1, 6.1; docs/spec/p25-trunking.md 2.1) ──
 void p25_isp_make(const p25_isp_t *m, uint8_t blk[P25_TSBK_BYTES])
 {
 	memset(blk, 0, P25_TSBK_BYTES);
@@ -345,8 +385,19 @@ void p25_isp_make(const p25_isp_t *m, uint8_t blk[P25_TSBK_BYTES])
 		arg_put(blk, 40, 24, m->src);
 		break;
 	case P25_ISP_U_REG_REQ:
+	case P25_ISP_U_DE_REG_REQ:	// (TIA-102.AABC-E 6.1.16, 6.1.17: octet 2 E and capabilities 0, or reserved)
 		arg_put(blk, 8, 20, m->wacn);
 		arg_put(blk, 28, 12, m->sysid);
+		arg_put(blk, 40, 24, m->src);
+		break;
+	case P25_ISP_LOC_REG_REQ:	// 6.1.18.1: E and capabilities, reserved, LRA, group, source
+		arg_put(blk, 16, 8, m->lra);
+		arg_put(blk, 24, 16, m->tg);
+		arg_put(blk, 40, 24, m->src);
+		break;
+	case P25_ISP_GRP_AFF_Q_RSP:	// 6.1.8: E and reserved, announcement group, group, source
+		arg_put(blk, 8, 16, m->ann);
+		arg_put(blk, 24, 16, m->tg);
 		arg_put(blk, 40, 24, m->src);
 		break;
 	default:
@@ -374,8 +425,19 @@ bool p25_isp_parse(const uint8_t blk[P25_TSBK_BYTES], p25_isp_t *m)
 		m->src = arg(blk, 40, 24);
 		break;
 	case P25_ISP_U_REG_REQ:
+	case P25_ISP_U_DE_REG_REQ:
 		m->wacn = arg(blk, 8, 20);
 		m->sysid = (uint16_t)arg(blk, 28, 12);
+		m->src = arg(blk, 40, 24);
+		break;
+	case P25_ISP_LOC_REG_REQ:
+		m->lra = (uint8_t)arg(blk, 16, 8);
+		m->tg = (uint16_t)arg(blk, 24, 16);
+		m->src = arg(blk, 40, 24);
+		break;
+	case P25_ISP_GRP_AFF_Q_RSP:
+		m->ann = (uint16_t)arg(blk, 8, 16);
+		m->tg = (uint16_t)arg(blk, 24, 16);
 		m->src = arg(blk, 40, 24);
 		break;
 	default:

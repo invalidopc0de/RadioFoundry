@@ -133,6 +133,10 @@ typedef struct {
 // broadcast's WACN or system ID, or the RFSS status broadcast's system ID (TIA-102.AABF-D 7.3.16, 7.3.17, 7.3.28:
 // LCO 35, 36 or 41, standard format, not protected). False for another unit or link control, or one undecodable
 bool p25_unit_sys_no_tx(const p25_rx_unit_t *u);
+// The link control of an LDU1 or a TDULC to raw; false for another unit, or one undecodable
+bool p25_unit_lc(const p25_rx_unit_t *u, uint8_t raw[P25_LC_BYTES]);
+// The same test as p25_unit_sys_no_tx on a link control already decoded
+bool p25_lc_sys_no_tx(const uint8_t raw[P25_LC_BYTES]);
 
 typedef struct {
 	uint16_t nac;		// units of another NAC are not ours; P25_NAC_ANY takes all

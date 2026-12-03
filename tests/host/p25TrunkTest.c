@@ -658,6 +658,54 @@ static void testInbound(void)
 	      q.u.rsp.info == 0x000102 && q.u.rsp.dst == OUR_UNIT, "acknowledge response");
 	p25_tsbk_make(&q, c);
 	CHECK(!memcmp(b, c, P25_TSBK_BYTES), "acknowledge response made back");
+
+	// Registration's other messages (TIA-102.AABC-E), by hand. Location registration response (6.2.23): reserved, RV in
+	// bits 1-0; group; RFSS; site; target
+	blk_hand(b, P25_OP_LOC_REG_RSP, 0x00);
+	b[2] = 0x02; b[3] = 0x00; b[4] = 0x64; b[5] = 1; b[6] = 4;
+	b[7] = (uint8_t)(OUR_UNIT >> 16); b[8] = (uint8_t)(OUR_UNIT >> 8); b[9] = (uint8_t)OUR_UNIT;
+	p25_tsbk_seal(b);
+	CHECK(p25_tsbk_parse(b, &q) && q.kind == P25_TSBK_LOC_RSP && q.u.loc.rv == P25_RV_DENY && q.u.loc.tg == 100 &&
+	      q.u.loc.rfss == 1 && q.u.loc.site == 4 && q.u.loc.dst == OUR_UNIT, "location registration response");
+	p25_tsbk_make(&q, c);
+	CHECK(!memcmp(b, c, P25_TSBK_BYTES), "location registration response made back");
+	// Unit registration command (6.2.20) and group affiliation query (6.2.7): reserved 16, target, source
+	blk_hand(b, P25_OP_U_REG_CMD, 0x00);
+	b[4] = 0x01; b[5] = 0x02; b[6] = 0x03; b[7] = 0x0A; b[8] = 0x0B; b[9] = 0x0C;
+	p25_tsbk_seal(b);
+	CHECK(p25_tsbk_parse(b, &q) && q.kind == P25_TSBK_REG_CMD && q.u.rsp.dst == 0x010203 && q.u.rsp.info == 0x0A0B0C,
+	      "unit registration command");
+	p25_tsbk_make(&q, c);
+	CHECK(!memcmp(b, c, P25_TSBK_BYTES), "unit registration command made back");
+	b[0] = P25_OP_GRP_AFF_Q;
+	p25_tsbk_seal(b);
+	CHECK(p25_tsbk_parse(b, &q) && q.kind == P25_TSBK_AFF_Q && q.u.rsp.dst == 0x010203, "group affiliation query");
+	// De-registration acknowledge (6.2.22): reserved, WACN, system, source ID
+	blk_hand(b, P25_OP_U_DE_REG_ACK, 0x00);
+	put(b, 24, 20, WACN);
+	put(b, 44, 12, SYSID);
+	b[7] = (uint8_t)(OUR_UNIT >> 16); b[8] = (uint8_t)(OUR_UNIT >> 8); b[9] = (uint8_t)OUR_UNIT;
+	p25_tsbk_seal(b);
+	CHECK(p25_tsbk_parse(b, &q) && q.kind == P25_TSBK_DE_REG_ACK && q.u.reg.addr == WACN && q.u.reg.sysid == SYSID &&
+	      q.u.reg.id == OUR_UNIT, "de-registration acknowledge");
+
+	// Their inbound side. Location registration request, abbreviated (6.1.18.1): E and capabilities, reserved, LRA,
+	// group, source
+	m = (p25_isp_t){ .opcode = P25_ISP_LOC_REG_REQ, .lra = 7, .tg = 100, .src = 0x123456 };
+	p25_isp_make(&m, b);
+	CHECK(b[0] == (0x80 | 0x2D) && b[2] == 0 && b[3] == 0 && b[4] == 7 && b[5] == 0 && b[6] == 100 && b[7] == 0x12 &&
+	      b[9] == 0x56 && p25_isp_parse(b, &g) && g.lra == 7 && g.tg == 100 && g.src == 0x123456,
+	      "location registration request");
+	// Group affiliation query response (6.1.8): E and reserved, announcement group, group, source
+	m = (p25_isp_t){ .opcode = P25_ISP_GRP_AFF_Q_RSP, .ann = 900, .tg = 100, .src = 0x123456 };
+	p25_isp_make(&m, b);
+	CHECK(b[0] == (0x80 | 0x29) && b[2] == 0 && b[3] == 0x03 && b[4] == 0x84 && b[5] == 0 && b[6] == 100 &&
+	      p25_isp_parse(b, &g) && g.ann == 900 && g.tg == 100 && g.src == 0x123456, "group affiliation query response");
+	// De-registration request (6.1.17): reserved, WACN, system, source ID
+	m = (p25_isp_t){ .opcode = P25_ISP_U_DE_REG_REQ, .wacn = WACN, .sysid = SYSID, .src = 0x123456 };
+	p25_isp_make(&m, b);
+	CHECK(b[0] == (0x80 | 0x2B) && b[2] == 0 && p25_isp_parse(b, &g) && g.wacn == WACN && g.sysid == SYSID &&
+	      g.src == 0x123456, "de-registration request");
 }
 
 static void testFollowHand(void)
@@ -1289,6 +1337,155 @@ static void testRegAnswers(void)
 	cc_alive = false;
 }
 
+// A TDULC whose link control is raw, through the unit entry
+static void unit_tdulc_lc(p25_follow_t *f, const uint8_t lc[P25_LC_BYTES])
+{
+	static uint8_t air[P25_UNIT_BYTES_MAX];
+	p25_rx_unit_t u = { .duid = P25_DUID_TDULC, .nac = unit_nac, .nsyms = P25_TDULC_SYMS, .air = air };
+
+	p25_unit_begin(air, P25_TDULC_SYMS, unit_nac, P25_DUID_TDULC, P25_SS_IDLE);
+	p25_tdulc_put(air, lc);
+	p25_follow_unit(f, &u, now_ms);
+}
+
+// The working IDs registration and affiliation give (TIA-102.AABD-B 6.4.1.2, 6.7): a working unit ID other than the
+// unit ID, used from then on; the announcement group followed. A location registration on another site of the system
+// (6.5), the registration command and the affiliation query on the control channel and on a voice channel (6.4.2,
+// 6.7.3)
+#define WUID		0x00ABCDu
+static void testWorkingIds(void)
+{
+	static const p25_follow_cc_t cc[] = { { .hz = HZ_CC1, .chan = 0x1004, .site = 3 } };
+	static const p25_follow_iden_t iden[P25_FOLLOW_IDENS] = {
+		[1] = { .base_hz = 851006250u, .spacing_hz = 6250, .tx_off_hz = -45000000 } };
+	static p25_follow_t f;
+	p25_follow_cfg_t cfg = { .wacn = WACN, .sysid = SYSID, .nac = NAC, .flags = P25_FOLLOW_TX, .unit_id = OUR_UNIT,
+				 .talk_group = 100, .ncc = 1, .cc = cc, .iden_set = 1u << 1, .iden = iden };
+	p25_tsbk_t a;
+	p25_isp_t m;
+	unsigned n;
+
+	ntunes = nsends = 0;
+	now_ms = 400000;
+	cc_alive = true;
+	p25_follow_begin(&f, &cfg, &ahooks, NULL, now_ms);
+	retune(&f);
+	site_ident(&f, 3);
+	run_ms(&f, 300);
+	CHECK(nsends == 1 && last_isp().opcode == P25_ISP_U_REG_REQ && last_isp().src == OUR_UNIT, "registers with the unit ID");
+	a = (p25_tsbk_t){ .kind = P25_TSBK_REG_RSP, .u.reg = { .rv = P25_RV_ACCEPT, .sysid = SYSID, .id = OUR_UNIT, .addr = WUID } };
+	answer(&f, &a);
+	run_ms(&f, 300);
+	m = last_isp();
+	CHECK(nsends == 2 && m.opcode == P25_ISP_GRP_AFF_REQ && m.src == WUID, "affiliates with the working unit ID (%06x)", m.src);
+	// The answer to the working unit ID; announcement group 900
+	a = (p25_tsbk_t){ .kind = P25_TSBK_AFF_RSP, .u.aff = { .gav = P25_RV_ACCEPT, .ann = 900, .tg = 100, .dst = WUID } };
+	answer(&f, &a);
+	CHECK(view(&f).reg == P25_REG_READY && f.acc.agid == 900, "affiliated, announcement group 900");
+	// A call to the announcement group: followed
+	{
+		uint8_t b[P25_TSBK_BYTES];
+
+		n = ntunes;
+		mk_grant(b, P25_OP_GRP_V_GRANT, 0, 0x100A, 900, 4444);
+		p25_follow_tsbk(&f, b, NAC, now_ms);
+		CHECK(ntunes == n + 1 && view(&f).state == P25_FOLLOW_VOICE && view(&f).tg == 900, "announcement group followed");
+		retune(&f);
+		// A unit registration command in the voice channel's link control (LCO 17: WACN, system, target ID):
+		// registration again, once on the control channel
+		{
+			uint8_t lc[P25_LC_BYTES] = { 0x40 | 17, (uint8_t)(WACN >> 12), (uint8_t)(WACN >> 4),
+						     (uint8_t)((WACN & 0xF) << 4 | SYSID >> 8), (uint8_t)SYSID,
+						     (uint8_t)(WUID >> 16), (uint8_t)(WUID >> 8), (uint8_t)WUID, 0 };
+
+			unit_tdulc_lc(&f, lc);
+		}
+		CHECK(view(&f).reg == P25_REG_IDLE, "registration command on the voice channel: to register again");
+		unit_release(&f);
+		retune(&f);
+		run_ms(&f, 300);
+		m = last_isp();
+		CHECK(nsends == 3 && m.opcode == P25_ISP_U_REG_REQ && m.src == OUR_UNIT, "back on the control channel: registers");
+	}
+	a = (p25_tsbk_t){ .kind = P25_TSBK_REG_RSP, .u.reg = { .rv = P25_RV_ACCEPT, .sysid = SYSID, .id = OUR_UNIT, .addr = WUID } };
+	answer(&f, &a);
+	run_ms(&f, 300);
+	a = (p25_tsbk_t){ .kind = P25_TSBK_AFF_RSP, .u.aff = { .gav = P25_RV_ACCEPT, .ann = 900, .tg = 100, .dst = WUID } };
+	answer(&f, &a);
+	CHECK(view(&f).reg == P25_REG_READY && nsends == 4, "ready again");
+
+	// PTT: the request from the working unit ID, granted to it
+	p25_follow_ptt(&f, true, now_ms);
+	run_ms(&f, 200);
+	m = last_isp();
+	CHECK(nsends == 5 && m.opcode == P25_ISP_GRP_V_REQ && m.src == WUID, "voice request from the working unit ID");
+	{
+		uint8_t b[P25_TSBK_BYTES];
+
+		mk_grant(b, P25_OP_GRP_V_GRANT, 0, 0x100A, 100, WUID);
+		p25_follow_tsbk(&f, b, NAC, now_ms);
+	}
+	CHECK(view(&f).req == P25_REQ_TALK, "granted to the working unit ID");
+	retune(&f);
+	p25_follow_talk_end(&f, now_ms);
+	retune(&f);
+	p25_follow_ptt(&f, false, now_ms);
+	run_ms(&f, 300);
+
+	// The affiliation query: answered with the groups in force; its acknowledgement ends it
+	a = (p25_tsbk_t){ .kind = P25_TSBK_AFF_Q, .u.rsp = { .dst = WUID, .info = 0xFFFFFC } };
+	answer(&f, &a);
+	run_ms(&f, 300);
+	m = last_isp();
+	CHECK(nsends == 6 && m.opcode == P25_ISP_GRP_AFF_Q_RSP && m.tg == 100 && m.ann == 900 && m.src == WUID,
+	      "affiliation query answered: %02x tg %u ann %u", m.opcode, m.tg, m.ann);
+	a = (p25_tsbk_t){ .kind = P25_TSBK_ACK, .u.rsp = { .svc = P25_ISP_GRP_AFF_Q_RSP, .dst = WUID } };
+	answer(&f, &a);
+	run_ms(&f, 3000);
+	CHECK(nsends == 6 && view(&f).reg == P25_REG_READY, "acknowledged: done");
+
+	// Another site of the system in the same LRA: a location registration with the working IDs; accepted
+	cc_alive = false;
+	run_ms(&f, P25_FOLLOW_CC_LOST_MS + 50);
+	retune(&f);
+	site_ident(&f, 4);
+	cc_alive = true;
+	run_ms(&f, 300);
+	m = last_isp();
+	CHECK(nsends == 7 && m.opcode == P25_ISP_LOC_REG_REQ && m.src == WUID && m.tg == 100 && m.lra == 1,
+	      "same LRA: location registration with the working unit ID");
+	a = (p25_tsbk_t){ .kind = P25_TSBK_LOC_RSP, .u.loc = { .rv = P25_RV_ACCEPT, .tg = 100, .rfss = 1, .site = 4, .dst = WUID } };
+	answer(&f, &a);
+	CHECK(view(&f).reg == P25_REG_READY && f.acc.wuid == WUID && f.acc.agid == 900, "location registered: IDs kept");
+	// ... in another LRA: with the unit ID, naming the LRA registered in
+	cc_alive = false;
+	run_ms(&f, P25_FOLLOW_CC_LOST_MS + 50);
+	retune(&f);
+	{
+		uint8_t b[P25_TSBK_BYTES];
+		p25_tsbk_t r = { .kind = P25_TSBK_RFSS, .u.site = { .lra = 2, .sysid = SYSID, .rfss = 1, .site = 5, .ch = 0x1004,
+								     .ssc = 0x70 } };
+
+		mk_net(b, WACN, SYSID);
+		p25_follow_tsbk(&f, b, NAC, now_ms);
+		p25_tsbk_make(&r, b);
+		p25_follow_tsbk(&f, b, NAC, now_ms);
+	}
+	cc_alive = true;
+	run_ms(&f, 300);
+	m = last_isp();
+	CHECK(nsends == 8 && m.opcode == P25_ISP_LOC_REG_REQ && m.src == OUR_UNIT && m.lra == 1,
+	      "another LRA: location registration with the unit ID (%06x lra %u)", m.src, m.lra);
+	// The registration command on the control channel: a full registration
+	a = (p25_tsbk_t){ .kind = P25_TSBK_REG_CMD, .u.rsp = { .dst = WUID, .info = 0xFFFFFC } };
+	answer(&f, &a);
+	run_ms(&f, 300);
+	m = last_isp();
+	CHECK(nsends == 9 && m.opcode == P25_ISP_U_REG_REQ && m.src == OUR_UNIT, "registration command: registers");
+	p25_follow_end(&f);
+	cc_alive = false;
+}
+
 // An answer heard while the request still waits for its turn is not ours: nothing is taken before it went out
 static void hold_request(p25_follow_t *f)
 {
@@ -1637,12 +1834,20 @@ static void testAccess(void)
 	site_ident(&f, 4);
 	cc_alive = true;
 	run_ms(&f, 500);
-	CHECK(view(&f).reg == P25_REG_WAIT && nsends == n + 1 && last_isp().opcode == P25_ISP_U_REG_REQ, "another site: registers");
+	// Another site of the same system: a location registration (TIA-102.AABD-B 6.5), the same LRA: the working IDs
+	m = last_isp();
+	CHECK(view(&f).reg == P25_REG_WAIT && nsends == n + 1 && m.opcode == P25_ISP_LOC_REG_REQ && m.src == OUR_UNIT &&
+	      m.tg == 100 && m.lra == 1, "another site: location registration (%02x)", m.opcode);
 	// Denied there: no talking, no more sends
-	answer_reg(&f, P25_RV_DENY);
+	{
+		p25_tsbk_t lm = { .kind = P25_TSBK_LOC_RSP, .u.loc = { .rv = P25_RV_DENY, .tg = 100, .rfss = 1, .site = 4,
+								       .dst = OUR_UNIT } };
+
+		answer(&f, &lm);
+	}
 	v = view(&f);
-	CHECK(v.reg == P25_REG_DENIED && v.deny_svc == P25_ISP_U_REG_REQ && v.deny_reason == P25_RV_DENY &&
-	      p25_follow_can_talk(&v, cfg.flags) == P25_TALK_NOT_REG, "registration denied");
+	CHECK(v.reg == P25_REG_DENIED && v.deny_svc == P25_ISP_LOC_REG_REQ && v.deny_reason == P25_RV_DENY &&
+	      p25_follow_can_talk(&v, cfg.flags) == P25_TALK_NOT_REG, "location registration denied");
 	n = nsends;
 	p25_follow_ptt(&f, true, now_ms);
 	run_ms(&f, 15000);
@@ -3035,6 +3240,7 @@ int main(void)
 	testAccess();
 	testAccessEarlyAnswers();
 	testRegAnswers();
+	testWorkingIds();
 	testAcceptBadCrc();
 	testWacnBlocked();
 	testWacnExtended();

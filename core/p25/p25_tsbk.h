@@ -34,7 +34,11 @@
 #define P25_OP_QUE_RSP		0x21
 #define P25_OP_DENY_RSP		0x27
 #define P25_OP_GRP_AFF_RSP	0x28
+#define P25_OP_GRP_AFF_Q	0x2A
+#define P25_OP_LOC_REG_RSP	0x2B
 #define P25_OP_U_REG_RSP	0x2C
+#define P25_OP_U_REG_CMD	0x2D
+#define P25_OP_U_DE_REG_ACK	0x2F
 #define P25_OP_SCCB_EXP		0x29
 #define P25_OP_IDEN_UP_TDMA	0x33
 #define P25_OP_IDEN_UP_VU	0x34
@@ -69,6 +73,10 @@ enum {
 	P25_TSBK_DENY,		// deny response: rsp
 	P25_TSBK_QUEUED,	// queued response: rsp
 	P25_TSBK_ACK,		// acknowledge response from the FNE: rsp (info: the source address when aiv and not ex)
+	P25_TSBK_LOC_RSP,	// location registration response: loc
+	P25_TSBK_REG_CMD,	// unit registration command: rsp (dst the target, info the source)
+	P25_TSBK_AFF_Q,		// group affiliation query: rsp (dst the target, info the source)
+	P25_TSBK_DE_REG_ACK,	// de-registration acknowledge: reg (id, sysid; rv 0)
 };
 
 // The answer values of a registration and an affiliation response
@@ -144,6 +152,12 @@ typedef struct {
 			uint32_t id, addr;	// the unit that asked, and the address the system gives it
 		} reg;
 		struct {
+			uint8_t rv;		// P25_RV_*
+			uint16_t tg;		// the group address now
+			uint8_t rfss, site;
+			uint32_t dst;
+		} loc;
+		struct {
 			bool global;
 			uint8_t gav;		// P25_RV_*
 			uint16_t ann, tg;	// the announcement group, the group affiliated
@@ -169,17 +183,22 @@ void p25_tsbk_make(const p25_tsbk_t *m, uint8_t blk[P25_TSBK_BYTES]);
 // Inbound opcodes share numbers with outbound ones of another meaning: they have their own parse
 #define P25_ISP_GRP_V_REQ	0x00	// group voice service request
 #define P25_ISP_GRP_AFF_REQ	0x28	// group affiliation request
+#define P25_ISP_GRP_AFF_Q_RSP	0x29	// group affiliation query response
+#define P25_ISP_U_DE_REG_REQ	0x2B	// de-registration request
 #define P25_ISP_U_REG_REQ	0x2C	// unit registration request
+#define P25_ISP_LOC_REG_REQ	0x2D	// location registration request (the abbreviated form)
 typedef struct {
 	uint8_t opcode, mfid;
-	bool known;		// a layout decoded here (the three above, MFID 0)
+	bool known;		// a layout decoded here (the ones above, MFID 0)
 	uint8_t svc;		// voice request: service options
-	uint32_t wacn;		// registration request
-	uint16_t sysid;		// registration and affiliation requests
-	uint16_t tg;		// voice and affiliation requests
+	uint32_t wacn;		// registration and de-registration requests
+	uint16_t sysid;		// registration, de-registration and affiliation requests
+	uint16_t tg;		// voice, affiliation and location registration requests, the query response's group
+	uint16_t ann;		// the query response's announcement group
+	uint8_t lra;		// location registration request: the LRA where the unit registered before
 	uint32_t src;
 } p25_isp_t;
-// m to a sealed last block; a block back to m (false: not one of the three, or another MFID)
+// m to a sealed last block; a block back to m (false: not one of the ones above, or another MFID)
 void p25_isp_make(const p25_isp_t *m, uint8_t blk[P25_TSBK_BYTES]);
 bool p25_isp_parse(const uint8_t blk[P25_TSBK_BYTES], p25_isp_t *m);
 // The one-block inbound TSDU of blk in unit (status symbols "unknown", as a subscriber sends): its length in symbols
