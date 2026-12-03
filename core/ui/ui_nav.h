@@ -37,7 +37,7 @@ typedef enum {
 	SCR_CONTACT_EDIT,		// the contact editor (CONFIG_CONTACT_EDIT): a new contact, from ui_target
 	SCR_LANGUAGE,			// Settings > Display > Language: every language, those not built dimmed
 	SCR_CP_FOREIGN,			// another firmware's codeplug: what the first edit does with it (ui_svc_codeplug_answer)
-	SCR_APRS_TO,			// destination callsign editor for APRS transmission
+	SCR_TO_TEXT,			// a message's To, typed: a radio ID or an APRS callsign
 	SCR_APRS_STATION,		// a heard station's actions
 	SCR_MESSAGE_TEXT,		// message body editor
 	SCR_MESSAGE_READ,		// a message's whole text, scrolled (the message screen's Full message row)
@@ -53,9 +53,7 @@ typedef enum {
 	SCR_P25_HEARD,			// the calls heard on a P25 channel (Menu > Recent there)
 	SCR_P25_STATION,		// ... one talker's: its talk group, position, when (OK on a row)
 #endif
-#if CONFIG_P25_TEXT
-	SCR_UNIT_ID,			// Messages > New message on a P25 channel: the unit ID to write to (p25-data.md 10)
-#endif
+	SCR_MSG_TO, SCR_MSG_TO_CONTACT,	// a message's To: type, a contact, All call; the contacts to pick from
 	SCR_COUNT
 } ui_scr_t;
 

@@ -47,8 +47,19 @@ The radio keeps DMR and APRS messages in memory. They are lost when the radio tu
 
 ## Sending a message
 
-1. Open the actions for the person or talkgroup. Press **#** on Home for the last caller, or **#** on a contact.
-2. Press **3** (Message).
+One composer sends in every mode. Who it goes to decides how: a radio ID goes on the channel you're on (DMR or P25),
+a callsign goes over APRS.
+
+1. Start it one of these ways:
+   - **Messages > New message**. The radio asks who to send to:
+     - **Type ID or callsign**: digits for a radio ID (it doesn't have to be a contact or a radio you've heard), or a
+       callsign. Typing starts in 123 on a DMR or P25 channel; **#** switches to letters. Press **OK** to keep it.
+     - **Contacts**: pick one.
+     - **All call**: every radio on the channel.
+   - The actions for a person or talkgroup: **#** on Home for the last caller, or **#** on a contact, then **3**
+     (Message).
+   - **OK** on a talker in **Calls heard** (P25), then **Message**.
+2. **To** at the top shows who it goes to. Select it to change that.
 3. Pick a preset ("OK", "On my way", "Call me" or "Can't talk now"), or choose **Write...** to type your own text.
    Press **OK** to send. Presets are sent in the radio's language (Settings > Display > Language).
 
@@ -74,10 +85,9 @@ Messages holds the last 8, received and sent together.
 
 ### Sending over APRS
 
-1. Open **Messages > New APRS message** when APRS is built and your callsign is set. You can also open **Stations heard**,
-   select a station and choose **Message** to fill its callsign.
-2. Select **To callsign** and enter the recipient's callsign, with an optional
-   SSID (for example, `K1ABC-9`). Press **OK** to keep it.
+1. Open **Messages > New message**, choose **Type ID or callsign** and type the callsign, with an optional SSID (for
+   example, `K1ABC-9`). Press **OK** to keep it. You can also open **Stations heard**, select a station and choose
+   **Message** to fill its callsign. Your own callsign must be set.
 3. Choose **Request acknowledgment** and **Include position** if needed, then pick a preset or **Write...** and press
    **OK** to send. Both choices apply only to this message. APRS messages hold up to 67 characters. Presets use the
    radio's language; accented letters are sent without accents to keep the AX.25 text printable. The radio queues
@@ -98,14 +108,9 @@ On a P25 conventional channel (where the radio has it, [feature matrix](../featu
 receives text the way P25 radios of other makes do it (tried with a BK BKR 5000): radio to radio, or to everyone.
 
 - Received messages land in the same **Messages** inbox, with the same banner.
-- **Messages** has two more rows on a P25 conventional channel:
-  - **New message**: type any unit ID (1 to 16777214) and press **OK**. It doesn't need to be a contact or a radio
-    you've heard. The composer opens.
-  - **Message to all**: every radio on the channel ("All call").
-- On **Calls heard**, **OK** on a talker opens its page; its **Message** row writes to it.
-- Send as on DMR from a contact's actions too. A message to a contact or an ID goes to that radio; one to a
-  talkgroup goes to every radio on the channel (P25 text has no talkgroup). A reply to a P25 message goes back over
-  P25.
+- Send as on DMR ([Sending a message](#sending-a-message)): a typed ID, a contact, or All call. A message to an ID
+  goes to that radio; one to a talkgroup or All call goes to every radio on the channel (P25 text has no talkgroup).
+  A reply to a P25 message goes back over P25.
 - The radio says "Sent" once the message is on the air. It can't yet tell you it was delivered.
 - Up to 143 characters. Not on trunked P25 channels.
 

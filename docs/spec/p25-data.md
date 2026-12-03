@@ -241,8 +241,9 @@ and is announced as any message (the banner, the unread count). Other user data 
 
 Sending: Messages on a P25 conventional channel (`ui_svc_msg_on_p25`): a message to a contact or ID goes to that unit
 (type 1), one to a talk group to everyone (type 2: the format has no talk group); a reply to a P25 message goes back
-as one. Where from: Messages > New message (any unit ID, typed on `unit-id`: 1 to 16,777,214), Messages > Message to
-all (`$FFFFFF`), a talker's page on Calls heard (its Message row), a contact's actions. Once on air it is kept in the
+as one. Where from: the shared composer ([ui.md](ui.md)): Messages > New message, To: a typed ID (any unit, 1 to
+16,777,215), a contact, or All call (`$FFFFFF`); a talker's page on Calls heard (its Message row); a contact's
+actions. Once on air it is kept in the
 inbox as sent. The UI task hands it to the radio task (`radio_p25_text_send`, one at a time); packet data sends it as its job
 when free (`p25_data_send_raw`), checking the transmitter as it keys. The result is the data service's
 (`sms_sent_elsewhere`): "Sent" once on air, never "Delivered", or failed (refused, or the channel left before it went).

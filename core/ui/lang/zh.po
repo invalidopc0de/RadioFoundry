@@ -854,7 +854,7 @@ msgctxt "APRS_VALUE_REGION_CUSTOM"
 msgid "Custom"
 msgstr "自定义"
 
-#: core/ui/ui_aprs.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c
 msgctxt "APRS_WHY_NO_CALLSIGN"
 msgid "Set your callsign (the radio name) in qdmr."
 msgstr "请在 qdmr 中设置呼号（电台名）。"
@@ -874,7 +874,7 @@ msgctxt "APRS_WHY_NO_TONES"
 msgid "No APRS tones on this radio; DMR positions work."
 msgstr "本机无 APRS 亚音；DMR 定位可用。"
 
-#: core/ui/ui_aprs.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c
 msgctxt "WHY_APRS_NOT_IN_BUILD"
 msgid "APRS: not in this build"
 msgstr "APRS：本版本无"
@@ -1715,14 +1715,14 @@ msgid "Can't talk now"
 msgstr "暂时不能通话"
 
 #: core/ui/ui_menus.c
-msgctxt "MSG_LABEL_TO_CALLSIGN"
-msgid "To callsign"
-msgstr "发往呼号"
+msgctxt "MSG_TITLE_TO"
+msgid "To"
+msgstr "至"
 
 #: core/ui/ui_menus.c
-msgctxt "MSG_VALUE_ENTER"
-msgid "Enter"
-msgstr "输入"
+msgctxt "MSG_VALUE_CHOOSE"
+msgid "Choose"
+msgstr "选择"
 
 #: core/ui/ui_menus.c
 msgctxt "MSG_ROW_WRITE"
@@ -1745,14 +1745,14 @@ msgid "Sending to "
 msgstr "正在发送至 "
 
 #: core/ui/ui_menus.c
-msgctxt "TEXT_TITLE_CALLSIGN"
-msgid "Callsign"
-msgstr "呼号"
+msgctxt "MSG_WHY_CHOOSE_TO"
+msgid "Choose who to send to"
+msgstr "请选择收件人"
 
 #: core/ui/ui_menus.c
-msgctxt "MSG_TITLE_TO"
-msgid "To"
-msgstr "至"
+msgctxt "MSG_ROW_NEW"
+msgid "New message"
+msgstr "新消息"
 
 #: core/ui/ui_menus.c
 msgctxt "MSG_HINT_COMPOSE"
@@ -1788,21 +1788,6 @@ msgstr "无联系人：请在 qdmr 添加"
 msgctxt "WHY_CONTACTS_NOT_IN_BUILD"
 msgid "Contacts: not in this build"
 msgstr "联系人：本版本无"
-
-#: core/ui/ui_menus.c
-msgctxt "MSG_ROW_NEW"
-msgid "New message"
-msgstr "新消息"
-
-#: core/ui/ui_menus.c
-msgctxt "MSG_ROW_TO_ALL"
-msgid "Message to all"
-msgstr "群发消息"
-
-#: core/ui/ui_menus.c
-msgctxt "MSG_ROW_NEW_APRS"
-msgid "New APRS message"
-msgstr "新 APRS 消息"
 
 #: core/ui/ui_menus.c
 msgctxt "MSG_HINT_LIST"
@@ -2210,11 +2195,6 @@ msgid "Satellite"
 msgstr "卫星"
 
 #: core/ui/ui_menus.c
-msgctxt "MSG_TITLE_UNIT_ID"
-msgid "Unit ID"
-msgstr "单元 ID"
-
-#: core/ui/ui_menus.c
 msgctxt "SATELLITE_TLE_TITLE_LINE1_UPPER"
 msgid "1 ABC"
 msgstr "1 ABC"
@@ -2255,9 +2235,34 @@ msgid "{Back delete  # ABC/123/abc  OK send|Back del  # mode  OK}"
 msgstr "{返回 删除  # ABC/123/abc  OK 发送|返回 删  # 模式  OK}"
 
 #: core/ui/ui_menus.c
-msgctxt "MSG_WHY_UNIT_ID_RANGE"
-msgid "Unit ID: 1 to 16777214"
-msgstr "单元 ID：1 至 16777214"
+msgctxt "MSG_ROW_TYPE_ID"
+msgid "Type ID"
+msgstr "输入 ID"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_ROW_TYPE_ID_CALL"
+msgid "Type ID or callsign"
+msgstr "输入 ID 或呼号"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_ROW_TYPE_CALL"
+msgid "Type callsign"
+msgstr "输入呼号"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_WHY_ID_RANGE"
+msgid "ID: 1 to 16777215"
+msgstr "ID：1 至 16777215"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_WHY_NOT_ID_OR_CALL"
+msgid "Not an ID or callsign"
+msgstr "不是 ID 或呼号"
+
+#: core/ui/ui_menus.c
+msgctxt "HINT_FIND_OK_PICK_BACK"
+msgid "0-9 find  OK pick  Back"
+msgstr "0-9 查找  OK 选  返回"
 
 #: core/ui/ui_menus.c
 msgctxt "CHAN_ROW_NEW_FROM_CURRENT"
@@ -3603,11 +3608,6 @@ msgstr "此联系人"
 msgctxt "CRASH_TITLE_SEND_TO"
 msgid "Send To"
 msgstr "发送至"
-
-#: core/ui/ui_menus.c
-msgctxt "HINT_FIND_OK_PICK_BACK"
-msgid "0-9 find  OK pick  Back"
-msgstr "0-9 查找  OK 选  返回"
 
 #: core/ui/ui_menus.c
 msgctxt "CRASH_TOAST_SENT"

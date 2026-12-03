@@ -435,33 +435,49 @@ static char message_buffer[UI_MSG_TEXT_MAX + 48];
 static char aprs_to[AX25_CALL_LEN + 4];
 static char aprs_compose_to[AX25_CALL_LEN + 4];
 static uint8_t aprs_message_flags;
-static bool aprs_composing;
-#if CONFIG_APRS_AFSK
-static void ui_text_open_to(char *target, uint8_t max);
-#endif
+// Who the composer writes to (ui.md, Messages): one composer for every mode. A radio ID (ui_target: DMR or P25, as
+// the channel is) or an APRS callsign (aprs_to); none yet for a new message
+enum { TO_NONE, TO_ID, TO_CALL };
+enum { COMPOSE_TARGET, COMPOSE_CALL, COMPOSE_NEW };	// the composer's arg: ui_target, aprs_compose_to, nobody yet
+static uint8_t compose_to;
 #if CONFIG_DMR_SMS || CONFIG_APRS_AFSK
 static void ui_text_open_message(bool aprs);
+static void ui_to_open(void);
 #endif
-static bool compose_aprs(void) { return aprs_composing; }
+static bool compose_aprs(void) { return compose_to == TO_CALL; }
 
 void ui_aprs_compose(const char *call)
 {
 	str_copy(aprs_compose_to, sizeof aprs_compose_to, call);
-	ui_push(SCR_COMPOSE, 1);
+	ui_push(SCR_COMPOSE, call[0] != '\0' ? COMPOSE_CALL : COMPOSE_NEW);
+#if CONFIG_DMR_SMS || CONFIG_APRS_AFSK
+	if (call[0] == '\0')
+		ui_push(SCR_MSG_TO, 0);
+#endif
 }
 
-static uint16_t compose_count(void) { return CANNED_N + 1u + (compose_aprs() ? 3u : 0u); }
+// Messages > New message: the composer with nobody yet, and who to on top of it
+static void ui_compose_new(void)
+{
+	ui_aprs_compose("");
+}
+
+// The rows: To, the presets, Write..., and for a callsign APRS's two
+static uint16_t compose_count(void) { return 1u + CANNED_N + 1u + (compose_aprs() ? 2u : 0u); }
 
 static void compose_item(uint16_t i, ui_item_t *it)
 {
-	if (compose_aprs()) {
-		if (i == 0) {
-			str_copy(it->label, sizeof it->label, TR(MSG_LABEL_TO_CALLSIGN, "To callsign"));
-			str_copy(it->value, sizeof it->value, aprs_to[0] ? aprs_to : TR(MSG_VALUE_ENTER, "Enter"));
-			return;
-		}
-		i--;
+	if (i == 0) {
+		str_copy(it->label, sizeof it->label, TR(MSG_TITLE_TO, "To"));
+		if (compose_to == TO_CALL)
+			str_copy(it->value, sizeof it->value, aprs_to);
+		else if (compose_to == TO_ID)
+			ui_sb_target(it->value, sizeof it->value, &ui_target);
+		else
+			str_copy(it->value, sizeof it->value, TR(MSG_VALUE_CHOOSE, "Choose"));
+		return;
 	}
+	i--;
 	if (i < CANNED_N) {
 		sbuf_t b;
 		sb_init(&b, it->label, sizeof it->label);
@@ -519,15 +535,15 @@ static void send_text(const char *text, bool aprs, int reply_index)
 static void compose_select(uint16_t i, bool hold)
 {
 	(void)hold;
-	if (compose_aprs()) {
-		if (i == 0) {
-#if CONFIG_APRS_AFSK
-			ui_text_open_to(aprs_to, sizeof(aprs_to) - 1u);
-#endif
-			return;
-		}
-		i--;
+#if CONFIG_DMR_SMS || CONFIG_APRS_AFSK
+	if (i == 0 || compose_to == TO_NONE) {
+		ui_to_open();
+		if (i != 0)
+			ui_toast(TR(MSG_WHY_CHOOSE_TO, "Choose who to send to"));	// after the push, which clears one
+		return;
 	}
+#endif
+	i--;
 	if (i < CANNED_N) {
 		bool aprs = compose_aprs();
 		send_text(tr(canned[i]), aprs, -1);
@@ -544,19 +560,23 @@ static void compose_select(uint16_t i, bool hold)
 static const char *compose_title(void)
 {
 	static char t[32];
-	if (compose_aprs())
-		str_copy(t, sizeof t, aprs_to[0] ? aprs_to : TR(TEXT_TITLE_CALLSIGN, "Callsign"));
-	else
+	if (compose_to == TO_CALL)
+		str_copy(t, sizeof t, aprs_to);
+	else if (compose_to == TO_ID)
 		ui_sb_target(t, sizeof t, &ui_target);
+	else
+		str_copy(t, sizeof t, TR(MSG_ROW_NEW, "New message"));
 	return t;
 }
 
 static void compose_enter(void)
 {
-	aprs_composing = ui_frame()->arg == 1u;
-	str_copy(aprs_to, sizeof aprs_to, compose_aprs() ? aprs_compose_to : "");
+	uint16_t arg = ui_frame()->arg;
+	compose_to = arg == COMPOSE_CALL ? TO_CALL : arg == COMPOSE_TARGET ? TO_ID : TO_NONE;
+	str_copy(aprs_to, sizeof aprs_to, compose_to == TO_CALL ? aprs_compose_to : "");
 	aprs_compose_to[0] = 0;
 	aprs_message_flags = APRS_MSG_ACK;
+	ui_frame()->focus = compose_to == TO_NONE ? 0u : 1u;	// who to known: the first preset
 }
 
 static const ui_scr_def_t compose_screen = {
@@ -630,7 +650,7 @@ static bool contact_target_raw(uint16_t raw, ui_target_t *t)
 	return true;
 }
 
-#if CONFIG_ZONE_SHARE || CONFIG_CRASH_REPORT	// the lists that use these: Share To, the crash report's Send To
+#if CONFIG_ZONE_SHARE || CONFIG_CRASH_REPORT || CONFIG_DMR_SMS	// the lists that use these: Share To, the crash report's Send To, a message's To
 // Share To's rows: raw rows are the contacts
 static bool contacts_target(uint16_t i, ui_target_t *t)
 {
@@ -660,7 +680,7 @@ static void contact_row(const ui_target_t *tp, ui_item_t *it)
 	}
 }
 
-#if CONFIG_ZONE_SHARE || CONFIG_CRASH_REPORT
+#if CONFIG_ZONE_SHARE || CONFIG_CRASH_REPORT || CONFIG_DMR_SMS
 static void contacts_item(uint16_t i, ui_item_t *it)
 {
 	ui_target_t t;
@@ -790,17 +810,15 @@ static bool aprs_new_available(void)
 #endif
 }
 
-// On a P25 conventional channel, after the messages: New message (any unit ID) and Message to all (p25-data.md 10)
-#if CONFIG_P25_TEXT
-static void ui_unit_id_open(void);
-static uint16_t msgs_p25_rows(void) { return ui_svc_msg_on_p25() ? 2u : 0u; }
-#else
-static uint16_t msgs_p25_rows(void) { return 0; }
-#endif
+// After the messages: New message, for every mode the build can write in (a radio ID, or a callsign over APRS)
+static bool msgs_new_available(void)
+{
+	return (feats() & UI_FEAT_SMS) || aprs_new_available();
+}
 
 static uint16_t msgs_count(void)
 {
-	return ui_svc_msg_count() + ui_svc_aprs_msg_count() + msgs_p25_rows() + (aprs_new_available() ? 1u : 0u);
+	return ui_svc_msg_count() + ui_svc_aprs_msg_count() + (msgs_new_available() ? 1u : 0u);
 }
 
 // Both inboxes are newest first. Merge their small RAM lists by age for the shared Messages screen.
@@ -836,14 +854,8 @@ static void msgs_item(uint16_t i, ui_item_t *it)
 {
 	uint16_t dmr_count = ui_svc_msg_count();
 	uint16_t aprs_count = ui_svc_aprs_msg_count();
-	uint16_t p25 = msgs_p25_rows();
-	if (p25 && i >= dmr_count + aprs_count && i < dmr_count + aprs_count + p25) {
-		str_copy(it->label, sizeof it->label, i == dmr_count + aprs_count ? TR(MSG_ROW_NEW, "New message") :
-			 TR(MSG_ROW_TO_ALL, "Message to all"));
-		return;
-	}
-	if (aprs_new_available() && i == dmr_count + aprs_count + p25) {
-		str_copy(it->label, sizeof it->label, TR(MSG_ROW_NEW_APRS, "New APRS message"));
+	if (msgs_new_available() && i == dmr_count + aprs_count) {
+		str_copy(it->label, sizeof it->label, TR(MSG_ROW_NEW, "New message"));
 		return;
 	}
 	bool aprs;
@@ -887,23 +899,8 @@ static void msgs_item(uint16_t i, ui_item_t *it)
 static void msgs_select(uint16_t i, bool hold)
 {
 	(void)hold;
-	uint16_t first = ui_svc_msg_count() + ui_svc_aprs_msg_count();
-	uint16_t p25 = msgs_p25_rows();
-#if CONFIG_P25_TEXT
-	if (p25 && i == first) {
-		ui_unit_id_open();
-		return;
-	}
-	if (p25 && i == first + 1u) {
-		memset(&ui_target, 0, sizeof ui_target);
-		ui_target.id = 0xFFFFFFu;	// everyone (P25_LLID_ALL): "All call"
-		ui_target.group = true;
-		ui_push(SCR_COMPOSE, 0);
-		return;
-	}
-#endif
-	if (aprs_new_available() && i == first + p25)
-		ui_aprs_compose("");
+	if (msgs_new_available() && i == ui_svc_msg_count() + ui_svc_aprs_msg_count())
+		ui_compose_new();
 	else {
 		bool aprs;
 		uint16_t index;
@@ -2458,12 +2455,9 @@ static uint8_t text_mode;
 #if CONFIG_SATELLITE_TLE
 static uint8_t satellite_text_line;
 #endif
-enum { TEXT_NAME, TEXT_MESSAGE, TEXT_CALLSIGN,
+enum { TEXT_NAME, TEXT_MESSAGE, TEXT_TO,
 #if CONFIG_SATELLITE_TLE
 	TEXT_SATELLITE,
-#endif
-#if CONFIG_P25_TEXT
-	TEXT_UNIT,
 #endif
 	TEXT_PREFIXES };
 static uint8_t text_prefix;
@@ -2483,7 +2477,7 @@ static void text_open(char *target, uint8_t max, uint8_t screen)
 		(max < CODEPLUG_NAME_LEN ? max : CODEPLUG_NAME_LEN);
 #endif
 	text_prefix = screen == SCR_MESSAGE_TEXT ? TEXT_MESSAGE :
-		screen == SCR_APRS_TO ? TEXT_CALLSIGN : TEXT_NAME;
+		screen == SCR_TO_TEXT ? TEXT_TO : TEXT_NAME;
 #if CONFIG_SATELLITE_TLE
 	if (screen == SCR_SATELLITE_TEXT)
 		text_prefix = TEXT_SATELLITE;
@@ -2516,9 +2510,6 @@ void ui_menus_satellite_text(char *target, uint8_t line, void (*done)(void))
 	text_open(target, SATELLITE_TLE_LINE_LENGTH, SCR_SATELLITE_TEXT);
 	text_done = done;
 }
-#endif
-#if CONFIG_APRS_AFSK
-static void ui_text_open_to(char *target, uint8_t max) { text_open(target, max, SCR_APRS_TO); }
 #endif
 
 static void text_enter(void)
@@ -2568,12 +2559,9 @@ static void text_draw(void)
 {
 	static const tr_id_t prefixes[TEXT_PREFIXES] = {
 		[TEXT_NAME] = TRN(LABEL_NAME, "Name"), [TEXT_MESSAGE] = TRN(WORD_MESSAGE, "Message"),
-		[TEXT_CALLSIGN] = TRN(TEXT_TITLE_CALLSIGN, "Callsign"),
+		[TEXT_TO] = TRN(MSG_TITLE_TO, "To"),
 #if CONFIG_SATELLITE_TLE
 		[TEXT_SATELLITE] = TRN(SATELLITE_2, "Satellite"),
-#endif
-#if CONFIG_P25_TEXT
-		[TEXT_UNIT] = TRN(MSG_TITLE_UNIT_ID, "Unit ID"),
 #endif
 	};
 	static const char *const modes[TEXT_MODES] = { "ABC", "123", "abc" };
@@ -2734,53 +2722,193 @@ static const ui_scr_def_t satellite_text_screen = {
 };
 #endif
 
-#if CONFIG_APRS_AFSK
-static const ui_scr_def_t aprs_to_screen = {
-	.name = "aprs-to", .flags = 0, .key = text_key_fn, .enter = text_enter, .draw = text_draw,
-};
+#if CONFIG_DMR_SMS || CONFIG_APRS_AFSK
+// ======================= To: who the composer writes to (ui.md, Messages) =======================
+// One chooser for every mode: type an ID or a callsign (digits: a radio on this channel's air, DMR or P25; letters: a
+// station over APRS), a contact, or All call
+static char to_buf[AX25_CALL_LEN + 4];
+enum { MT_TYPE, MT_CONTACTS, MT_ALL, MT_ROWS };
+
+static bool to_ids(void) { return (feats() & UI_FEAT_SMS) != 0; }
+
+static uint8_t to_rows(uint8_t r[MT_ROWS])
+{
+	uint8_t n = 0;
+	r[n++] = MT_TYPE;
+#if CONFIG_DMR_SMS
+	if (to_ids()) {
+		r[n++] = MT_CONTACTS;
+		r[n++] = MT_ALL;
+	}
 #endif
+	return n;
+}
 
-#if CONFIG_P25_TEXT
-// Messages > New message on a P25 channel: any unit ID, typed (p25-data.md 10). Starts in 123
-static char unit_id_buf[9];
+static uint16_t to_count(void)
+{
+	uint8_t r[MT_ROWS];
+	return to_rows(r);
+}
 
-static void unit_id_kept(void)
+static void to_item(uint16_t i, ui_item_t *it)
+{
+	uint8_t r[MT_ROWS];
+	if (i >= to_rows(r))
+		return;
+	switch (r[i]) {
+	case MT_TYPE:
+		str_copy(it->label, sizeof it->label, !aprs_new_available() ? TR(MSG_ROW_TYPE_ID, "Type ID") :
+			 to_ids() ? TR(MSG_ROW_TYPE_ID_CALL, "Type ID or callsign") :
+			 TR(MSG_ROW_TYPE_CALL, "Type callsign"));
+		break;
+	case MT_CONTACTS:
+		str_copy(it->label, sizeof it->label, TR(TITLE_CONTACTS, "Contacts"));
+		break;
+	default:
+		str_copy(it->label, sizeof it->label, TR(VALUE_ALL_CALL, "All call"));
+		break;
+	}
+}
+
+// Back on the composer with who to: its first preset
+static void to_chosen(uint8_t to)
+{
+	compose_to = to;
+	aprs_message_flags = APRS_MSG_ACK;
+	while (ui_frame()->scr != SCR_COMPOSE)
+		ui_pop();
+	ui_frame()->focus = 1;
+}
+
+// The text kept: all digits a radio ID, else a callsign (letters, digits, a dash)
+static void to_kept(void)
 {
 	uint32_t id = 0;
-	bool ok = unit_id_buf[0] != '\0';
-	for (const char *p = unit_id_buf; *p != '\0'; p++) {
-		if (*p < '0' || *p > '9') {
-			ok = false;
-			break;
+	bool digits = to_buf[0] != '\0', letter = false, bad = false;
+	for (const char *p = to_buf; *p != '\0'; p++) {
+		char c = *p;
+		if (c >= '0' && c <= '9') {
+			if (id <= 0xFFFFFFu)
+				id = id * 10u + (uint32_t)(c - '0');
+		} else if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
+			letter = true;
+			digits = false;
+		} else if (c == '-') {
+			digits = false;
+		} else {
+			bad = true;
 		}
-		id = id * 10u + (uint32_t)(*p - '0');
 	}
-	if (!ok || id == 0 || id >= 0xFFFFFFu) {
-		ui_toast(TR(MSG_WHY_UNIT_ID_RANGE, "Unit ID: 1 to 16777214"));
+	if (digits) {
+		if (!to_ids() || id == 0 || id > 0xFFFFFFu) {
+			ui_toast(to_ids() ? TR(MSG_WHY_ID_RANGE, "ID: 1 to 16777215") :
+				 TR(WHY_MESSAGES_NOT_IN_BUILD, "Messages: not in this build"));
+			return;
+		}
+		memset(&ui_target, 0, sizeof ui_target);
+		ui_target.id = id;
+		ui_target.group = id == 0xFFFFFFu;	// All call
+		to_chosen(TO_ID);
 		return;
 	}
-	memset(&ui_target, 0, sizeof ui_target);
-	ui_target.id = id;
-	ui_push(SCR_COMPOSE, 0);
+	if (bad || !letter) {
+		ui_toast(TR(MSG_WHY_NOT_ID_OR_CALL, "Not an ID or callsign"));
+		return;
+	}
+	if (!aprs_new_available()) {
+		ui_toast(CONFIG_APRS_AFSK ? TR(APRS_WHY_NO_CALLSIGN, "Set your callsign (the radio name) in qdmr.") :
+			 TR(WHY_APRS_NOT_IN_BUILD, "APRS: not in this build"));
+		return;
+	}
+	size_t k = 0;
+	for (const char *p = to_buf; *p != '\0' && k + 1 < sizeof aprs_to; p++)
+		aprs_to[k++] = (*p >= 'a' && *p <= 'z') ? (char)(*p - 'a' + 'A') : *p;
+	aprs_to[k] = '\0';
+	to_chosen(TO_CALL);
 }
 
-static void unit_id_enter(void)
+// Typing starts in 123 where an ID is likely (a DMR or P25 channel that sends text), else ABC
+static void to_text_enter(void)
 {
 	text_enter();
-	text_mode = TEXT_DIGITS;
+	const radio_view_t *v = ui_view();
+	text_mode = to_ids() && (v->ch.mode == RADIO_MODE_DMR || ui_svc_msg_on_p25() || !aprs_new_available()) ?
+		TEXT_DIGITS : TEXT_UPPER;
 }
 
-static void ui_unit_id_open(void)
+static void to_select(uint16_t i, bool hold)
 {
-	unit_id_buf[0] = '\0';
-	text_open(unit_id_buf, sizeof unit_id_buf - 1u, SCR_UNIT_ID);
-	text_done = unit_id_kept;
-	text_prefix = TEXT_UNIT;
+	uint8_t r[MT_ROWS];
+	(void)hold;
+	if (i >= to_rows(r))
+		return;
+	switch (r[i]) {
+	case MT_TYPE:
+		to_buf[0] = '\0';
+		if (compose_to == TO_CALL) {
+			str_copy(to_buf, sizeof to_buf, aprs_to);
+		} else if (compose_to == TO_ID && !ui_target.group) {
+			sbuf_t b;
+			sb_init(&b, to_buf, sizeof to_buf);
+			sb_u32(&b, ui_target.id, 1);
+		}
+		text_open(to_buf, sizeof to_buf - 1u, SCR_TO_TEXT);
+		text_done = to_kept;
+		break;
+#if CONFIG_DMR_SMS
+	case MT_CONTACTS:
+		ui_push(SCR_MSG_TO_CONTACT, 0);
+		break;
+#endif
+	case MT_ALL:
+		memset(&ui_target, 0, sizeof ui_target);
+		ui_target.id = 0xFFFFFFu;
+		ui_target.group = true;
+		to_chosen(TO_ID);
+		break;
+	default:
+		break;
+	}
 }
 
-static const ui_scr_def_t unit_id_screen = {
-	.name = "unit-id", .flags = 0, .key = text_key_fn, .enter = unit_id_enter, .draw = text_draw,
+static void ui_to_open(void)
+{
+	ui_push(SCR_MSG_TO, 0);
+}
+
+static const ui_scr_def_t to_screen = {
+	.name = "msg-to", .flags = SF_LIST | SF_FIELD, .prefix = TRN(MSG_TITLE_TO, "To"),
+	.hint = TRN(HINT_OK_CHOOSE_BACK, "OK choose  Back"),
+	.count = to_count, .item = to_item, .select = to_select,
 };
+
+static const ui_scr_def_t to_text_screen = {
+	.name = "to-text", .flags = 0, .key = text_key_fn, .enter = to_text_enter, .draw = text_draw,
+};
+
+#if CONFIG_DMR_SMS
+// To > Contacts: the codeplug's contacts, private or group (type to find, as Contacts)
+static void to_contact_select(uint16_t i, bool hold)
+{
+	ui_target_t t;
+	(void)hold;
+	if (!contacts_target(i, &t))
+		return;
+	ui_target = t;
+	to_chosen(TO_ID);
+}
+
+static void to_contact_raw_each(ui_raw_fn fn, void *ctx, bool labels) { (void)labels; contacts_rows(0, fn, ctx, true); }
+
+static const ui_scr_def_t to_contact_screen = {
+	.name = "msg-to-contact", .flags = SF_LIST | SF_FILTER, .prefix = TRN(TITLE_CONTACTS, "Contacts"),
+	.hint = TRN(HINT_FIND_OK_PICK_BACK, "0-9 find  OK pick  Back"),
+	.empty = TRN(EMPTY_NO_CONTACTS_USE_QDMR, "No contacts: add them in qdmr"),
+	.count = ui_filter_count, .item = contacts_item, .select = to_contact_select,
+	.filter = &(const ui_filter_def_t){ .raw_count = contacts_raw_count, .raw_label = contacts_raw_label,
+		.raw_each = to_contact_raw_each },
+};
+#endif
 #endif
 
 #if CONFIG_DMR_SMS || CONFIG_APRS_AFSK
@@ -8656,14 +8784,14 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 #if CONFIG_UI_SETTINGS && CONFIG_SIG_TONES
 	[SCR_SIG_CHAIN] = &sc_screen,
 #endif
-#if CONFIG_APRS_AFSK
-	[SCR_APRS_TO] = &aprs_to_screen,
+#if CONFIG_DMR_SMS || CONFIG_APRS_AFSK
+	[SCR_TO_TEXT] = &to_text_screen, [SCR_MSG_TO] = &to_screen,
+#endif
+#if CONFIG_DMR_SMS
+	[SCR_MSG_TO_CONTACT] = &to_contact_screen,
 #endif
 #if CONFIG_DMR_SMS || CONFIG_APRS_AFSK
 	[SCR_MESSAGE_TEXT] = &message_text_screen,
-#endif
-#if CONFIG_P25_TEXT
-	[SCR_UNIT_ID] = &unit_id_screen,
 #endif
 #if CONFIG_CHANNEL_LIST
 	[SCR_CHANNELS] = &chlist_screen, [SCR_CHANNEL] = &chinfo_screen,

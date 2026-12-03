@@ -123,8 +123,9 @@ with the DMR backend alone.
   or fixed source. Its text counts toward the 67-character limit; a message that cannot fit is refused.
   The send API accepts printable ASCII text and rejects control bytes. An incoming `rej` stops retries without
   reporting the message as acknowledged.
-- Messages > New APRS message appears when APRS is built and our callsign is set. A station in Stations heard has a
-  Message action that fills its callsign. The composer asks for an AX.25 callsign with optional SSID, then sends a
+- Messages > New message, To > Type ID or callsign: letters make an APRS callsign (the shared composer,
+  [ui.md](ui.md)); APRS needs our callsign set. A station in Stations heard has a Message action that fills its
+  callsign. The composer takes an AX.25 callsign with optional SSID, uppercased, then sends a
   localized preset or typed text through `aprs_send_message`. Presets fold accented letters to printable ASCII; typed
   text holds at most 67 characters. The callsign editor holds at most nine characters (six for the call, a hyphen and
   up to two for the SSID). Received APRS messages appear in Messages; replies use APRS. DMR replies use DMR, and

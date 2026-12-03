@@ -758,7 +758,14 @@ HIL: `tests/hil/test_ui.py` (`tests/hil/README.md`) replays the main sequences o
   range. Only key slot 1 is reachable from the menu.
 - Switching USB to network has no confirmation (P7: reversible); the info page says what stops and how to get back.
 - A failed message isn't kept for a retry: the banner says "Not delivered: send it again".
-- Compose offers canned texts only ("OK", "On my way", "Call me", "Can't talk now"), sent in the language in use (2.5); free text is dimmed.
+- One composer for every mode (`compose`): **To**, the presets ("OK", "On my way", "Call me", "Can't talk now", sent in
+  the language in use, 2.5), **Write...**, and for a callsign APRS's Request acknowledgment and Include position. It
+  opens on the first preset when who to is known (a contact's actions, a reply, Calls heard, a station heard) and on
+  **To** for Messages > New message, with the chooser (`msg-to`) on top. The chooser: Type ID or callsign
+  (`to-text`, in 123 on a DMR or P25 channel: all digits are a radio ID sent on the channel's air, DMR or P25; letters
+  a callsign sent over APRS), Contacts (`msg-to-contact`) and All call. A row needing an air the build lacks is left
+  out ("Type ID" or "Type callsign"). A preset picked before To opens the chooser. The air a message goes on is
+  `ui_svc_msg_send`'s choice, never a screen's.
 - Deleting a message has no undo (`sms_inbox_delete` removes it from the RAM inbox).
 - Save to channel and the permanent talk target write the codeplug as a storage job on the housekeeping task, so the
   UI no longer stalls for the flash write. A permanent target must be a stored contact: a typed ID is set for now at
