@@ -529,7 +529,7 @@ static void mk_grant(uint8_t b[P25_TSBK_BYTES], uint8_t op, uint8_t svc, uint16_
 }
 static void mk_sccb(uint8_t b[P25_TSBK_BYTES], uint16_t ch)
 {
-	p25_tsbk_t m = { .kind = P25_TSBK_SCCB, .u.sccb = { .rfss = 1, .site = 3, .ch = { ch, 0 } } };
+	p25_tsbk_t m = { .kind = P25_TSBK_SCCB, .u.sccb = { .rfss = 1, .site = 3, .ch = { ch, 0 }, .ssc = { 0x70, 0 } } };
 
 	p25_tsbk_make(&m, b);
 }
@@ -539,10 +539,11 @@ static void retune(p25_follow_t *f)
 	tune_pending = false;
 	p25_follow_retuned(f, now_ms);
 }
+static uint16_t unit_nac = NAC;	// the NAC of the voice units unit_duid and unit_release make
 static void unit_duid(p25_follow_t *f, uint8_t duid)
 {
 	static uint8_t air[P25_UNIT_BYTES_MAX];
-	p25_rx_unit_t u = { .duid = duid, .nac = NAC, .nsyms = P25_LDU_SYMS, .air = air };
+	p25_rx_unit_t u = { .duid = duid, .nac = unit_nac, .nsyms = P25_LDU_SYMS, .air = air };
 
 	p25_follow_unit(f, &u, now_ms);
 }
@@ -552,9 +553,9 @@ static void unit_release(p25_follow_t *f)
 {
 	static uint8_t air[P25_UNIT_BYTES_MAX];
 	static const uint8_t lc[P25_LC_BYTES] = { 0x4F };
-	p25_rx_unit_t u = { .duid = P25_DUID_TDULC, .nac = NAC, .nsyms = P25_TDULC_SYMS, .air = air };
+	p25_rx_unit_t u = { .duid = P25_DUID_TDULC, .nac = unit_nac, .nsyms = P25_TDULC_SYMS, .air = air };
 
-	p25_unit_begin(air, P25_TDULC_SYMS, NAC, P25_DUID_TDULC, P25_SS_IDLE);
+	p25_unit_begin(air, P25_TDULC_SYMS, unit_nac, P25_DUID_TDULC, P25_SS_IDLE);
 	p25_tdulc_put(air, lc);
 	p25_follow_unit(f, &u, now_ms);
 }
@@ -1010,6 +1011,139 @@ static void testFollowHeard(void)
 	p25_follow_end(&f);
 }
 
+static void answer_nac(p25_follow_t *f, const p25_tsbk_t *m, uint16_t nac);
+
+// A call's fields as the voice channel's call layer gives them
+static void call_lc(p25_follow_t *f, uint16_t nac, uint8_t lcf, uint16_t tg, uint32_t src, uint32_t dst)
+{
+	p25_call_t c = { .nac = nac, .have_lc = true, .algid = P25_ALGID_CLEAR,
+			 .lc = { .lcf = lcf, .tgid = tg, .src = src, .dst = dst } };
+
+	p25_follow_call(f, &c, now_ms);
+}
+
+// TIA-102.AABD-B on the receive side: the NAC the control channel was acquired on is the site's (3.8); learned control
+// channels go when their service class is $00, and an adjacent conventional channel or failed site is not one (5.1,
+// AABC-E 6.2.2); the voice channel is left when its link control gives it to another call (3.5.1, table 3-1)
+static void testFollowRules(void)
+{
+	static const p25_follow_cc_t cc[] = { { .hz = HZ_CC1, .site = 3 } };
+	static const p25_follow_iden_t iden[P25_FOLLOW_IDENS] = { [1] = { .base_hz = 851006250u, .spacing_hz = 6250 } };
+	static p25_follow_t f;
+	p25_follow_cfg_t cfg = { .wacn = P25_FOLLOW_WACN_ANY, .sysid = P25_FOLLOW_SYSID_ANY, .nac = P25_NAC_ANY,
+				 .unit_id = OUR_UNIT, .talk_group = 100, .ncc = 1, .cc = cc, .iden_set = 1u << 1, .iden = iden };
+	uint8_t b[P25_TSBK_BYTES];
+	p25_follow_view_t v;
+	unsigned n;
+
+	ntunes = 0;
+	now_ms = 300000;
+	unit_nac = 0x5A5;
+	p25_follow_begin(&f, &cfg, &fhooks, NULL, now_ms);
+	retune(&f);
+	mk_net(b, WACN, SYSID);
+	p25_follow_tsbk(&f, b, 0x5A5, now_ms);
+	CHECK(view(&f).state == P25_FOLLOW_CONTROL && view(&f).nac == 0x5A5, "any NAC: held on the first one heard");
+
+	// Another NAC's grant on the control channel: another system's, not followed
+	n = ntunes;
+	mk_grant(b, P25_OP_GRP_V_GRANT, 0, 0x100A, 100, 4444);
+	p25_follow_tsbk(&f, b, 0x293, now_ms);
+	v = view(&f);
+	CHECK(ntunes == n && v.state == P25_FOLLOW_CONTROL && v.wrong_sys == 1 && v.grants == 0, "another NAC's grant ignored");
+	// ... and its blocks don't keep the channel: lost after the loss time with only them (then, with any NAC
+	// configured, the other system may be held: a new acquisition)
+	n = view(&f).cc_lost;
+	for (unsigned k = 0; k < (P25_FOLLOW_CC_LOST_MS + 200) / 100 && view(&f).cc_lost == n; k++) {
+		mk_net(b, WACN, SYSID);
+		p25_follow_tsbk(&f, b, 0x293, now_ms);
+		run_ms(&f, 100);
+	}
+	CHECK(view(&f).cc_lost == n + 1, "only another NAC heard: the control channel lost");
+	p25_follow_end(&f);
+	p25_follow_begin(&f, &cfg, &fhooks, NULL, now_ms);
+	retune(&f);
+	mk_net(b, WACN, SYSID);
+	p25_follow_tsbk(&f, b, 0x5A5, now_ms);
+
+	// Learned control channels: an adjacent conventional channel and a failed site are not learned; class $00 forgets
+	{
+		p25_tsbk_t m = { .kind = P25_TSBK_ADJ, .u.site = { .lra = 1, .flags = 0x8 /* C */, .sysid = SYSID, .rfss = 1,
+								     .site = 4, .ch = 0x1010, .ssc = 0x70 } };
+
+		answer_nac(&f, &m, 0x5A5);
+		m.u.site.flags = 0x4;	// F
+		answer_nac(&f, &m, 0x5A5);
+		CHECK(view(&f).learned == 0, "adjacent conventional channel, failed site: not learned");
+		m.u.site.flags = 0x2;	// V
+		answer_nac(&f, &m, 0x5A5);
+		CHECK(view(&f).learned == 1, "a valid adjacent site learned");
+		m = (p25_tsbk_t){ .kind = P25_TSBK_SCCB, .u.sccb = { .rfss = 1, .site = 3, .ch = { 0x1006, 0 }, .ssc = { 0x70, 0 } } };
+		answer_nac(&f, &m, 0x5A5);
+		CHECK(view(&f).learned == 2, "a secondary learned");
+		m.u.sccb.ssc[0] = 0;
+		answer_nac(&f, &m, 0x5A5);
+		CHECK(view(&f).learned == 1 && f.learn[0] == 0x1010, "class $00: the secondary forgotten");
+	}
+
+	// A group call followed: another NAC's units on the voice channel don't end or keep it
+	mk_grant(b, P25_OP_GRP_V_GRANT, 0, 0x100A, 100, 4444);
+	p25_follow_tsbk(&f, b, 0x5A5, now_ms);
+	retune(&f);
+	CHECK(view(&f).state == P25_FOLLOW_VOICE && view(&f).tg == 100, "group call followed");
+	unit_nac = 0x293;
+	unit_release(&f);
+	CHECK(view(&f).state == P25_FOLLOW_VOICE, "another NAC's release: not this call's");
+	call_lc(&f, 0x293, P25_LCF_GROUP, 300, 1, 0);
+	CHECK(view(&f).state == P25_FOLLOW_VOICE, "another NAC's link control: not this call's");
+	unit_nac = 0x5A5;
+	call_lc(&f, 0x5A5, P25_LCF_GROUP, 0, 0, 0);
+	CHECK(view(&f).state == P25_FOLLOW_VOICE, "talk group 0: no reason to leave");
+	call_lc(&f, 0x5A5, P25_LCF_UNIT, 0, 4444, 5555);
+	CHECK(view(&f).state == P25_FOLLOW_CONTROL && view(&f).wrong_call == 1, "a unit to unit call there: left");
+	retune(&f);
+
+	// A unit to unit call to us followed (table 3-1, we are SU2, the caller SU1 = 4444)
+	run_ms(&f, P25_FOLLOW_REJOIN_MS + 10);
+	{
+		p25_tsbk_t m = { .kind = P25_TSBK_GRANT, .opcode = P25_OP_UU_V_GRANT,
+				 .u.grant = { .unit = true, .ch = 0x100B, .dst = OUR_UNIT, .src = 4444, .ch_r = P25_CH_NONE } };
+
+		answer_nac(&f, &m, 0x5A5);
+	}
+	retune(&f);
+	CHECK(view(&f).state == P25_FOLLOW_VOICE && view(&f).unit_call, "unit to unit call followed");
+	call_lc(&f, 0x5A5, P25_LCF_UNIT, 0, 4444, 0);	// SU1, no unit: stay
+	call_lc(&f, 0x5A5, P25_LCF_UNIT, 0, OUR_UNIT, 7777);	// SU2, SU3: we stay
+	CHECK(view(&f).state == P25_FOLLOW_VOICE, "our unit or the caller with no other: stay");
+	call_lc(&f, 0x5A5, P25_LCF_UNIT, 0, 4444, 7777);	// SU1, SU3: SU2 leaves
+	CHECK(view(&f).state == P25_FOLLOW_CONTROL, "the caller with another unit: left");
+	retune(&f);
+	run_ms(&f, P25_FOLLOW_REJOIN_MS + 10);
+	{
+		p25_tsbk_t m = { .kind = P25_TSBK_GRANT, .opcode = P25_OP_UU_V_GRANT,
+				 .u.grant = { .unit = true, .ch = 0x100B, .dst = OUR_UNIT, .src = 4444, .ch_r = P25_CH_NONE } };
+
+		answer_nac(&f, &m, 0x5A5);
+	}
+	retune(&f);
+	call_lc(&f, 0x5A5, P25_LCF_UNIT, 0, 0, 0);	// no unit, no unit: leave
+	CHECK(view(&f).state == P25_FOLLOW_CONTROL, "no unit named: left");
+	retune(&f);
+	run_ms(&f, P25_FOLLOW_REJOIN_MS + 10);
+	{
+		p25_tsbk_t m = { .kind = P25_TSBK_GRANT, .opcode = P25_OP_UU_V_GRANT,
+				 .u.grant = { .unit = true, .ch = 0x100B, .dst = OUR_UNIT, .src = 4444, .ch_r = P25_CH_NONE } };
+
+		answer_nac(&f, &m, 0x5A5);
+	}
+	retune(&f);
+	call_lc(&f, 0x5A5, P25_LCF_GROUP, 100, 1, 0);	// a group call there: another service
+	CHECK(view(&f).state == P25_FOLLOW_CONTROL, "a group's call on the unit to unit channel: left");
+	p25_follow_end(&f);
+	unit_nac = NAC;
+}
+
 // Hold, a plan only, programmed identifiers and control channels by number, any system
 // ── The transmit side: registration, affiliation, voice requests ──
 static struct { uint32_t hz, at; uint8_t blk[P25_TSBK_BYTES]; } sends[64];
@@ -1044,6 +1178,13 @@ static void answer(p25_follow_t *f, const p25_tsbk_t *m)
 
 	p25_tsbk_make(m, b);
 	p25_follow_tsbk(f, b, NAC, now_ms);
+}
+static void answer_nac(p25_follow_t *f, const p25_tsbk_t *m, uint16_t nac)
+{
+	uint8_t b[P25_TSBK_BYTES];
+
+	p25_tsbk_make(m, b);
+	p25_follow_tsbk(f, b, nac, now_ms);
 }
 static void answer_reg(p25_follow_t *f, uint8_t rv)
 {
@@ -2036,6 +2177,7 @@ static void testFollowOptions(void)
 	idens[1] = (p25_follow_iden_t){ .base_hz = 851006250, .spacing_hz = 6250 };
 	ntunes = 0;
 	now_ms = 0;
+	unit_nac = 0x5A5;	// the site's: its voice channels carry it too (TIA-102.AABD-B 3.8)
 	p25_follow_begin(&f, &cfg, &fhooks, NULL, now_ms);
 	CHECK(ntunes == 1 && tunes[0].hz == HZ_CC1, "control channel by number: %u", tunes[0].hz);
 	retune(&f);
@@ -2086,6 +2228,7 @@ static void testFollowOptions(void)
 	run_ms(&f, 500);
 	CHECK(view(&f).state == P25_FOLLOW_CONTROL, "the longest call ends");
 	p25_follow_end(&f);
+	unit_nac = NAC;
 }
 
 // Random input: never a crash, never a tune to nothing
@@ -2886,6 +3029,7 @@ int main(void)
 	testBlocks();
 	testChannels();
 	testFollowHand();
+	testFollowRules();
 	testFollowHeard();
 	testFollowOptions();
 	testAccess();

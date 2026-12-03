@@ -555,6 +555,7 @@ static int cmd_cc(const char *out_path, const char *exp_path, const opts_t *o)
 				m.u.sccb.rfss = rfss;
 				m.u.sccb.site = site;
 				m.u.sccb.ch[0] = (uint16_t)(ch + 1);
+				m.u.sccb.ssc[0] = 0x70;	// a valid class: $00 would delete the record (TIA-102.AABD-B 5.1)
 				break;
 			}
 			p25_tsbk_make(&m, b[k++]);

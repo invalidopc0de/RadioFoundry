@@ -18,6 +18,10 @@ _Static_assert(sizeof(p25_follow_t) <= 480, "the trunking follower grew past its
 
 #define NO_OP		0xFF	// acc.pend: nothing waiting
 
+// An adjacent status broadcast's flags (the 4 bits ahead of the system ID, TIA-102.AABC-E 6.2.2)
+#define ADJ_C		0x08	// the adjacent "site" is a conventional channel
+#define ADJ_F		0x04	// the site is failed
+
 enum { PH_DWELL, PH_IDENT, PH_BACKOFF };
 // Why a voice channel is left
 enum { LEAVE_TERM, LEAVE_ENC, LEAVE_OTHER };
@@ -177,6 +181,38 @@ static void cc_learn(p25_follow_t *f, uint16_t ch)
 		f->learn[f->nlearn++] = ch;
 		f->view.learned = f->nlearn;
 	}
+}
+
+// A learned control channel the system says is no longer one (service class $00, TIA-102.AABD-B 5.1 b iv, v). Not the
+// one held: the indexes after it move down a place
+static void cc_forget(p25_follow_t *f, uint16_t ch)
+{
+	for (uint8_t i = 0; i < f->nlearn; i++) {
+		uint8_t at = (uint8_t)(f->cfg->ncc + i);
+
+		if (f->learn[i] != ch || at == f->view.cc)
+			continue;
+		for (uint8_t k = i; k + 1 < f->nlearn; k++)
+			f->learn[k] = f->learn[k + 1];
+		f->nlearn--;
+		f->view.learned = f->nlearn;
+		if (f->view.cc != 0xFF && f->view.cc > at)
+			f->view.cc--;
+		if (f->good != 0xFF && f->good > at)
+			f->good--;
+		else if (f->good == at)
+			f->good = 0xFF;
+		return;
+	}
+}
+
+// A secondary or adjacent control channel heard of: learned, or forgotten when its service class is $00
+static void cc_heard(p25_follow_t *f, uint16_t ch, uint8_t ssc)
+{
+	if (ssc)
+		cc_learn(f, ch);
+	else
+		cc_forget(f, ch);
 }
 
 // ── Hunt ──
@@ -744,6 +780,13 @@ static void on_msg(p25_follow_t *f, const p25_tsbk_t *msg, bool known, uint16_t 
 			hunt_next(f, now);
 		return;
 	}
+	if (st == P25_FOLLOW_CONTROL && nac != f->view.nac) {
+		// Configured for any NAC: the one the control channel was acquired on is the site's, expected on every
+		// channel of it (TIA-102.AABB-B 4.2, AABD-B 3.8). Another system's blocks are not ours; with none of ours
+		// for the loss time the channel is hunted again (AABD-B 5.6.1 e)
+		count(&f->view.wrong_sys);
+		return;
+	}
 	if (m.kind == P25_TSBK_MFR) {
 		count(&f->view.mfr);
 	} else if (f->view.op[m.opcode] != UINT8_MAX) {
@@ -810,12 +853,15 @@ static void on_msg(p25_follow_t *f, const p25_tsbk_t *msg, bool known, uint16_t 
 		acc_site(f);
 		break;
 	case P25_TSBK_ADJ:
-		if (any_sysid(c) || m.u.site.sysid == c->sysid)
-			cc_learn(f, m.u.site.ch);
+		// An adjacent site's control channel: not one that advertises a conventional channel (C) or a failed site (F)
+		// (TIA-102.AABC-E 6.2.2)
+		if ((any_sysid(c) || m.u.site.sysid == c->sysid) && !(m.u.site.flags & (ADJ_C | ADJ_F)))
+			cc_heard(f, m.u.site.ch, m.u.site.ssc);
 		break;
 	case P25_TSBK_SCCB:
-		cc_learn(f, m.u.sccb.ch[0]);
-		cc_learn(f, m.u.sccb.ch[1]);
+		cc_heard(f, m.u.sccb.ch[0], m.u.sccb.ssc[0]);
+		if (m.opcode == P25_OP_SCCB)
+			cc_heard(f, m.u.sccb.ch[1], m.u.sccb.ssc[1]);
 		cc_explicit(f, m.u.sccb.ch[0], m.u.sccb.ch_r);
 		break;
 	case P25_TSBK_GRANT: {
@@ -945,11 +991,18 @@ static bool released(const p25_rx_unit_t *u)
 	return p25_tdulc_get(u->air, raw) >= 0 && (raw[0] & 0x7F) == 0x4F;
 }
 
+// A voice channel's unit or call of another NAC than the site's (held since the control channel was acquired): not
+// the call followed (TIA-102.AABD-B 3.8)
+static bool other_nac(const p25_follow_t *f, uint16_t nac)
+{
+	return f->view.state == P25_FOLLOW_VOICE && f->view.nac != P25_NAC_ANY && nac != f->view.nac;
+}
+
 void p25_follow_unit(p25_follow_t *f, const p25_rx_unit_t *u, uint32_t now)
 {
 	uint8_t blk[P25_TSBK_BYTES];
 
-	if (f->tuning || f->view.state == P25_FOLLOW_OFF)
+	if (f->tuning || f->view.state == P25_FOLLOW_OFF || other_nac(f, u->nac))
 		return;
 	view_begin(f);
 	// A voice channel's link control may carry the network or RFSS status broadcast: a blocked system there blocks
@@ -1038,12 +1091,33 @@ void p25_follow_unit(p25_follow_t *f, const p25_rx_unit_t *u, uint32_t now)
 	view_end(f);
 }
 
+// The voice channel's link control assigns it to another call than the one followed (TIA-102.AABD-B 3.5.1, table 3-1):
+// another service (a group's call on a unit to unit grant, or the reverse); another group; a unit to unit call that
+// doesn't name our unit and names a unit that is no party to the call followed, or names none. ID 0 ("no unit") is
+// never a reason by itself
+static bool other_call(const p25_follow_t *f, const p25_lc_t *lc)
+{
+	uint32_t me = f->cfg->unit_id, a = f->view.src, b = f->view.dst;
+
+	if (lc->lcf == P25_LCF_GROUP)
+		return f->view.unit_call || (lc->tgid != 0 && lc->tgid != f->view.tg);
+	if (lc->lcf != P25_LCF_UNIT)
+		return false;
+	if (!f->view.unit_call)
+		return true;
+	if (me && (lc->src == me || lc->dst == me))
+		return false;
+	if (!lc->src && !lc->dst)
+		return true;
+	return (lc->src && lc->src != a && lc->src != b) || (lc->dst && lc->dst != a && lc->dst != b);
+}
+
 void p25_follow_call(p25_follow_t *f, const p25_call_t *c, uint32_t now)
 {
-	if (f->tuning || f->view.state != P25_FOLLOW_VOICE || f->view.req == P25_REQ_TALK)
+	if (f->tuning || f->view.state != P25_FOLLOW_VOICE || f->view.req == P25_REQ_TALK || other_nac(f, c->nac))
 		return;
 	view_begin(f);
-	if (c->have_lc && c->lc.lcf == P25_LCF_GROUP && !f->view.unit_call && c->lc.tgid != f->view.tg) {
+	if (c->have_lc && other_call(f, &c->lc)) {
 		// Not the call granted (the channel was given to another one meanwhile)
 		count(&f->view.wrong_call);
 		leave(f, LEAVE_OTHER, now);

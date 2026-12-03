@@ -72,8 +72,8 @@ arguments. Bit positions below count from the first argument bit.
 | `0x3D` | identifier update | identifier 4, bandwidth 9, transmit offset sign 1 + 8, spacing 10, base 32 | plan |
 | `0x3B` | network status broadcast | LRA 8, WACN 20, system 12, channel 16, service class 8 | identity |
 | `0x3A` | RFSS status broadcast | LRA 8, flags 4, system 12, RFSS 8, site 8, channel 16, service class 8 | identity, view |
-| `0x3C` | adjacent site status broadcast | as `0x3A` | learn a control channel |
-| `0x39` | secondary control channel broadcast | RFSS 8, site 8, channel 16, class 8, channel 16, class 8 | learn a control channel |
+| `0x3C` | adjacent site status broadcast | as `0x3A`; the four flags are C, F, V, A | learn a control channel, not with C (a conventional channel) or F (a failed site); class `$00`: forget it |
+| `0x39` | secondary control channel broadcast | RFSS 8, site 8, channel 16, class 8, channel 16, class 8 | learn a control channel; class `$00`: forget it (TIA-102.AABD-B 5.1) |
 | `0x29` | secondary control channel broadcast, explicit | RFSS 8, site 8, channel (T) 16, reserved 8, channel (R) 16, class 8 | learn a control channel; channel (R) is the inbound side when channel (T) is the one held |
 | `0x38` | system service broadcast | services available 24, supported 24, priority 8 | view only |
 
@@ -172,8 +172,17 @@ one lock).
 | State | What it does | Leaves |
 |---|---|---|
 | HUNT | tunes the control channel candidates in turn: the programmed ones (`cfg.cc`, first the primary), then the ones learned off air (adjacent sites, secondary channels of this system), from the last one that answered | a candidate decodes and is the system: CONTROL |
-| CONTROL | reads every block; learns identifiers and control channels; follows grants it wants | a grant followed: VOICE. Nothing decoded for 1 s, or the network status names another system: HUNT |
-| VOICE | the conventional call layer plays the call | the call's release, no voice for 1 s, the end of the hang time, the longest call, another call on the channel, an encrypted call skipped: CONTROL |
+| CONTROL | reads every block of the site's NAC; learns identifiers and control channels; follows grants it wants | a grant followed: VOICE. Nothing of the site's NAC decoded for 1 s, or the network status names another system: HUNT |
+| VOICE | the conventional call layer plays the call | the call's release, no voice for 1 s, the end of the hang time, the longest call, another call on the channel (below), an encrypted call skipped: CONTROL |
+
+The site's NAC is the configured one, or with `P25_NAC_ANY` the one the control channel was acquired on (`view.nac`):
+the site's channels all carry it (TIA-102.AABB-B 4.2, AABD-B 3.8). Blocks of another NAC on the control channel are
+counted (`wrong_sys`) and ignored, and voice channel units and link control of another NAC change nothing.
+
+Another call on the voice channel (TIA-102.AABD-B 3.5.1, table 3-1), from its link control: a group call followed
+and the link control names another group, or a unit to unit call (another service); a unit to unit call followed and
+the link control names a group (another service), names no unit, or doesn't name our unit and names a unit that is
+neither party to the call followed. ID 0 ("no unit") and talk group 0 are never reasons by themselves.
 
 Hunting:
 
@@ -399,7 +408,6 @@ of a live control channel settles them.
 | A one-block inbound TSDU's status symbols: "unknown" | as stated |
 | Whether a site needs the affiliation's announcement group, or a registration's address, kept for later requests | not kept |
 | The system service broadcast's layout | view only |
-| The four flag bits ahead of the system ID in RFSS and adjacent site status | kept as sent, not used |
 
 ## 10. Calls heard
 

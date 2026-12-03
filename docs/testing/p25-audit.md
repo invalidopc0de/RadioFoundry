@@ -33,7 +33,29 @@ Severity:
 | T-5 | fixed: `ACK_RSP_FNE` decoded (`P25_TSBK_ACK`); for the request in hand it stops the sends, the answer waited for 5 s | `p25TrunkTest` (layout by hand; testAccess) |
 | T-6 | fixed: TRFSS_RSP 500 ms, a random wait up to 188 ms, 5 sends; then the control channel left for a hunt, a registration's backoff kept | `p25TrunkTest` testAccess (spacing of every resend) |
 | T-7 | fixed: REG_FAIL registers (affiliation next); REG_DENY moves to another control channel when there is one; REG_REFUSED final | `p25TrunkTest` testRegAnswers |
-| T-3, T-8 to T-13, R-1 to R-6, C-1 to C-5, D-1, F-1 to F-3 | open | |
+| T-3 | deferred: the hardware path can't meet it (below) | |
+| R-1 | fixed: with any NAC configured, the NAC the control channel was acquired on is held; other NACs' blocks, voice units and link control are ignored | `p25TrunkTest` testFollowRules |
+| R-2 | deferred: a live capture first (below) | |
+| R-3 | fixed: class `$00` forgets a learned channel; an adjacent site with C or F is not learned. Not done: dropping every learned channel on a new control channel (they are the hunt list) | `p25TrunkTest` testFollowRules |
+| R-4 | fixed: another service, another group, or a unit to unit call naming no party or none: left; ID 0 and talk group 0 ignored. Not done: leaving on the error rate | `p25TrunkTest` testFollowRules |
+| T-8 to T-13, R-5, R-6, C-1 to C-5, D-1, F-1 to F-3 | open | |
+
+### Deferred
+
+**T-3** (slotted inbound access). On the HR_C7000 the air provider transmits in the chip's 30 ms slots (144 symbols)
+from its free-running slot timer, which the provider can't move (`slot_slew` is NULL), and it keys the PA one idle slot
+before the first chunk: keyed later, the carrier sat about 3 kHz off the channel until the first symbols
+(`hrc6000_air.c`). So a request has 30 ms of carrier ahead of it whatever its alignment, where AABD-B 4.1.2.1 wants
+under half power until THEAD (2.0-4.15 ms at 37.5 ms slots), and received times are good to about 2 ms
+(`HRC7000_AIR_TIME_US`), as wide as that window. What would still be possible: find the site's `%11` status symbols
+and pad the first chunk so the frame sync falls near a boundary, about 2 ms either way, the early carrier remaining.
+AABD-B 4.1.1.2 lets a subscriber too slow for the slot operate, overflowing it. Transmit side only; worth doing with
+a provider that can start a burst at a given symbol time.
+
+**R-2** (a network status naming another control channel). AABD-B 12.1 has the subscriber hunt to the channel a
+`NET_STS_BCST` names when it isn't the frequency it is on. On a secondary control channel the broadcast names the
+primary, so done as written the radio would leave every secondary. A capture of a site with secondary control
+channels settles what the broadcast names there.
 
 ## Checked and correct
 
