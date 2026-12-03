@@ -2236,7 +2236,7 @@ static void draw_calls(const radio_view_t *v, const ui_state_t *s, int y)
 	const font_t *sm = ui_layout.small;
 	int w = gfx_width();
 	int rows = ui_layout.activity_h / sm->h;
-	char line[96], fit[48], age[24];
+	char line[96], age[24];
 	sbuf_t b;
 	if (rows <= 1) {
 		rows = 1;
@@ -2253,6 +2253,7 @@ static void draw_calls(const radio_view_t *v, const ui_state_t *s, int y)
 		sb_str(&b, aprs_v.last_msg_from);
 		sb_chr(&b, ' ');
 		sb_age(&b, s->now_ms - aprs_v.last_msg_ms);
+		char fit[48];
 		gfx_text_fit(sm, line, w, fit, sizeof fit);
 		gfx_text(sm, 0, y, fit, ui_col.fg);
 		row++;
