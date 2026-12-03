@@ -175,7 +175,7 @@ The bench board comes from `--bench-api HOST[:PORT]` or `RFOUNDRY_BENCH_API` (`d
 ## 4. Manual bench cases
 
 `docs/testing/dmr-bench.md`: the DMR test cases that need a person at the radio (reading the display), sent as bench
-board jobs with `tools/bench/bench_line.py`. `docs/testing/mmdvm-audit.md`: the MMDVM protocol audit of the hotspot. `docs/testing/dm32-bringup.md`: the
+board jobs with `tools/bench/bench_line.py`. `docs/testing/mmdvm-audit.md`: the MMDVM protocol audit of the hotspot. `docs/testing/p25-audit.md`: the P25 audit against the TIA-102 standards, with the fixes made. `docs/testing/dm32-bringup.md`: the
 DM-32UV port's first test on a radio, in order, with what to change when a step fails; `docs/testing/md380-bringup.md`
 is the same for the MD-380.
 

@@ -17,12 +17,13 @@ State:
 |---|---|---|---|
 | Trunking signaling units (TSDU) and explicit multi-block network/RFSS status: receive, FEC, CRC | yes | yes | the bench's control channel (8): 152 blocks with 1 CRC failure while only listening; one or two blocks lost around each of its own bursts |
 | Outbound messages a listener needs (2) | yes | yes | the bench's: network and RFSS status, the identifier, grants |
-| The follower: hunt, hold, follow, return (4) | yes | yes, also through the soft modem with noise | `test_p25_trunk_rx`: a grant to another unit's call followed to a second bench transmitter, its voice received and played, back on the control channel after the terminator |
+| The follower: hunt, hold, follow, return (4) | yes | yes, also through the soft modem with noise | `test_p25_trunk_rx`: a grant to another unit's call followed to a second bench transmitter, its voice received and played, back on the control channel after the terminator; receive only on a live UHF system, a list of talk groups followed (2026-12-03) |
 | The radio core: a trunked channel, its retunes, the UI (7) | yes | yes | yes, a channel written over CPS |
 | Inbound requests and their answers (2.1) | yes | yes | the three requests decoded off air by `p25tool.py`; the bench's answers taken |
 | Registration, affiliation, voice request, transmit on the grant, return (5) | yes | yes (`radioCoreTestP25T`, a fake site) | `test_p25_trunk_tx` |
+| Working IDs, announcement group, location registration, the registration command and affiliation query, acknowledgements, explicit channels (5) | yes | yes (`p25TrunkTest`) | no |
 | Bench control channel and inbound decode (`tools/bench/p25tool.py`, 8) | yes | `p25tool.py selftest` | yes |
-| Unit to unit calls out, emergency, deregistration, location registration, roaming by signal level, TDMA (Phase 2) voice channels, other multi-block message bodies | no | | |
+| Unit to unit calls out, emergency, de-registration (9), roaming by signal level, TDMA (Phase 2) voice channels, other multi-block message bodies | no | | |
 
 The radio runs are against a control channel `p25tool.py` writes from the same descriptions as the firmware, so they
 check the radio's timing, retunes and transmissions, not the layouts. Explicit network/RFSS status acquisition has

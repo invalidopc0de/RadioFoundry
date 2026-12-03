@@ -103,6 +103,16 @@ spec = "docs/spec/p25-data.md"
 source = ["core/p25/p25_pdu.c", "core/p25/p25_llc.c", "core/p25/p25_data.c", "core/p25/p25_block.c",
           "core/p25/p25_rx.c", "core/p25/p25_engine.c", "core/radio/radio_p25.c", "core/dmr/dmrAirQueue.c"]
 
+[feature.p25_text]
+switch = "P25_TEXT"
+spec = "docs/spec/p25-data.md"
+source = ["core/p25/p25_text.c", "core/p25/p25_data.c", "core/radio/radio_p25.c"]
+
+[feature.p25_signaling]
+switch = "P25_SIGNALING"
+spec = "docs/spec/p25-signaling.md"
+source = ["core/p25/p25_sd.c", "core/p25/p25_rx.c", "core/radio/radio_p25.c", "core/ui/ui_svc_data.c"]
+
 [feature.nxdn]
 switch = "NXDN"
 spec = "docs/spec/nxdn.md"

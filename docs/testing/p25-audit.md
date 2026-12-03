@@ -22,7 +22,14 @@ Severity:
 - **Low**: differs from the standard with little effect.
 - **Doc**: a comment or spec doc to update.
 
-## Status
+## Status (2026-12-03, branch `fix/p25-spec-audit`)
+
+The findings below are as written at e6fb4f3. Every one is now fixed, fixed in part, deferred with its reason
+(Deferred, below) or closed as a note; each fix has the host test named in the table. The host tests, the bench tools
+and the DM-32UV build pass; `tools/ci.sh`'s firmware matrix was not finished: two builds overflow (the DM-1701's
+default build RAM by 1,556 bytes, the MD-UV380's maximal build flash by 8,556), not yet checked against the base
+branch. Run on a radio since: receive only on a live UHF trunked system, where calls the radio had missed were
+heard after the receive-side fixes (T-2, R-1, R-3, R-4). The transmit-side fixes have not run against a live system.
 
 | Finding | Status | Test |
 |---|---|---|
