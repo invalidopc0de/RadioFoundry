@@ -69,6 +69,10 @@ enum {
 // The answer values of a registration and an affiliation response
 enum { P25_RV_ACCEPT, P25_RV_FAIL, P25_RV_DENY, P25_RV_REFUSED };
 
+// Channel (R) of an explicit form when it is $FFFF, or the form has none: the implicit method, the identifier's transmit
+// offset (TIA-102.AABC-E 2.3.9)
+#define P25_CH_NONE		0xFFFFu
+
 // A voice grant, any of its forms. Group: tg; unit to unit: dst. src 0 where the form has none. The update form names
 // two grants: ch2 / tg2 (ch2 0: none)
 typedef struct {
@@ -76,6 +80,7 @@ typedef struct {
 	bool has_svc;		// svc is from the air (the update forms carry none)
 	uint8_t svc;
 	uint16_t ch, ch2;	// the channel the listener tunes to (the explicit form's transmit channel of the site)
+	uint16_t ch_r;		// the explicit forms' Channel (R): where a subscriber transmits; P25_CH_NONE otherwise
 	uint16_t tg, tg2;
 	uint32_t dst, src;
 } p25_grant_t;
@@ -107,6 +112,7 @@ typedef struct {
 			uint32_t wacn;
 			uint16_t sysid;
 			uint16_t ch;		// the primary control channel (the extended form's channel (T))
+			uint16_t ch_r;		// the extended form's channel (R), else P25_CH_NONE
 			uint8_t ssc;
 		} net;
 		struct {
@@ -114,11 +120,13 @@ typedef struct {
 			uint16_t sysid;
 			uint8_t rfss, site;
 			uint16_t ch;
+			uint16_t ch_r;		// the extended form's channel (R), else P25_CH_NONE
 			uint8_t ssc;
 		} site;
 		struct {
 			uint8_t rfss, site;
 			uint16_t ch[2];		// 0: none
+			uint16_t ch_r;		// the explicit form's channel (R) of ch[0], else P25_CH_NONE
 			uint8_t ssc[2];
 		} sccb;
 		struct {
@@ -148,7 +156,8 @@ typedef struct {
 // A block's 10 message octets into m; false for a message not decoded here (m->kind says what it is)
 bool p25_tsbk_parse(const uint8_t blk[P25_TSBK_BYTES], p25_tsbk_t *m);
 // m to a sealed block (the bench tool and the tests: the radio sends only inbound blocks). kind picks the form: a grant
-// by m->opcode (one of the four grant opcodes), an identifier by m->u.iden.form
+// by m->opcode (one of the four grant opcodes), an identifier by m->u.iden.form, a secondary control channel by
+// m->opcode (P25_OP_SCCB or P25_OP_SCCB_EXP)
 void p25_tsbk_make(const p25_tsbk_t *m, uint8_t blk[P25_TSBK_BYTES]);
 
 // ── Inbound signaling: the radio's blocks on the control channel's inbound frequency ──
@@ -178,15 +187,19 @@ uint16_t p25_isp_unit(uint8_t *unit, uint16_t nac, const uint8_t blk[P25_TSBK_BY
 typedef struct {
 	uint8_t format, sap, mfid, blocks, opcode;
 } p25_mbt_t;
-// Validate a one-block AMBTC status body and normalize its receive fields to a sealed TSBK.
-// False for unsupported, truncated, or CRC-invalid packets.
-bool p25_mbt_status(const p25_rx_unit_t *u, uint8_t normalized[P25_TSBK_BYTES]);
 bool p25_mbt_parse(const uint8_t hdr[P25_TSBK_BYTES], p25_mbt_t *h);
 void p25_mbt_make(const p25_mbt_t *h, uint8_t hdr[P25_TSBK_BYTES]);
-// The network status broadcast, extended format (TIA-102.AABC-D 6.2.11.2): a header (its CRC already checked) and
-// its one data block to m (kind P25_TSBK_NET). False: another packet, or the packet CRC failed
-bool p25_mbt_net_parse(const uint8_t hdr[P25_TSBK_BYTES], const uint8_t data[P25_TSBK_BYTES], p25_tsbk_t *m);
-void p25_mbt_net_make(const p25_tsbk_t *m, uint8_t hdr[P25_TSBK_BYTES], uint8_t data[P25_TSBK_BYTES]);
+// An outbound alternate multi-block trunking packet (a PDU unit) to m, in the same form p25_tsbk_parse gives, with the
+// explicit forms' channel (R) (TIA-102.AABC-E): the extended network status (6.2.11.2) and RFSS status (6.2.15.2),
+// one data block; the explicit group voice grant (4.2.1.2), one data block; the explicit unit to unit voice grant
+// (4.2.5.2), two. MFID 0 or 1, the header and packet CRCs checked. False: another packet, or one that fails
+bool p25_mbt_msg(const p25_rx_unit_t *u, p25_tsbk_t *m);
+// The same from the header and data blocks already decoded: n data blocks back to back (n x P25_TSBK_BYTES octets);
+// the header's CRC already checked
+bool p25_mbt_msg_blocks(const uint8_t hdr[P25_TSBK_BYTES], const uint8_t *data, uint8_t n, p25_tsbk_t *m);
+// m (P25_TSBK_NET, P25_TSBK_RFSS, or P25_TSBK_GRANT with opcode P25_OP_GRP_V_GRANT or P25_OP_UU_V_GRANT) to its
+// explicit packet: the header and its data blocks (one, or two for the unit to unit grant); returns the data blocks
+uint8_t p25_mbt_msg_make(const p25_tsbk_t *m, uint8_t hdr[P25_TSBK_BYTES], uint8_t data[2 * P25_TSBK_BYTES]);
 
 // A channel number (identifier in bits 15-12, channel in 11-0) to a receive frequency in Hz, from an identifier's
 // base (Hz) and spacing (x 5 Hz) and its channels per carrier. 0 when it is past 32 bits

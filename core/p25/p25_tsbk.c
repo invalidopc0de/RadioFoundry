@@ -60,6 +60,7 @@ bool p25_tsbk_parse(const uint8_t blk[P25_TSBK_BYTES], p25_tsbk_t *m)
 	switch (m->opcode) {
 	case P25_OP_GRP_V_GRANT:
 		m->kind = P25_TSBK_GRANT;
+		m->u.grant.ch_r = P25_CH_NONE;
 		m->u.grant.has_svc = true;
 		m->u.grant.svc = (uint8_t)arg(blk, 0, 8);
 		m->u.grant.ch = (uint16_t)arg(blk, 8, 16);
@@ -68,6 +69,7 @@ bool p25_tsbk_parse(const uint8_t blk[P25_TSBK_BYTES], p25_tsbk_t *m)
 		return true;
 	case P25_OP_GRP_V_UPDT:
 		m->kind = P25_TSBK_GRANT;
+		m->u.grant.ch_r = P25_CH_NONE;
 		m->u.grant.ch = (uint16_t)arg(blk, 0, 16);
 		m->u.grant.tg = (uint16_t)arg(blk, 16, 16);
 		m->u.grant.ch2 = (uint16_t)arg(blk, 32, 16);
@@ -78,12 +80,14 @@ bool p25_tsbk_parse(const uint8_t blk[P25_TSBK_BYTES], p25_tsbk_t *m)
 		m->u.grant.has_svc = true;
 		m->u.grant.svc = (uint8_t)arg(blk, 0, 8);
 		m->u.grant.ch = (uint16_t)arg(blk, 16, 16);	// channel (T): the site transmits there
+		m->u.grant.ch_r = (uint16_t)arg(blk, 32, 16);	// channel (R): it receives there
 		m->u.grant.tg = (uint16_t)arg(blk, 48, 16);
 		return true;
 	case P25_OP_UU_V_GRANT:
 	case P25_OP_UU_V_UPDT:
 		m->kind = P25_TSBK_GRANT;
 		m->u.grant.unit = true;
+		m->u.grant.ch_r = P25_CH_NONE;
 		m->u.grant.ch = (uint16_t)arg(blk, 0, 16);
 		m->u.grant.dst = arg(blk, 16, 24);
 		m->u.grant.src = arg(blk, 40, 24);
@@ -122,6 +126,7 @@ bool p25_tsbk_parse(const uint8_t blk[P25_TSBK_BYTES], p25_tsbk_t *m)
 		m->u.net.wacn = arg(blk, 8, 20);
 		m->u.net.sysid = (uint16_t)arg(blk, 28, 12);
 		m->u.net.ch = (uint16_t)arg(blk, 40, 16);
+		m->u.net.ch_r = P25_CH_NONE;
 		m->u.net.ssc = (uint8_t)arg(blk, 56, 8);
 		return true;
 	case P25_OP_RFSS_STS_BCST:
@@ -133,6 +138,7 @@ bool p25_tsbk_parse(const uint8_t blk[P25_TSBK_BYTES], p25_tsbk_t *m)
 		m->u.site.rfss = (uint8_t)arg(blk, 24, 8);
 		m->u.site.site = (uint8_t)arg(blk, 32, 8);
 		m->u.site.ch = (uint16_t)arg(blk, 40, 16);
+		m->u.site.ch_r = P25_CH_NONE;
 		m->u.site.ssc = (uint8_t)arg(blk, 56, 8);
 		return true;
 	case P25_OP_SCCB:
@@ -143,13 +149,16 @@ bool p25_tsbk_parse(const uint8_t blk[P25_TSBK_BYTES], p25_tsbk_t *m)
 		m->u.sccb.ssc[0] = (uint8_t)arg(blk, 32, 8);
 		m->u.sccb.ch[1] = (uint16_t)arg(blk, 40, 16);
 		m->u.sccb.ssc[1] = (uint8_t)arg(blk, 56, 8);
+		m->u.sccb.ch_r = P25_CH_NONE;
 		return true;
 	case P25_OP_SCCB_EXP:
 		m->kind = P25_TSBK_SCCB;
 		m->u.sccb.rfss = (uint8_t)arg(blk, 0, 8);
 		m->u.sccb.site = (uint8_t)arg(blk, 8, 8);
-		m->u.sccb.ch[0] = (uint16_t)arg(blk, 16, 16);	// channel (T)
-		m->u.sccb.ssc[0] = (uint8_t)arg(blk, 48, 8);
+		// Channel (T), a reserved octet, channel (R), the service class (TIA-102.AABC-E 6.2.28)
+		m->u.sccb.ch[0] = (uint16_t)arg(blk, 16, 16);
+		m->u.sccb.ch_r = (uint16_t)arg(blk, 40, 16);
+		m->u.sccb.ssc[0] = (uint8_t)arg(blk, 56, 8);
 		return true;
 	case P25_OP_SYS_SRV_BCST:
 		m->kind = P25_TSBK_SYS_SRV;
@@ -210,7 +219,7 @@ void p25_tsbk_make(const p25_tsbk_t *m, uint8_t blk[P25_TSBK_BYTES])
 		} else if (op == P25_OP_GRP_V_UPDT_EXP) {
 			arg_put(blk, 0, 8, g->svc);
 			arg_put(blk, 16, 16, g->ch);
-			arg_put(blk, 32, 16, g->ch2);	// channel (R), the inbound one: kept as given
+			arg_put(blk, 32, 16, g->ch_r);
 			arg_put(blk, 48, 16, g->tg);
 		} else {
 			arg_put(blk, 0, 16, g->ch);
@@ -259,10 +268,15 @@ void p25_tsbk_make(const p25_tsbk_t *m, uint8_t blk[P25_TSBK_BYTES])
 		arg_put(blk, 56, 8, m->u.site.ssc);
 		break;
 	case P25_TSBK_SCCB:
-		op = P25_OP_SCCB;
+		op = op == P25_OP_SCCB_EXP ? P25_OP_SCCB_EXP : P25_OP_SCCB;
 		arg_put(blk, 0, 8, m->u.sccb.rfss);
 		arg_put(blk, 8, 8, m->u.sccb.site);
 		arg_put(blk, 16, 16, m->u.sccb.ch[0]);
+		if (op == P25_OP_SCCB_EXP) {
+			arg_put(blk, 40, 16, m->u.sccb.ch_r);
+			arg_put(blk, 56, 8, m->u.sccb.ssc[0]);
+			break;
+		}
 		arg_put(blk, 32, 8, m->u.sccb.ssc[0]);
 		arg_put(blk, 40, 16, m->u.sccb.ch[1]);
 		arg_put(blk, 56, 8, m->u.sccb.ssc[1]);
@@ -388,59 +402,11 @@ void p25_mbt_make(const p25_mbt_t *h, uint8_t hdr[P25_TSBK_BYTES])
 {
 	memset(hdr, 0, P25_TSBK_BYTES);
 	hdr[0] = (uint8_t)(0x20 | (h->format & 0x1F));	// outbound, unconfirmed
-	hdr[1] = h->sap & 0x3F;
+	hdr[1] = (uint8_t)(0xC0 | (h->sap & 0x3F));	// the fixed %11 ahead of the SAP (TIA-102.AABB-B 6.1)
 	hdr[2] = h->mfid;
 	hdr[6] = (uint8_t)(0x80 | (h->blocks & 0x7F));
 	hdr[7] = h->opcode & 0x3F;
 	p25_tsbk_seal(hdr);
-}
-
-// Header: the alternate format, a trunking SAP, MFID 0, one data block, the opcode; LRA in octet 3, the system in
-// the low 12 bits of octets 4-5. Data: WACN 20 bits, 4 reserved, channel (T), channel (R) (not kept), service class,
-// packet CRC
-bool p25_mbt_net_parse(const uint8_t hdr[P25_TSBK_BYTES], const uint8_t data[P25_TSBK_BYTES], p25_tsbk_t *m)
-{
-	p25_mbt_t h;
-	uint32_t crc = (uint32_t)data[8] << 24 | (uint32_t)data[9] << 16 | (uint32_t)data[10] << 8 | data[11];
-
-	if (!p25_mbt_parse(hdr, &h) || h.format != P25_PDU_FMT_AMBTC || h.mfid != 0 || h.blocks != 1 ||
-	    h.opcode != P25_OP_NET_STS_BCST || p25_packet_crc(data, 8) != crc)
-		return false;
-	memset(m, 0, sizeof *m);
-	m->kind = P25_TSBK_NET;
-	m->opcode = P25_OP_NET_STS_BCST;
-	m->last = true;
-	m->u.net.lra = hdr[3];
-	m->u.net.sysid = (uint16_t)((hdr[4] & 0x0F) << 8 | hdr[5]);
-	m->u.net.wacn = (uint32_t)data[0] << 12 | (uint32_t)data[1] << 4 | data[2] >> 4;
-	m->u.net.ch = (uint16_t)(data[3] << 8 | data[4]);
-	m->u.net.ssc = data[7];
-	return true;
-}
-
-void p25_mbt_net_make(const p25_tsbk_t *m, uint8_t hdr[P25_TSBK_BYTES], uint8_t data[P25_TSBK_BYTES])
-{
-	p25_mbt_t h = { .format = P25_PDU_FMT_AMBTC, .sap = 61, .mfid = 0, .blocks = 1, .opcode = P25_OP_NET_STS_BCST };
-	uint32_t crc;
-
-	p25_mbt_make(&h, hdr);
-	hdr[1] |= 0xC0;
-	hdr[3] = m->u.net.lra;
-	hdr[4] = (uint8_t)((m->u.net.sysid >> 8) & 0x0F);
-	hdr[5] = (uint8_t)m->u.net.sysid;
-	p25_tsbk_seal(hdr);
-	memset(data, 0, P25_TSBK_BYTES);
-	data[0] = (uint8_t)(m->u.net.wacn >> 12);
-	data[1] = (uint8_t)(m->u.net.wacn >> 4);
-	data[2] = (uint8_t)((m->u.net.wacn & 0x0F) << 4);
-	data[3] = (uint8_t)(m->u.net.ch >> 8);
-	data[4] = (uint8_t)m->u.net.ch;
-	data[7] = m->u.net.ssc;
-	crc = p25_packet_crc(data, 8);
-	data[8] = (uint8_t)(crc >> 24);
-	data[9] = (uint8_t)(crc >> 16);
-	data[10] = (uint8_t)(crc >> 8);
-	data[11] = (uint8_t)crc;
 }
 
 // ── Channels to frequencies ──
@@ -456,43 +422,170 @@ uint32_t p25_chan_hz(uint16_t ch, uint32_t base_hz, uint16_t spacing5, uint8_t s
 	return base_hz + step;
 }
 
-// Explicit status broadcasts: Aeroflex Advanced P25 Control Channel Functions, figures 5 and 6.
-bool p25_mbt_status(const p25_rx_unit_t *u, uint8_t normalized[P25_TSBK_BYTES])
+// ── Multi-block trunking: the explicit messages (TIA-102.AABC-E) ──
+static uint32_t crc_at(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+
+static void put_crc(uint8_t *p, uint32_t crc)
 {
-	uint8_t hdr[P25_TSBK_BYTES], data[P25_TSBK_BYTES];
+	p[0] = (uint8_t)(crc >> 24);
+	p[1] = (uint8_t)(crc >> 16);
+	p[2] = (uint8_t)(crc >> 8);
+	p[3] = (uint8_t)crc;
+}
+
+static uint32_t get24(const uint8_t *p) { return (uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2]; }
+
+static void put24(uint8_t *p, uint32_t v)
+{
+	p[0] = (uint8_t)(v >> 16);
+	p[1] = (uint8_t)(v >> 8);
+	p[2] = (uint8_t)v;
+}
+
+// The packet CRC over n data blocks back to back, their last four octets excluded (TIA-102.BAAA-B 5.3.3)
+static uint32_t data_crc(const uint8_t *data, uint8_t n)
+{
+	return p25_packet_crc(data, (unsigned)(n * P25_TSBK_BYTES - 4));
+}
+
+bool p25_mbt_msg_blocks(const uint8_t hdr[P25_TSBK_BYTES], const uint8_t *data, uint8_t n, p25_tsbk_t *m)
+{
 	p25_mbt_t h;
-	if (u->duid != P25_DUID_PDU || u->nsyms < p25_blocks_syms(2) ||
-	    p25_block_get(u->air, 0, hdr) < 0 || !p25_mbt_parse(hdr, &h) ||
-	    h.format != P25_PDU_FMT_AMBTC || h.blocks != 1 || (h.mfid != 0 && h.mfid != 1) ||
-	    !(hdr[0] & 0x20) || (h.opcode != P25_OP_NET_STS_BCST && h.opcode != P25_OP_RFSS_STS_BCST))
+	const uint8_t *d = data, *d2 = data + P25_TSBK_BYTES;
+
+	if (!p25_mbt_parse(hdr, &h) || h.format != P25_PDU_FMT_AMBTC || h.mfid > 1 || !(hdr[0] & 0x20) || h.blocks != n ||
+	    n == 0 || n > 2 || crc_at(data + n * P25_TSBK_BYTES - 4) != data_crc(data, n))
 		return false;
-	if (p25_block_decode(u->air, 1, data) < 0)
+	memset(m, 0, sizeof *m);
+	m->opcode = h.opcode;
+	m->mfid = h.mfid;
+	m->last = true;
+	switch (h.opcode) {
+	case P25_OP_NET_STS_BCST:	// 6.2.11.2: LRA, system ID in the header; WACN, channel (T), (R), class
+		if (n != 1)
+			return false;
+		m->kind = P25_TSBK_NET;
+		m->u.net.lra = hdr[3];
+		m->u.net.sysid = (uint16_t)((hdr[4] & 0x0F) << 8 | hdr[5]);
+		m->u.net.wacn = (uint32_t)d[0] << 12 | (uint32_t)d[1] << 4 | d[2] >> 4;
+		m->u.net.ch = (uint16_t)(d[3] << 8 | d[4]);
+		m->u.net.ch_r = (uint16_t)(d[5] << 8 | d[6]);
+		m->u.net.ssc = d[7];
+		return true;
+	case P25_OP_RFSS_STS_BCST:	// 6.2.15.2: LRA, R, A, system ID in the header; RFSS, site, channel (T), (R), class
+		if (n != 1)
+			return false;
+		m->kind = P25_TSBK_RFSS;
+		m->u.site.lra = hdr[3];
+		m->u.site.flags = (uint8_t)(hdr[4] >> 4);	// reserved, reserved, R, A: as the abbreviated form's
+		m->u.site.sysid = (uint16_t)((hdr[4] & 0x0F) << 8 | hdr[5]);
+		m->u.site.rfss = d[0];
+		m->u.site.site = d[1];
+		m->u.site.ch = (uint16_t)(d[2] << 8 | d[3]);
+		m->u.site.ch_r = (uint16_t)(d[4] << 8 | d[5]);
+		m->u.site.ssc = d[6];
+		return true;
+	case P25_OP_GRP_V_GRANT:	// 4.2.1.2: source, service options in the header; channel (T), (R), group
+		if (n != 1)
+			return false;
+		m->kind = P25_TSBK_GRANT;
+		m->u.grant.has_svc = true;
+		m->u.grant.svc = hdr[8];
+		m->u.grant.src = get24(hdr + 3);
+		m->u.grant.ch = (uint16_t)(d[2] << 8 | d[3]);
+		m->u.grant.ch_r = (uint16_t)(d[4] << 8 | d[5]);
+		m->u.grant.tg = (uint16_t)(d[6] << 8 | d[7]);
+		return true;
+	case P25_OP_UU_V_GRANT:		// 4.2.5.2: source in the header; target, channel (T) in the first block; (R) in the second
+		if (n != 2)
+			return false;
+		m->kind = P25_TSBK_GRANT;
+		m->u.grant.unit = true;
+		m->u.grant.has_svc = true;
+		m->u.grant.svc = hdr[8];
+		m->u.grant.src = get24(hdr + 3);
+		m->u.grant.dst = get24(d + 7);
+		m->u.grant.ch = (uint16_t)(d[10] << 8 | d[11]);
+		m->u.grant.ch_r = (uint16_t)(d2[0] << 8 | d2[1]);
+		return true;
+	default:
 		return false;
-	// The data block carries a packet CRC-32, not the header's CRC-16.
-	uint32_t want = (uint32_t)data[8] << 24 | (uint32_t)data[9] << 16 | (uint32_t)data[10] << 8 | data[11];
-	if (p25_packet_crc(data, 8) != want)
-		return false;
-	p25_tsbk_t m = { .opcode = h.opcode };
-	uint16_t sysid = (uint16_t)((hdr[4] & 15u) << 8 | hdr[5]);
-	if (h.opcode == P25_OP_NET_STS_BCST) {
-		m.kind = P25_TSBK_NET;
-		m.u.net.lra = hdr[3];
-		m.u.net.sysid = sysid;
-		m.u.net.wacn = (uint32_t)data[0] << 12 | (uint32_t)data[1] << 4 | data[2] >> 4;
-		m.u.net.ch = (uint16_t)(data[3] << 8 | data[4]);
-		m.u.net.ssc = data[7];
-	} else {
-		m.kind = P25_TSBK_RFSS;
-		m.u.site.lra = hdr[3];
-		m.u.site.flags = (hdr[4] >> 4) & 1u;
-		m.u.site.sysid = sysid;
-		m.u.site.rfss = data[0];
-		m.u.site.site = data[1];
-		m.u.site.ch = (uint16_t)(data[2] << 8 | data[3]);
-		m.u.site.ssc = data[6];
 	}
-	p25_tsbk_make(&m, normalized);
-	return true;
+}
+
+bool p25_mbt_msg(const p25_rx_unit_t *u, p25_tsbk_t *m)
+{
+	uint8_t hdr[P25_TSBK_BYTES], data[2 * P25_TSBK_BYTES];
+	p25_mbt_t h;
+
+	if (u->duid != P25_DUID_PDU || u->nsyms < p25_blocks_syms(2) || p25_block_get(u->air, 0, hdr) < 0 ||
+	    !p25_mbt_parse(hdr, &h) || h.blocks == 0 || h.blocks > 2 || u->nsyms < p25_blocks_syms((uint8_t)(1 + h.blocks)))
+		return false;
+	for (uint8_t k = 0; k < h.blocks; k++)
+		if (p25_block_decode(u->air, (uint8_t)(1 + k), data + k * P25_TSBK_BYTES) < 0)
+			return false;
+	return p25_mbt_msg_blocks(hdr, data, h.blocks, m);
+}
+
+uint8_t p25_mbt_msg_make(const p25_tsbk_t *m, uint8_t hdr[P25_TSBK_BYTES], uint8_t data[2 * P25_TSBK_BYTES])
+{
+	p25_mbt_t h = { .format = P25_PDU_FMT_AMBTC, .sap = 61, .mfid = m->mfid, .blocks = 1, .opcode = m->opcode };
+	uint8_t *d = data, *d2 = data + P25_TSBK_BYTES;
+
+	memset(data, 0, 2 * P25_TSBK_BYTES);
+	if (m->kind == P25_TSBK_GRANT && m->u.grant.unit)
+		h.blocks = 2;
+	p25_mbt_make(&h, hdr);
+	switch (m->kind) {
+	case P25_TSBK_NET:
+		hdr[3] = m->u.net.lra;
+		hdr[4] = (uint8_t)((m->u.net.sysid >> 8) & 0x0F);
+		hdr[5] = (uint8_t)m->u.net.sysid;
+		d[0] = (uint8_t)(m->u.net.wacn >> 12);
+		d[1] = (uint8_t)(m->u.net.wacn >> 4);
+		d[2] = (uint8_t)((m->u.net.wacn & 0x0F) << 4);
+		d[3] = (uint8_t)(m->u.net.ch >> 8);
+		d[4] = (uint8_t)m->u.net.ch;
+		d[5] = (uint8_t)(m->u.net.ch_r >> 8);
+		d[6] = (uint8_t)m->u.net.ch_r;
+		d[7] = m->u.net.ssc;
+		break;
+	case P25_TSBK_RFSS:
+		hdr[3] = m->u.site.lra;
+		hdr[4] = (uint8_t)((m->u.site.flags & 0x0F) << 4 | ((m->u.site.sysid >> 8) & 0x0F));
+		hdr[5] = (uint8_t)m->u.site.sysid;
+		d[0] = m->u.site.rfss;
+		d[1] = m->u.site.site;
+		d[2] = (uint8_t)(m->u.site.ch >> 8);
+		d[3] = (uint8_t)m->u.site.ch;
+		d[4] = (uint8_t)(m->u.site.ch_r >> 8);
+		d[5] = (uint8_t)m->u.site.ch_r;
+		d[6] = m->u.site.ssc;
+		break;
+	case P25_TSBK_GRANT:
+		put24(hdr + 3, m->u.grant.src);
+		hdr[8] = m->u.grant.svc;
+		if (m->u.grant.unit) {
+			put24(d + 7, m->u.grant.dst);
+			d[10] = (uint8_t)(m->u.grant.ch >> 8);
+			d[11] = (uint8_t)m->u.grant.ch;
+			d2[0] = (uint8_t)(m->u.grant.ch_r >> 8);
+			d2[1] = (uint8_t)m->u.grant.ch_r;
+		} else {
+			d[2] = (uint8_t)(m->u.grant.ch >> 8);
+			d[3] = (uint8_t)m->u.grant.ch;
+			d[4] = (uint8_t)(m->u.grant.ch_r >> 8);
+			d[5] = (uint8_t)m->u.grant.ch_r;
+			d[6] = (uint8_t)(m->u.grant.tg >> 8);
+			d[7] = (uint8_t)m->u.grant.tg;
+		}
+		break;
+	default:
+		break;
+	}
+	p25_tsbk_seal(hdr);
+	put_crc(data + h.blocks * P25_TSBK_BYTES - 4, data_crc(data, h.blocks));
+	return h.blocks;
 }
 
 #endif

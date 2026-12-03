@@ -200,14 +200,17 @@ typedef struct {
 	uint32_t rng;
 	uint8_t pend;		// the inbound opcode waiting to go or for its answer, 0xFF none
 	uint8_t tries;
-	bool sent;		// pend went: waiting for its answer
-	bool heard;		// a block decoded since the last tune
-	bool site_heard;	// the site's identity heard on the control channel held
-	bool busy;		// the last outbound status symbol said the inbound channel is busy
-	bool ptt;		// PTT is held
-	bool blocked;		// a blocked system heard or programmed: silent until p25_follow_begin
+	// (one octet: the follower is at its budget)
+	bool sent : 1;		// pend went: waiting for its answer
+	bool heard : 1;		// a block decoded since the last tune
+	bool site_heard : 1;	// the site's identity heard on the control channel held
+	bool busy : 1;		// the last outbound status symbol said the inbound channel is busy
+	bool ptt : 1;		// PTT is held
+	bool blocked : 1;	// a blocked system heard or programmed: silent until p25_follow_begin
 	uint16_t talk_ch;	// our granted channel
 	uint16_t cc_chan;	// the control channel's own number, from its broadcasts
+	uint16_t cc_chan_r;	// the inbound channel (R) of the control channel held, from an explicit message whose
+				// channel (T) is its frequency (0, P25_CH_NONE: none, the implicit method)
 	uint8_t reg_rfss, reg_site;	// where registration was accepted
 	uint16_t reg_sysid;
 } p25_follow_acc_t;

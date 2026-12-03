@@ -119,8 +119,22 @@ static uint32_t cc_hz(const p25_follow_t *f, uint8_t i)
 	return chan_hz(f, f->learn[i - f->cfg->ncc]);
 }
 
-// The inbound frequency of control channel i: programmed, else its receive frequency plus its identifier's offset (its
-// channel number programmed, learned, or the one its own broadcasts give)
+// An explicit channel (R) given, not the implicit marker
+static bool chan_r_set(uint16_t ch_r) { return ch_r != P25_CH_NONE && ch_r != 0; }
+
+// The subscriber's transmit frequency for a channel whose receive frequency is rx: its explicit channel (R) through the
+// identifier table where the system gives one (the identifier's base with no offset, TIA-102.AABC-E 6.2.9), else rx
+// plus the channel's identifier offset. 0 when not known
+static uint32_t chan_in_hz(const p25_follow_t *f, uint16_t ch, uint16_t ch_r, uint32_t rx)
+{
+	if (chan_r_set(ch_r))
+		return rx ? chan_hz(f, ch_r) : 0;
+	return chan_tx_hz(f, ch, rx);
+}
+
+// The inbound frequency of control channel i (the one held): programmed, else the channel (R) an explicit message gave
+// for it, else its receive frequency plus its identifier's offset (its channel number programmed, learned, or the one
+// its own broadcasts give)
 static uint32_t cc_tx_hz(const p25_follow_t *f, uint8_t i)
 {
 	uint16_t ch = 0;
@@ -134,7 +148,19 @@ static uint32_t cc_tx_hz(const p25_follow_t *f, uint8_t i)
 	}
 	if (!ch)
 		ch = f->acc.cc_chan;
+	if (chan_r_set(f->acc.cc_chan_r))
+		return cc_hz(f, i) ? chan_hz(f, f->acc.cc_chan_r) : 0;
 	return ch ? chan_tx_hz(f, ch, cc_hz(f, i)) : 0;
+}
+
+// An explicit message's channel (T) and (R): kept as the inbound side of the control channel held when (T) is the
+// frequency it is on (the network and RFSS status name the primary, the explicit secondary broadcast a secondary)
+static void cc_explicit(p25_follow_t *f, uint16_t ch, uint16_t ch_r)
+{
+	uint32_t hz = chan_hz(f, ch);
+
+	if (chan_r_set(ch_r) && hz && hz == f->view.cc_hz)
+		f->acc.cc_chan_r = ch_r;
 }
 
 static void cc_learn(p25_follow_t *f, uint16_t ch)
@@ -181,6 +207,7 @@ static void hunt_try(p25_follow_t *f, uint32_t now)
 		if (hz) {
 			f->phase = PH_DWELL;
 			f->view.cc_hz = hz;
+			f->acc.cc_chan_r = P25_CH_NONE;	// (another channel's inbound side)
 			tune(f, hz, P25_FOLLOW_TUNE_CONTROL, 0);
 			return;
 		}
@@ -434,6 +461,7 @@ static void acc_lost(p25_follow_t *f)
 
 	a->site_heard = false;
 	a->cc_chan = 0;
+	a->cc_chan_r = P25_CH_NONE;
 	f->view.sys_ok = false;	// (the next control channel is verified again)
 	f->view.rfss = f->view.site = 0xFF;
 	if (f->view.req == P25_REQ_WAIT || f->view.req == P25_REQ_QUEUED)
@@ -529,6 +557,9 @@ static void acc_tick(p25_follow_t *f, uint32_t now)
 
 	if (!tx_on(f) || f->acc.blocked)
 		return;
+	// No inbound frequency at the last try: once a broadcast gives one (an identifier's offset, a channel (R)), again
+	if (f->view.reg == P25_REG_NO_TX && f->view.state == P25_FOLLOW_CONTROL && cc_tx_hz(f, f->view.cc))
+		f->view.reg = P25_REG_IDLE;
 	if (!(f->cfg->flags & P25_FOLLOW_NO_REG)) {
 		if (f->view.reg == P25_REG_IDLE && f->view.sys_ok && (a->site_heard || elapsed(now, a->t_cc, P25_ACC_SITE_MS))) {
 			reg_start(f, now);
@@ -646,13 +677,14 @@ static bool acc_grant(p25_follow_t *f, uint8_t op, const p25_grant_t *g, uint32_
 	const p25_follow_cfg_t *c = f->cfg;
 	uint32_t rx, tx;
 
-	if ((f->view.req != P25_REQ_WAIT && f->view.req != P25_REQ_QUEUED) || op != P25_OP_GRP_V_GRANT ||
+	// The abbreviated grant or the explicit one (same opcode, from a multi-block packet: channel (R) set)
+	if ((f->view.req != P25_REQ_WAIT && f->view.req != P25_REQ_QUEUED) || op != P25_OP_GRP_V_GRANT || g->unit ||
 	    g->src != c->unit_id || g->tg != c->talk_group || !acc_asked(f, P25_ISP_GRP_V_REQ))
 		return false;
 	acc_drop(f);
 	count8(&f->view.req_grant);
 	rx = chan_hz(f, g->ch);
-	tx = chan_tx_hz(f, g->ch, rx);
+	tx = chan_in_hz(f, g->ch, g->ch_r, rx);
 	if (!rx || !tx || (f->iden[g->ch >> 12].flags & IDEN_TDMA)) {
 		f->view.req = P25_REQ_NO_CHAN;
 		return true;
@@ -674,12 +706,12 @@ static bool acc_grant(p25_follow_t *f, uint8_t op, const p25_grant_t *g, uint32_
 }
 
 // ── Blocks ──
-static void on_block(p25_follow_t *f, const uint8_t blk[P25_TSBK_BYTES], uint16_t nac, uint32_t now)
+// A message (a block, or a multi-block packet in the same form); known: decoded here
+static void on_msg(p25_follow_t *f, const p25_tsbk_t *msg, bool known, uint16_t nac, uint32_t now)
 {
 	const p25_follow_cfg_t *c = f->cfg;
 	uint8_t st = f->view.state;
-	p25_tsbk_t m;
-	bool known = p25_tsbk_parse(blk, &m);
+	p25_tsbk_t m = *msg;
 
 	if (st != P25_FOLLOW_HUNT && st != P25_FOLLOW_CONTROL)
 		return;
@@ -743,6 +775,7 @@ static void on_block(p25_follow_t *f, const uint8_t blk[P25_TSBK_BYTES], uint16_
 		f->view.wacn = m.u.net.wacn;
 		f->view.sysid = m.u.net.sysid;
 		f->acc.cc_chan = m.u.net.ch;
+		cc_explicit(f, m.u.net.ch, m.u.net.ch_r);
 		break;
 	case P25_TSBK_RFSS:
 		if (p25_sysid_no_tx(m.u.site.sysid))
@@ -751,6 +784,7 @@ static void on_block(p25_follow_t *f, const uint8_t blk[P25_TSBK_BYTES], uint16_
 		f->view.rfss = m.u.site.rfss;
 		f->view.site = m.u.site.site;
 		f->acc.cc_chan = m.u.site.ch;
+		cc_explicit(f, m.u.site.ch, m.u.site.ch_r);
 		acc_site(f);
 		break;
 	case P25_TSBK_ADJ:
@@ -760,6 +794,7 @@ static void on_block(p25_follow_t *f, const uint8_t blk[P25_TSBK_BYTES], uint16_
 	case P25_TSBK_SCCB:
 		cc_learn(f, m.u.sccb.ch[0]);
 		cc_learn(f, m.u.sccb.ch[1]);
+		cc_explicit(f, m.u.sccb.ch[0], m.u.sccb.ch_r);
 		break;
 	case P25_TSBK_GRANT: {
 		const p25_grant_t *g = &m.u.grant;
@@ -783,6 +818,14 @@ static void on_block(p25_follow_t *f, const uint8_t blk[P25_TSBK_BYTES], uint16_
 	default:
 		break;
 	}
+}
+
+static void on_block(p25_follow_t *f, const uint8_t blk[P25_TSBK_BYTES], uint16_t nac, uint32_t now)
+{
+	p25_tsbk_t m;
+	bool known = p25_tsbk_parse(blk, &m);
+
+	on_msg(f, &m, known, nac, now);
 }
 
 // ── Entry points ──
@@ -920,12 +963,14 @@ void p25_follow_unit(p25_follow_t *f, const p25_rx_unit_t *u, uint32_t now)
 		if (p25_block_get(u->air, 0, blk) < 0) {
 			f->view.crc_fail++;
 		} else if (p25_mbt_parse(blk, &h)) {
-			// Explicit status is validated before entering the common identity path.
+			// The explicit forms (status broadcasts, grants), checked whole before they count
+			p25_tsbk_t m;
+
 			count(&f->view.mbt);
 			f->view.mbt_op = h.opcode;
-			if (p25_mbt_status(u, blk)) {
+			if (p25_mbt_msg(u, &m)) {
 				f->view.blocks++;
-				on_block(f, blk, u->nac, now);
+				on_msg(f, &m, true, u->nac, now);
 			}
 		} else {
 			count(&f->view.pdu_other);

@@ -64,7 +64,7 @@ arguments. Bit positions below count from the first argument bit.
 |---|---|---|---|
 | `0x00` | group voice channel grant | service options 8, channel 16, group 16, source 24 | follow |
 | `0x02` | group voice channel grant update | channel 16, group 16, channel 16, group 16 | follow (either pair) |
-| `0x03` | group voice channel grant update, explicit | service options 8, reserved 8, channel (T) 16, channel (R) 16, group 16 | follow channel (T) |
+| `0x03` | group voice channel grant update, explicit | service options 8, reserved 8, channel (T) 16, channel (R) 16, group 16 | follow channel (T); channel (R) kept with the grant |
 | `0x04` | unit to unit voice channel grant | channel 16, target 24, source 24 | follow, calls to or from `unit_id` |
 | `0x06` | unit to unit voice channel grant update | as `0x04` | as `0x04` |
 | `0x33` | identifier update, TDMA | identifier 4, channel type 4, transmit offset sign 1 + 13, spacing 10, base 32 | plan |
@@ -74,11 +74,13 @@ arguments. Bit positions below count from the first argument bit.
 | `0x3A` | RFSS status broadcast | LRA 8, flags 4, system 12, RFSS 8, site 8, channel 16, service class 8 | identity, view |
 | `0x3C` | adjacent site status broadcast | as `0x3A` | learn a control channel |
 | `0x39` | secondary control channel broadcast | RFSS 8, site 8, channel 16, class 8, channel 16, class 8 | learn a control channel |
-| `0x29` | secondary control channel broadcast, explicit | RFSS 8, site 8, channel (T) 16 | learn a control channel |
+| `0x29` | secondary control channel broadcast, explicit | RFSS 8, site 8, channel (T) 16, reserved 8, channel (R) 16, class 8 | learn a control channel; channel (R) is the inbound side when channel (T) is the one held |
 | `0x38` | system service broadcast | services available 24, supported 24, priority 8 | view only |
 
 Service options: bit 7 emergency, bit 6 protected (encrypted), bit 5 duplex, bit 4 packet mode, bits 2-0 priority.
-In the explicit forms the channel (T) is where the site transmits, which is where a listener tunes.
+In the explicit forms the channel (T) is where the site transmits, which is where a listener tunes, and channel (R)
+where it receives, which is where the radio transmits. A channel (R) of `$FFFF` means the implicit method: the
+identifier's offset (TIA-102.AABC-E 2.3.9).
 
 Answers to one unit, read when the transmit side is on (5):
 
@@ -95,11 +97,18 @@ opcode of the request it answers.
 Not decoded, counted by opcode in the view and skipped: every other opcode of the standard table; any block with a
 MFID other than `0x00` or `0x01` (a manufacturer's own message, whatever its opcode); any protected block (its
 arguments are encrypted). A multi-block trunking packet's header is recognized (format `0x15` or `0x17`, service
-access point 61 or 63) and its opcode kept in the view. One-block outbound AMBTC (`0x17`) network status (`0x3B`)
-and RFSS status (`0x3A`) bodies are decoded for standard MFIDs. Header CRC-16 and body CRC-32 must both pass.
-Their receive fields enter the same identity checks as TSBK status; configured NAC, system ID and WACN still apply.
-Other multi-block bodies remain unsupported. The layouts follow figures 5 and 6 of Aeroflex's
-[Understanding Advanced P25 Control Channel Functions](https://www.viavisolutions.com/en-us/literature/understanding-advanced-p25-control-channel-functions-discontinued-application-notes-en.pdf).
+access point 61 or 63) and its opcode kept in the view. Outbound alternate format (`0x17`) packets of a standard MFID
+are decoded (`p25_mbt_msg`, TIA-102.AABC-E), with header CRC-16 and packet CRC-32 both passing:
+
+| Opcode | Message | Data blocks | Fields (header; data) |
+|---|---|---|---|
+| `0x3B` | network status, extended (6.2.11.2) | 1 | LRA, system ID; WACN, channel (T), channel (R), class |
+| `0x3A` | RFSS status, extended (6.2.15.2) | 1 | LRA, R, A, system ID; RFSS, site, channel (T), channel (R), class |
+| `0x00` | group voice channel grant, explicit (4.2.1.2) | 1 | source, service options; channel (T), channel (R), group |
+| `0x04` | unit to unit voice channel grant, explicit (4.2.5.2) | 2 | source, service options; target, channel (T); channel (R) |
+
+They enter the follower as the abbreviated forms do (identity checks, grants), with channel (R). Other multi-block
+bodies are not decoded.
 
 ### 2.1 Inbound requests
 
@@ -147,7 +156,10 @@ no inbound frequency (never the receive one); sign clear with magnitude 0 is the
 identifier's offset (`tx_offset_hz`) is kept in 250 kHz steps where it divides, else in spacings; a programmed
 identifier with no offset takes the one the air gives, unless the air says "no offset". A control channel's inbound
 frequency is the configured `ctl[].tx_hz`, else its channel number (programmed, or from the network and RFSS status
-broadcasts) through the identifier table. A channel with no inbound frequency is not transmitted on.
+broadcasts) through the identifier table. An explicit message whose channel (T) is the frequency held (the extended
+network or RFSS status for a primary, the explicit secondary broadcast for a secondary) gives the control channel's
+channel (R), which then is its inbound side; an explicit grant's channel (R) is the voice channel's. A channel with no
+inbound frequency is not transmitted on; once a broadcast gives one, registration starts again (NO_TX to IDLE).
 
 ## 4. The follower
 
@@ -229,7 +241,7 @@ Registration (`view.reg`, `P25_REG_*`):
 | READY | registered and affiliated | another site (system, RFSS or site differs from the one registered): IDLE |
 | RETRY | waits 10 s, doubled each round up to 60 s | registers again: WAIT |
 | DENIED | final: PTT says why | a channel restart or another site |
-| NO_TX | the control channel has no inbound frequency | |
+| NO_TX | the control channel has no inbound frequency | one becomes known (an identifier's offset, a channel (R)): IDLE |
 | BLOCKED | the system's WACN is in BEE00..BEEFF (`p25_wacn_no_tx`) or its system ID is 00A (`p25_sysid_no_tx`), named by the network status broadcast, the RFSS status broadcast of the control channel held, voice channel link control (LCO 35, 36, 41) or the programming; an adjacent site's status blocks nothing: nothing is sent, a request in hand is dropped, answers are ignored, PTT says why | a follower restart only; the radio core then starts that system blocked until power off (7) |
 
 Losing the control channel and finding the same site again keeps the registration. Hunting resets the site to unknown.
@@ -248,7 +260,7 @@ PTT (`p25_follow_ptt`, `view.req`, `P25_REQ_*`):
 | Can it ask? | `p25_follow_can_talk`: a control channel held, and READY (or `NO_REG`). Else PTT is refused with the reason (7) |
 | Request | the group voice service request for `talk_group`: WAIT. On a voice channel (following a call) the follower first goes back to the control channel; there is no keying on a channel left over from another call |
 | Queued | a queued response: QUEUED, waiting up to 10 s for the grant |
-| Grant | a group voice grant (`0x00`) whose source is our unit and whose group is ours: TALK. The follower tunes the channel (`P25_FOLLOW_TUNE_TALK`) and gives the transmit frequency (`view.talk_hz`). A channel without an inbound frequency, or on a TDMA identifier: NO_CHAN |
+| Grant | a group voice grant (`0x00`, abbreviated or explicit) whose source is our unit and whose group is ours: TALK. The follower tunes the channel (`P25_FOLLOW_TUNE_TALK`) and gives the transmit frequency (`view.talk_hz`). A channel without an inbound frequency, or on a TDMA identifier: NO_CHAN |
 | Other grants | while the request waits, no other call is followed |
 | Talk | on our channel the follower ignores voice loss and terminators (the radio is the one talking); after the longest call plus 10 s it goes back regardless |
 | End | `p25_follow_talk_end` (the terminator went out): back to the control channel. Grants of our own call that the site keeps repeating are skipped for 1.5 s |
@@ -377,15 +389,12 @@ of a live control channel settles them.
 | The TDMA identifier's channel types: slots per carrier (types 0-2 one, 3 two, 4 four, others two) | only type 1 counts as FDMA; every other type is refused as TDMA |
 | The inbound request layouts (2.1): field order and reserved bits of `0x2C`, `0x28`, `0x00` | as stated; a capture of another radio, or the site's answers, settles them |
 | The answer layouts (2): registration, affiliation, deny and queued responses | as stated; an answer that doesn't name our unit is ignored, so a wrong guess shows as no answer (`timeouts`) |
-| A grant answering our request is `0x00` with our unit as the source | as stated; the explicit form or another source is not taken as ours |
 | When a subscriber may send on the inbound channel: after an idle status symbol, how long after it, and the random wait | after a block heard since the tune, not while the last status symbol says busy; waits as in 5 |
 | The response timer, resend count and registration backoff a site expects | 1 s, three sends, 10 s to 60 s |
 | A one-block inbound TSDU's status symbols: "unknown" | as stated |
 | Whether a site needs the affiliation's announcement group, or a registration's address, kept for later requests | not kept |
-| The explicit secondary control channel form's layout | only its channel (T) is read |
 | The system service broadcast's layout | view only |
 | The four flag bits ahead of the system ID in RFSS and adjacent site status | kept as sent, not used |
-| The multi-block packet header: format in octet 0, SAP in octet 1, MFID in octet 2, blocks to follow in octet 6, opcode in octet 7 | recognized and counted; one-block explicit network/RFSS bodies also validated and decoded |
 
 ## 10. Calls heard
 

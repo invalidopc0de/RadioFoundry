@@ -97,6 +97,18 @@ static void testLayouts(void)
 	      m.u.grant.ch, m.u.grant.tg, m.u.grant.ch2, m.u.grant.tg2);
 	p25_tsbk_make(&m, c);
 	CHECK(!memcmp(b, c, P25_TSBK_BYTES), "update made back");
+	CHECK(m.u.grant.ch_r == P25_CH_NONE, "update: no channel (R)");
+
+	// Group voice channel grant update, explicit (TIA-102.AABC-E 4.2.3): service options, reserved, channel (T),
+	// channel (R), group
+	blk_hand(b, P25_OP_GRP_V_UPDT_EXP, 0x00);
+	b[2] = 0x80; b[4] = 0x20; b[5] = 0x0A; b[6] = 0x20; b[7] = 0x14; b[8] = 0x00; b[9] = 0x64;
+	p25_tsbk_seal(b);
+	CHECK(p25_tsbk_parse(b, &m) && m.kind == P25_TSBK_GRANT && m.u.grant.has_svc && m.u.grant.svc == 0x80 &&
+	      m.u.grant.ch == 0x200A && m.u.grant.ch_r == 0x2014 && m.u.grant.tg == 100,
+	      "explicit update: ch %04x ch_r %04x tg %u", m.u.grant.ch, m.u.grant.ch_r, m.u.grant.tg);
+	p25_tsbk_make(&m, c);
+	CHECK(!memcmp(b, c, P25_TSBK_BYTES), "explicit update made back");
 
 	// The explicit form: service options, a reserved octet, channel (T), channel (R), group. The listener tunes to T
 	blk_hand(b, P25_OP_GRP_V_UPDT_EXP, 0x00);
@@ -232,6 +244,16 @@ static void testLayouts(void)
 	      "sccb");
 	p25_tsbk_make(&m, c);
 	CHECK(!memcmp(b, c, P25_TSBK_BYTES), "sccb made back");
+	// The explicit form (TIA-102.AABC-E 6.2.28): RFSS, site, channel (T), reserved, channel (R), class
+	blk_hand(b, P25_OP_SCCB_EXP, 0x00);
+	b[2] = 1; b[3] = 3;
+	b[4] = 0x20; b[5] = 0x08; b[7] = 0x20; b[8] = 0x10; b[9] = 0x70;
+	p25_tsbk_seal(b);
+	CHECK(p25_tsbk_parse(b, &m) && m.kind == P25_TSBK_SCCB && m.u.sccb.ch[0] == 0x2008 && m.u.sccb.ch_r == 0x2010 &&
+	      m.u.sccb.ssc[0] == 0x70 && m.u.sccb.ch[1] == 0, "explicit sccb: ch %04x ch_r %04x ssc %02x", m.u.sccb.ch[0],
+	      m.u.sccb.ch_r, m.u.sccb.ssc[0]);
+	p25_tsbk_make(&m, c);
+	CHECK(!memcmp(b, c, P25_TSBK_BYTES), "explicit sccb made back");
 	blk_hand(b, P25_OP_SYS_SRV_BCST, 0x00);
 	put(b, 24, 24, 0xABCDEF);
 	put(b, 48, 24, 0x123456);
@@ -285,30 +307,68 @@ static void testLayouts(void)
 		crc = pkt_crc_hand(d, 8);
 		d[8] = (uint8_t)(crc >> 24); d[9] = (uint8_t)(crc >> 16); d[10] = (uint8_t)(crc >> 8); d[11] = (uint8_t)crc;
 		CHECK(p25_packet_crc(d, 8) == crc, "packet CRC: %08x, by hand %08x", p25_packet_crc(d, 8), crc);
-		CHECK(p25_mbt_net_parse(b, d, &m) && m.kind == P25_TSBK_NET && m.u.net.lra == 5 && m.u.net.wacn == 0x92A3D &&
-		      m.u.net.sysid == 0x2F3 && m.u.net.ch == 0x1004 && m.u.net.ssc == 0x70,
-		      "extended net: wacn %05x sys %03x ch %04x", m.u.net.wacn, m.u.net.sysid, m.u.net.ch);
+		CHECK(p25_mbt_msg_blocks(b, d, 1, &m) && m.kind == P25_TSBK_NET && m.u.net.lra == 5 && m.u.net.wacn == 0x92A3D &&
+		      m.u.net.sysid == 0x2F3 && m.u.net.ch == 0x1004 && m.u.net.ch_r == 0x1804 && m.u.net.ssc == 0x70,
+		      "extended net: wacn %05x sys %03x ch %04x ch_r %04x", m.u.net.wacn, m.u.net.sysid, m.u.net.ch, m.u.net.ch_r);
 		{
+			uint8_t d22[2 * P25_TSBK_BYTES];
 			p25_tsbk_t back;
 
-			p25_mbt_net_make(&m, h2, d2);	// (channel (R) not kept: made back as 0)
-			CHECK(!memcmp(b, h2, P25_TSBK_BYTES) && p25_mbt_net_parse(h2, d2, &back) && !memcmp(&back, &m, sizeof m),
-			      "extended net made back");
+			CHECK(p25_mbt_msg_make(&m, h2, d22) == 1, "extended net: one data block");
+			CHECK(!memcmp(b, h2, P25_TSBK_BYTES) && !memcmp(d, d22, P25_TSBK_BYTES) && p25_mbt_msg_blocks(h2, d22, 1, &back) &&
+			      !memcmp(&back, &m, sizeof m), "extended net made back");
+			memcpy(d2, d22, sizeof d2);
 		}
 		d2[1] ^= 0x10;	// a bit wrong in the WACN: the packet CRC fails
-		CHECK(!p25_mbt_net_parse(h2, d2, &m), "extended net: packet CRC failed");
+		CHECK(!p25_mbt_msg_blocks(h2, d2, 1, &m), "extended net: packet CRC failed");
 		memcpy(d2, d, sizeof d2);
 		h2[7] = P25_OP_ADJ_STS_BCST;
 		p25_tsbk_seal(h2);
-		CHECK(!p25_mbt_net_parse(h2, d2, &m), "another opcode: not a network status");
+		CHECK(!p25_mbt_msg_blocks(h2, d2, 1, &m), "another opcode: not decoded");
 		memcpy(h2, b, sizeof h2);
 		h2[2] = 0x90;	// another manufacturer's
 		p25_tsbk_seal(h2);
-		CHECK(!p25_mbt_net_parse(h2, d2, &m), "another manufacturer's: not a network status");
+		CHECK(!p25_mbt_msg_blocks(h2, d2, 1, &m), "another manufacturer's: not a network status");
 		memcpy(h2, b, sizeof h2);
 		h2[6] = 0x80 | 2;
 		p25_tsbk_seal(h2);
-		CHECK(!p25_mbt_net_parse(h2, d2, &m), "two data blocks: not this layout");
+		CHECK(!p25_mbt_msg_blocks(h2, d2, 1, &m), "two data blocks: not this layout");
+	}
+	// The explicit group voice grant (TIA-102.AABC-E 4.2.1.2), by hand: the source and service options in the header;
+	// reserved, channel (T), channel (R), group in the data block
+	{
+		uint8_t d[P25_TSBK_BYTES], h2[P25_TSBK_BYTES], d2[2 * P25_TSBK_BYTES];
+		uint32_t crc;
+
+		memset(b, 0, sizeof b);
+		b[0] = 0x20 | P25_PDU_FMT_AMBTC;
+		b[1] = 0xC0 | 61;
+		b[3] = 0x00; b[4] = 0x27; b[5] = 0x11;	// source 10001
+		b[6] = 0x80 | 1;
+		b[7] = P25_OP_GRP_V_GRANT;
+		b[8] = 0x04;
+		p25_tsbk_seal(b);
+		memset(d, 0, sizeof d);
+		d[2] = 0x20; d[3] = 0x0A; d[4] = 0x20; d[5] = 0x14; d[6] = 0x00; d[7] = 0x64;
+		crc = pkt_crc_hand(d, 8);
+		d[8] = (uint8_t)(crc >> 24); d[9] = (uint8_t)(crc >> 16); d[10] = (uint8_t)(crc >> 8); d[11] = (uint8_t)crc;
+		CHECK(p25_mbt_msg_blocks(b, d, 1, &m) && m.kind == P25_TSBK_GRANT && m.opcode == P25_OP_GRP_V_GRANT &&
+		      !m.u.grant.unit && m.u.grant.has_svc && m.u.grant.svc == 0x04 && m.u.grant.src == 10001 &&
+		      m.u.grant.ch == 0x200A && m.u.grant.ch_r == 0x2014 && m.u.grant.tg == 100,
+		      "explicit grant: src %u ch %04x ch_r %04x tg %u", m.u.grant.src, m.u.grant.ch, m.u.grant.ch_r, m.u.grant.tg);
+		CHECK(p25_mbt_msg_make(&m, h2, d2) == 1 && !memcmp(b, h2, P25_TSBK_BYTES) && !memcmp(d, d2, P25_TSBK_BYTES),
+		      "explicit grant made back");
+		// The unit to unit form (4.2.5.2): two data blocks, channel (T) ending the first, channel (R) opening the second
+		m = (p25_tsbk_t){ .kind = P25_TSBK_GRANT, .opcode = P25_OP_UU_V_GRANT,
+				  .u.grant = { .unit = true, .svc = 0x04, .src = 10001, .dst = 20002, .ch = 0x200A, .ch_r = 0x2014 } };
+		{
+			p25_tsbk_t back;
+
+			CHECK(p25_mbt_msg_make(&m, h2, d2) == 2 && d2[10] == 0x20 && d2[11] == 0x0A && d2[12] == 0x20 && d2[13] == 0x14 &&
+			      p25_mbt_msg_blocks(h2, d2, 2, &back) && back.u.grant.unit && back.u.grant.src == 10001 &&
+			      back.u.grant.dst == 20002 && back.u.grant.ch == 0x200A && back.u.grant.ch_r == 0x2014,
+			      "explicit unit to unit grant both ways");
+		}
 	}
 }
 
@@ -1385,13 +1445,11 @@ static void testAccess(void)
 								    .spacing = 50, .tx_off = -7200, .bw_khz8 = 100 } };
 		answer(&f, &im);
 	}
-	cc_alive = false;
-	run_ms(&f, P25_FOLLOW_CC_LOST_MS + 50);
-	retune(&f);
-	site_ident(&f, 3);
+	// ... on the same control channel, without waiting for another
 	cc_alive = true;
 	run_ms(&f, 500);
-	CHECK(nsends == 1 && sends[0].hz == HZ_CC1_IN, "offset learned: registers at %u", nsends ? sends[0].hz : 0);
+	CHECK(nsends == 1 && sends[0].hz == HZ_CC1_IN && view(&f).reg == P25_REG_WAIT, "offset learned: registers at %u",
+	      nsends ? sends[0].hz : 0);
 	p25_follow_end(&f);
 	cc_alive = false;
 
@@ -1568,11 +1626,12 @@ static void testWacnBlocked(void)
 static void pdu_net_sys(p25_follow_t *f, uint32_t wacn, uint16_t sysid, bool bad)
 {
 	static uint8_t air[P25_UNIT_BYTES_MAX];
-	uint8_t hdr[P25_TSBK_BYTES], data[P25_TSBK_BYTES];
-	p25_tsbk_t m = { .kind = P25_TSBK_NET, .u.net = { .lra = 1, .wacn = wacn, .sysid = sysid, .ch = 0x1004 } };
+	uint8_t hdr[P25_TSBK_BYTES], data[2 * P25_TSBK_BYTES];
+	p25_tsbk_t m = { .kind = P25_TSBK_NET, .opcode = P25_OP_NET_STS_BCST,
+			 .u.net = { .lra = 1, .wacn = wacn, .sysid = sysid, .ch = 0x1004, .ch_r = P25_CH_NONE } };
 	p25_rx_unit_t u = { .duid = P25_DUID_PDU, .nac = NAC, .nsyms = p25_blocks_syms(2), .air = air };
 
-	p25_mbt_net_make(&m, hdr, data);
+	p25_mbt_msg_make(&m, hdr, data);
 	if (bad)
 		data[8] ^= 0x01;	// (a packet CRC bit: the trellis decodes it as sent)
 	p25_unit_begin(air, u.nsyms, NAC, P25_DUID_PDU, P25_SS_IDLE);
@@ -1581,6 +1640,96 @@ static void pdu_net_sys(p25_follow_t *f, uint32_t wacn, uint16_t sysid, bool bad
 	p25_follow_unit(f, &u, now_ms);
 }
 static void pdu_net(p25_follow_t *f, uint32_t wacn, bool bad) { pdu_net_sys(f, wacn, SYSID, bad); }
+
+// An explicit multi-block message (p25_mbt_msg_make) through the unit entry
+static void pdu_msg(p25_follow_t *f, const p25_tsbk_t *m)
+{
+	static uint8_t air[P25_UNIT_BYTES_MAX];
+	uint8_t hdr[P25_TSBK_BYTES], data[2 * P25_TSBK_BYTES];
+	uint8_t n = p25_mbt_msg_make(m, hdr, data);
+	p25_rx_unit_t u = { .duid = P25_DUID_PDU, .nac = NAC, .nsyms = p25_blocks_syms((uint8_t)(1 + n)), .air = air };
+
+	p25_unit_begin(air, u.nsyms, NAC, P25_DUID_PDU, P25_SS_IDLE);
+	p25_block_put(air, 0, hdr);
+	for (uint8_t k = 0; k < n; k++)
+		p25_block_put(air, (uint8_t)(1 + k), data + k * P25_TSBK_BYTES);
+	p25_follow_unit(f, &u, now_ms);
+}
+
+// A VHF site with explicit channels (TIA-102.AABC-E 2.3.9, 4.2.1.2, 6.2.11.2, 6.2.15.2): its identifier has no transmit
+// offset, so every inbound frequency comes from a channel (R). The radio registers on the control channel's (R) and
+// talks on the grant's (R); an implicit grant on such an identifier gives no transmit frequency
+#define VHF_BASE	136000000u
+#define HZ_VCC		136100000u	// iden 2 channel 8: the control channel
+#define HZ_VCC_IN	136200000u	// channel 16, its channel (R)
+#define HZ_VV		136125000u	// channel 10: a voice channel
+#define HZ_VV_IN	136250000u	// channel 20, its channel (R)
+static void testExplicitSite(void)
+{
+	static const p25_follow_cc_t cc[] = { { .hz = HZ_VCC } };
+	static p25_follow_t f;
+	p25_follow_cfg_t cfg = { .wacn = WACN, .sysid = SYSID, .nac = NAC, .flags = P25_FOLLOW_TX, .unit_id = OUR_UNIT,
+				 .talk_group = 100, .ncc = 1, .cc = cc };
+	p25_tsbk_t m;
+	p25_follow_view_t v;
+	unsigned n;
+
+	now_ms = 1000;
+	ntunes = nsends = 0;
+	p25_follow_begin(&f, &cfg, &ahooks, NULL, now_ms);
+	retune(&f);
+	// The network status, extended: verifies the system. Its channel (R) can't be placed before the identifier
+	m = (p25_tsbk_t){ .kind = P25_TSBK_NET, .opcode = P25_OP_NET_STS_BCST,
+			  .u.net = { .lra = 1, .wacn = WACN, .sysid = SYSID, .ch = 0x2008, .ch_r = 0x2010, .ssc = 0x70 } };
+	pdu_msg(&f, &m);
+	CHECK(view(&f).state == P25_FOLLOW_CONTROL && view(&f).sys_ok, "explicit network status: control channel held");
+	cc_alive = true;
+	m = (p25_tsbk_t){ .kind = P25_TSBK_IDEN, .u.iden = { .id = 2, .form = P25_OP_IDEN_UP_VU, .base = VHF_BASE / 5,
+								 .spacing = 100, .no_off = true, .bw_khz8 = 100 } };
+	answer(&f, &m);
+	run_ms(&f, 2500);
+	v = view(&f);
+	CHECK(nsends == 0 && v.reg == P25_REG_NO_TX, "no offset, no channel (R) yet: nothing sent (%u)", nsends);
+	// The RFSS status, extended, names this channel with its channel (R): the inbound side is known
+	m = (p25_tsbk_t){ .kind = P25_TSBK_RFSS, .opcode = P25_OP_RFSS_STS_BCST,
+			  .u.site = { .lra = 1, .sysid = SYSID, .rfss = 1, .site = 3, .ch = 0x2008, .ch_r = 0x2010, .ssc = 0x70 } };
+	pdu_msg(&f, &m);
+	run_ms(&f, 500);
+	CHECK(nsends == 1 && sends[0].hz == HZ_VCC_IN && last_isp().opcode == P25_ISP_U_REG_REQ,
+	      "registers on the control channel's channel (R): %u at %u", nsends, nsends ? sends[0].hz : 0);
+	answer_reg(&f, P25_RV_ACCEPT);
+	run_ms(&f, 200);
+	answer_aff(&f, P25_RV_ACCEPT, 100);
+	CHECK(view(&f).reg == P25_REG_READY && nsends == 2 && sends[1].hz == HZ_VCC_IN, "affiliated");
+
+	// PTT: the abbreviated grant gives no transmit frequency on this identifier
+	p25_follow_ptt(&f, true, now_ms);
+	run_ms(&f, 200);
+	CHECK(nsends == 3 && last_isp().opcode == P25_ISP_GRP_V_REQ, "voice request");
+	{
+		uint8_t b[P25_TSBK_BYTES];
+
+		mk_grant(b, P25_OP_GRP_V_GRANT, 0, 0x200A, 100, OUR_UNIT);
+		p25_follow_tsbk(&f, b, NAC, now_ms);
+	}
+	CHECK(view(&f).req == P25_REQ_NO_CHAN && view(&f).state == P25_FOLLOW_CONTROL, "implicit grant: no transmit frequency");
+	p25_follow_ptt(&f, false, now_ms);
+	run_ms(&f, 100);
+	// Again, answered with the explicit grant: talk on its channel (R), listen on its channel (T)
+	p25_follow_ptt(&f, true, now_ms);
+	run_ms(&f, 200);
+	CHECK(nsends == 4 && last_isp().opcode == P25_ISP_GRP_V_REQ, "voice request again");
+	m = (p25_tsbk_t){ .kind = P25_TSBK_GRANT, .opcode = P25_OP_GRP_V_GRANT,
+			  .u.grant = { .svc = 0x04, .src = OUR_UNIT, .tg = 100, .ch = 0x200A, .ch_r = 0x2014 } };
+	n = ntunes;
+	pdu_msg(&f, &m);
+	v = view(&f);
+	CHECK(v.req == P25_REQ_TALK && v.voice_hz == HZ_VV && v.talk_hz == HZ_VV_IN && ntunes == n + 1 && tunes[n].hz == HZ_VV,
+	      "explicit grant: listen %u, talk %u", v.voice_hz, v.talk_hz);
+	p25_follow_ptt(&f, false, now_ms);
+	p25_follow_end(&f);
+	cc_alive = false;
+}
 
 // The extended network status broadcast verifies a control channel as the abbreviated one does, and names $BEE00
 static void testWacnExtended(void)
@@ -2435,7 +2584,7 @@ static void testExplicitStatus(void)
 	static const p25_follow_cc_t cc[] = { { .hz = HZ_CC1 } };
 	static p25_follow_t f;
 	p25_follow_cfg_t cfg = { .wacn = 0xABCDE, .sysid = 0x234, .nac = 0x123, .ncc = 1, .cc = cc, .unit_id = 0 };
-	uint8_t unit[512], norm[12];
+	uint8_t unit[512];
 	uint8_t hdr[12] = { 0x37, 0x3D, 0, 7, 0x02, 0x34, 0x81, 0x3B, 0, 0, 0, 0 };
 	// Synthetic payloads with precomputed, complemented MSB-first CRC-32 (seed zero).
 	uint8_t data[12] = { 0xAB, 0xCD, 0xE0, 0x12, 0x34, 0x56, 0x78, 0x90, 0x81, 0x14, 0x04, 0xEB };
@@ -2447,9 +2596,9 @@ static void testExplicitStatus(void)
 	p25_unit_begin(unit, u.nsyms, u.nac, u.duid, P25_SS_UNKNOWN);
 	p25_block_put(unit, 0, hdr);
 	p25_block_put(unit, 1, data);
-	CHECK(p25_mbt_status(&u, norm) && p25_tsbk_parse(norm, &m), "explicit network status");
+	CHECK(p25_mbt_msg(&u, &m), "explicit network status");
 	CHECK(m.kind == P25_TSBK_NET && m.u.net.wacn == 0xABCDE && m.u.net.sysid == 0x234 &&
-	      m.u.net.ch == 0x1234 && m.u.net.ssc == 0x90, "explicit network fields");
+	      m.u.net.ch == 0x1234 && m.u.net.ch_r == 0x5678 && m.u.net.ssc == 0x90, "explicit network fields");
 	now_ms = 1000;
 	ntunes = nsends = 0;
 	p25_follow_begin(&f, &cfg, &fhooks, NULL, now_ms);
@@ -2461,41 +2610,41 @@ static void testExplicitStatus(void)
 	      "explicit identity remains receive only with ID zero");
 
 	u.nsyms--;
-	CHECK(!p25_mbt_status(&u, norm), "truncated explicit packet");
+	CHECK(!p25_mbt_msg(&u, &m), "truncated explicit packet");
 	u.nsyms++;
 	data[0] ^= 1;
 	p25_block_put(unit, 1, data);
-	CHECK(!p25_mbt_status(&u, norm), "bad packet CRC rejected");
+	CHECK(!p25_mbt_msg(&u, &m), "bad packet CRC rejected");
 	data[0] ^= 1;
 	p25_block_put(unit, 1, data);
 	hdr[10] ^= 1;
 	p25_block_put(unit, 0, hdr);
-	CHECK(!p25_mbt_status(&u, norm), "bad header CRC rejected");
+	CHECK(!p25_mbt_msg(&u, &m), "bad header CRC rejected");
 
 	hdr[7] = 0x3A;
 	p25_tsbk_seal(hdr);
 	p25_block_put(unit, 0, hdr);
 	p25_block_put(unit, 1, site);
-	CHECK(p25_mbt_status(&u, norm) && p25_tsbk_parse(norm, &m), "explicit RFSS status");
+	CHECK(p25_mbt_msg(&u, &m), "explicit RFSS status");
 	CHECK(m.kind == P25_TSBK_RFSS && m.u.site.rfss == 2 && m.u.site.site == 9 && m.u.site.sysid == 0x234 &&
-	      m.u.site.ch == 0x1234 && m.u.site.ssc == 0x90, "explicit site fields");
+	      m.u.site.ch == 0x1234 && m.u.site.ch_r == 0x5678 && m.u.site.ssc == 0x90, "explicit site fields");
 	p25_follow_unit(&f, &u, now_ms);
 	CHECK(view(&f).rfss == 2 && view(&f).site == 9, "explicit site reaches follower");
 
 	hdr[2] = 0x90;
 	p25_tsbk_seal(hdr);
 	p25_block_put(unit, 0, hdr);
-	CHECK(!p25_mbt_status(&u, norm), "vendor packet not interpreted as standard");
+	CHECK(!p25_mbt_msg(&u, &m), "vendor packet not interpreted as standard");
 	hdr[2] = 0;
 	hdr[6] = 0x82;
 	p25_tsbk_seal(hdr);
 	p25_block_put(unit, 0, hdr);
-	CHECK(!p25_mbt_status(&u, norm), "unsupported block count rejected");
+	CHECK(!p25_mbt_msg(&u, &m), "unsupported block count rejected");
 	hdr[6] = 0x81;
 	hdr[0] &= (uint8_t)~0x20;
 	p25_tsbk_seal(hdr);
 	p25_block_put(unit, 0, hdr);
-	CHECK(!p25_mbt_status(&u, norm), "inbound packet rejected");
+	CHECK(!p25_mbt_msg(&u, &m), "inbound packet rejected");
 }
 
 // System ID $00A is blocked as the WACNs $BEE00..$BEEFF are, under any WACN: named by the network status broadcast in
@@ -2631,6 +2780,7 @@ int main(void)
 	testAcceptBadCrc();
 	testWacnBlocked();
 	testWacnExtended();
+	testExplicitSite();
 	testWacnLinkControl();
 	testWacnNeighbor();
 	testSysidBlocked();

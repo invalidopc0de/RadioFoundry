@@ -27,7 +27,9 @@ Severity:
 | Finding | Status | Test |
 |---|---|---|
 | T-1 | fixed: "no offset" kept from the parse (`p25_iden_air_t.no_off`), the identifier then gives no inbound frequency; a zero offset is made with the sign clear | `p25TrunkTest` (parse and make of `$000`, `$100`, `$0000`, `$2000`; no send on a "no offset" identifier) |
-| T-2 to T-13, R-1 to R-8, C-1 to C-5, D-1, E-1, F-1 to F-3 | open | |
+| T-2 | fixed: channel (R) kept from every explicit form; the explicit group and unit to unit grants decoded (`p25_mbt_msg`); the control channel's and the grant's inbound side from channel (R) unless `$FFFF`; registration tried again once an inbound frequency becomes known (it stayed NO_TX) | `p25TrunkTest` (layouts of `0x03`, `0x29`, the four multi-block messages by hand and both ways; `testExplicitSite`: register, affiliate and talk on a site with no offset) |
+| R-7, R-8, E-1 | fixed with T-2 | `p25TrunkTest` |
+| T-3 to T-13, R-1 to R-6, C-1 to C-5, D-1, F-1 to F-3 | open | |
 
 ## Checked and correct
 
