@@ -69,6 +69,9 @@ def present():
     return any(d["vendor_id"] == VID and d["product_id"] == PID for d in hid.enumerate())
 
 
+TAG_ACK = 4	# the bytes of the tag the loader sends back
+
+
 class Updater:
     def __init__(self, link, sleep=time.sleep):
         self.link, self.sleep = link, sleep
@@ -97,9 +100,11 @@ class Updater:
             raise BootError("the radio is not in update mode (it did not answer DOWNLOAD)")
         self.step(b"A", "start")
         if u.send_tag:
+            # The loader answers with the tag's first 4 bytes, its fixed part ("DV01" on a GD-77; the 4 letters after
+            # it change with each release), not the whole tag (seen on a radio, docs/spec/update-gd77.md 3)
             r = self.xfer(u.tag)
-            if r[:8] != u.tag:
-                raise BootError("the radio did not echo the file's tag (%r)" % r)
+            if r[:TAG_ACK] != u.tag[:TAG_ACK]:
+                raise BootError("the radio did not answer the file's tag with its first %d bytes (%r)" % (TAG_ACK, r))
         if u.use_fprog:
             self.sleep(0.005)
             self.step(b"F-PROG\xff\xff", "program mode")
@@ -154,7 +159,7 @@ class FakeBootloader:
         for s, want, nxt in order:
             if st == s and p == want:
                 self.state = nxt
-                return p if s == "tag" else b"A"
+                return p[:TAG_ACK] if s == "tag" else b"A"
         if st == "data":
             if p[:4] == b"END\xff":
                 if struct.unpack("<I", p[4:8])[0] != self.sum:

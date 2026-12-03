@@ -91,6 +91,22 @@ class Loader(unittest.TestCase):
         self.assertEqual(fake.received(), u.body[:u.length])
         self.assertEqual(seen[-1], u.length)
 
+    def test_tag_answered_with_its_prefix(self):
+        # As a GD-77 answers: the tag's fixed first 4 bytes. Another answer stops the run before the erase
+        u = U.UpdateFile(make_update_file(b"z" * 1000))
+        fake = hidboot.FakeBootloader(u)
+        hidboot.Updater(fake, sleep=lambda x: None).flash(u)
+        self.assertEqual(fake.received(), u.body[:u.length])
+
+        class Other(hidboot.FakeBootloader):
+            def respond(self, p):
+                return b"DV02" if p == self.u.tag else super().respond(p)
+        fake = Other(u)
+        with self.assertRaises(hidboot.BootError) as e:
+            hidboot.Updater(fake, sleep=lambda x: None).flash(u)
+        self.assertIn("tag", str(e.exception))
+        self.assertEqual(fake.mem, {})
+
     def test_refusals_stop_the_run(self):
         u = U.UpdateFile(make_update_file(b"y" * 1000))
         fake = hidboot.FakeBootloader(u, reject=u.model)
