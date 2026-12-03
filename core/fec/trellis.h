@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 
-// Trellis code for P25 data blocks (TIA-102.BAAA-A clause 7): the rate 1/2 code (4-state FSM,
+// Trellis code for P25 data blocks (TIA-102.BAAA-B clause 6): the rate 1/2 code (4-state FSM,
 // dibit input) and the rate 3/4 code (8-state FSM, tribit input). 48 symbols plus one flushing
 // zero symbol go in, 49 constellation points = 98 dibits come out, then the block interleaver.
-// Dibits are the 2-bit values of Table 9-1 (01 = +3, 00 = +1, 10 = -1, 11 = -3), transmitted
+// Dibits are the 2-bit values of Table 20 (01 = +3, 00 = +1, 10 = -1, 11 = -3), transmitted
 // in array order. All functions are reentrant.
 
 #ifndef FEC_TRELLIS_H
@@ -30,7 +30,7 @@ void fec_trellis_encode(fec_trellis_rate_t rate, const uint8_t *in, uint8_t *out
 // were corrected; large values mean the block is probably lost.
 int fec_trellis_decode(fec_trellis_rate_t rate, const uint8_t *in, uint8_t *out);
 
-// The block interleaver of Table 7-4 on its own (tests and soft-decision front ends).
+// The block interleaver of Table 14 on its own (tests and soft-decision front ends).
 void fec_trellis_interleave(const uint8_t *in98, uint8_t *out98);
 void fec_trellis_deinterleave(const uint8_t *in98, uint8_t *out98);
 

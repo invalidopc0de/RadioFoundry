@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 
-// The three shortened Reed-Solomon codes over GF(64) of TIA-102.BAAA-A 5.9, cut down from
+// The three shortened Reed-Solomon codes over GF(64) of TIA-102.BAAA-B 4.9, cut down from
 // RS(63,k): (24,12,13) link control, (24,16,9) encryption sync, (36,20,17) header.
 // A code word is an array of "hex bits", one 6-bit symbol per uint8_t, in transmission order:
 // the data symbols first, then the parity symbols (the standard's systematic matrices).

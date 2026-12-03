@@ -49,7 +49,11 @@ Severity:
 | C-4 | fixed: no radio check to `$FFFFFC` | `p25SdTest` |
 | C-5 | fixed: before the algorithm is known, the link control's protected bit marks the call encrypted (`p25_call_enc`) | `p25Test` testCallLayer |
 | D-1 | fixed: a unit takes a packet's LLID as a destination only with I/O set; a confirmed packet to everyone is taken unanswered | `p25LlcTest` test_qualify |
-| T-13, R-5, R-6, F-1 to F-3 | open | |
+| R-6 | fixed in part: after our transmission the voice channel is kept through the call's hang time, so a reply is heard. The continuation stays the control channel method, which AABD-B 4.2.1.2.1 has every RFSS support; following the R bit is a "should" for FDMA, not done | `p25TrunkTest` testAccess, `radioCoreTestP25T` |
+| T-13, R-5 | notes, nothing to fix: the WUID validity timer is optional for a home unit; the timers are inside table 17-1's limits | |
+| F-1 | fixed: BAAA-A clause and table numbers in `core/p25`, `core/fec` and `docs/spec/p25.md` changed to BAAA-B's | |
+| F-2 | fixed: `docs/spec/p25-trunking.md` 9 now lists only the departures and open points, its sources the standards | |
+| F-3 | fixed: the Aeroflex citation and the "unverified"/"unconfirmed" notes replaced by the standards' clauses | |
 
 ### Deferred
 

@@ -5,7 +5,7 @@
 #include "gf64.h"
 
 // Parity symbols R = n - k per code. The generator is g(x) = (x+a)(x+a^2)...(x+a^R)
-// (TIA-102.BAAA-A 5.9), so the code roots are a^1..a^R. It is rebuilt per call from the
+// (TIA-102.BAAA-B 4.9), so the code roots are a^1..a^R. It is rebuilt per call from the
 // roots rather than tabulated: 3 bytes of constants instead of 39, and it cannot drift.
 static const uint8_t code_n[3] = { 24, 24, 36 };
 static const uint8_t code_r[3] = { 12, 8, 16 };

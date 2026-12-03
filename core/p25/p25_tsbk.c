@@ -26,7 +26,8 @@ static void arg_put(uint8_t *blk, unsigned a, unsigned n, uint32_t v)
 }
 
 // The TDMA form's channel types: channels per carrier, and whether the type is the FDMA full-rate one (type 1) that
-// the conventional voice path plays. Every other type is taken as not playable (unverified table)
+// the conventional voice path plays (TIA-102.AABC-E 2.3.40: 0 and 2 are half rate FDMA, 3-5 TDMA, 6-15 reserved).
+// Every other type is not playable here
 static uint8_t tdma_slots(uint8_t type)
 {
 	static const uint8_t SLOTS[16] = { 1, 1, 1, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 };
@@ -49,7 +50,7 @@ bool p25_tsbk_parse(const uint8_t blk[P25_TSBK_BYTES], p25_tsbk_t *m)
 	m->prot = (blk[0] & P25_TSBK_P) != 0;
 	m->opcode = blk[0] & 0x3F;
 	m->mfid = blk[1];
-	// 0x00 is the standard's; 0x01 is taken as the same table (unverified)
+	// 0x00 and 0x01 are the standard's (TIA-102.AABB-B 5.1, BAAC-D 2.3)
 	if (m->mfid > 1) {
 		m->kind = P25_TSBK_MFR;
 		return false;

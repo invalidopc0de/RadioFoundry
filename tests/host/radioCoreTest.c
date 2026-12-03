@@ -8576,7 +8576,12 @@ static void test_p25_trunk_tx(void)
 	CHECK(sm.view.state == RS_TX && far_heard.starts == 1 && far_heard.call.lc.tgid == 201 && far_heard.call.lc.src == 4321);
 	req(RREQ_PTT, 0);
 	run(600);
-	CHECK(!hw.keyed && sm.view.state != RS_TX && far_heard.ends == 1 && hw.rx_hz == TS_CC1 && v->trunk == RADIO_P25_TRUNK_CONTROL);
+	// Our transmission ended, the call didn't: its hang time on the voice channel (a reply comes there), then back
+	// once the channel is silent (this site sends no release)
+	CHECK(!hw.keyed && sm.view.state != RS_TX && far_heard.ends == 1 && hw.rx_hz == TS_VOICE &&
+	      v->trunk == RADIO_P25_TRUNK_VOICE);
+	run(P25_FOLLOW_VOICE_LOST_MS);
+	CHECK(hw.rx_hz == TS_CC1 && v->trunk == RADIO_P25_TRUNK_CONTROL);
 	CHECK(v->treq == P25_REQ_IDLE && fair[0].keyed_violations == 0);
 	radio_p25_stats(&st);
 	CHECK(st.tx_calls == 1);

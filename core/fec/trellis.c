@@ -3,7 +3,7 @@
 
 #include "trellis.h"
 
-// Table 7-2: next constellation point for [state][input]. The state is the previous input
+// Table 12: next constellation point for [state][input]. The state is the previous input
 // symbol, so the same table also drives the Viterbi trellis (next state = input).
 static const uint8_t fsm_half[4][4] = {
 	{ 0, 15, 12, 3 },
@@ -22,7 +22,7 @@ static const uint8_t fsm_34[8][8] = {
 	{ 6, 14, 0, 8, 4, 12, 2, 10 },
 };
 
-// Table 7-3 with Table 9-1 applied: constellation point -> (dibit 0 << 2) | dibit 1.
+// Table 13 with Table 20 applied: constellation point -> (dibit 0 << 2) | dibit 1.
 static const uint8_t point_bits[16] = {
 	0x2, 0xA, 0x7, 0xF, 0xE, 0x6, 0xB, 0x3, 0xD, 0x5, 0x8, 0x0, 0x1, 0x9, 0x4, 0xC,
 };
@@ -34,7 +34,7 @@ static unsigned point_for(fec_trellis_rate_t rate, unsigned state, unsigned sym)
 	return rate == FEC_TRELLIS_HALF ? fsm_half[state][sym & 3] : fsm_34[state][sym & 7];
 }
 
-// Table 7-4. Its printed rows follow a regular pattern, used here instead of a 98-byte table:
+// Table 14. Its printed rows follow a regular pattern, used here instead of a 98-byte table:
 // the first 26 outputs take dibit pairs 8 apart from index 0, then three runs of 24 outputs
 // start at input 2, 4 and 6.
 static unsigned il_index(unsigned j)

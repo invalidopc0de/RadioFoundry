@@ -3,7 +3,7 @@
 
 #include "golay.h"
 
-// Parity rows P[j] of the (24,12,8) systematic generator [I | B] (TIA-102.BAAA-A Table 5-3,
+// Parity rows P[j] of the (24,12,8) systematic generator [I | B] (TIA-102.BAAA-B Table 3,
 // 4-digit octal parity halves). Row j belongs to data bit 11-j. Its low bit is the overall
 // parity bit; the upper 11 bits are x^(22-j) mod g(x), g = x^11+x^10+x^6+x^5+x^4+x^2+1 (6165 octal).
 static const uint16_t row[12] = {

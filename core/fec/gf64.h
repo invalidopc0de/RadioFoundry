@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 
-// GF(2^6) arithmetic for the P25 Reed-Solomon and BCH codes (TIA-102.BAAA-A 5.9).
+// GF(2^6) arithmetic for the P25 Reed-Solomon and BCH codes (TIA-102.BAAA-B 4.9).
 // The field is built on the primitive polynomial x^6+x+1; elements are 6-bit values
 // held in a uint8_t (bit 0 is the coefficient of alpha^0). Inputs are masked to 6 bits.
 // All functions are reentrant and use constant tables only.

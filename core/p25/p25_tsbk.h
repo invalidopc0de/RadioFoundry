@@ -2,7 +2,7 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // P25 trunking signaling, outbound, receive side (docs/spec/p25-trunking.md): the trunking signaling data unit
 // (TSDU) and its blocks (TSBK), the header block of a multi-block trunking packet, the messages a listener needs, and
-// channel numbers to frequencies. Clause numbers are TIA-102.BAAA-A's for the units and their codes; the messages are
+// channel numbers to frequencies. Clause numbers are TIA-102.BAAA-B's for the units and their codes; the messages are
 // TIA-102.AABC's. Build switch CONFIG_P25_TRUNK. No RTOS or board call.
 #ifndef RFOUNDRY_P25_TSBK_H
 #define RFOUNDRY_P25_TSBK_H

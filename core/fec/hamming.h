@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 
-// Hamming codes of TIA-102.BAAA-A 5.8: the (15,11,3) standard code (voice) and the shortened
+// Hamming codes of TIA-102.BAAA-B 4.8: the (15,11,3) standard code (voice) and the shortened
 // (10,6,3) code (link control and encryption sync words). Systematic: data in the high bits,
 // 4 parity bits in the low bits. The shortened code is not a plain truncation: its parity
 // columns were chosen by the standard, so it has its own table.

@@ -1428,9 +1428,9 @@ static void testWorkingIds(void)
 	CHECK(view(&f).req == P25_REQ_TALK, "granted to the working unit ID");
 	retune(&f);
 	p25_follow_talk_end(&f, now_ms);
-	retune(&f);
 	p25_follow_ptt(&f, false, now_ms);
-	run_ms(&f, 300);
+	run_ms(&f, P25_FOLLOW_VOICE_LOST_MS + 300);	// (the hang time, silent: back)
+	CHECK(view(&f).state == P25_FOLLOW_CONTROL, "back on the control channel");
 
 	// The affiliation query: answered with the groups in force; its acknowledgement ends it
 	a = (p25_tsbk_t){ .kind = P25_TSBK_AFF_Q, .u.rsp = { .dst = WUID, .info = 0xFFFFFC } };
@@ -1721,10 +1721,18 @@ static void testAccess(void)
 	CHECK(view(&f).state == P25_FOLLOW_VOICE, "a terminator heard while we talk: ours to end");
 	p25_follow_ptt(&f, false, now_ms);
 	CHECK(view(&f).req == P25_REQ_TALK, "release while talking: the caller ends it");
+	n = ntunes;
 	p25_follow_talk_end(&f, now_ms);
 	v = view(&f);
-	CHECK(v.req == P25_REQ_IDLE && v.state == P25_FOLLOW_CONTROL && tunes[ntunes - 1].hz == HZ_CC1 &&
-	      tunes[ntunes - 1].what == P25_FOLLOW_TUNE_CONTROL, "talk end: back to the control channel");
+	// Our transmission's end: the call's hang time on its channel (TIA-102.AABD-B 4.2.1.2), a reply heard there
+	CHECK(v.req == P25_REQ_IDLE && v.state == P25_FOLLOW_VOICE && ntunes == n, "talk end: the call's hang time");
+	run_ms(&f, 500);
+	unit_duid(&f, P25_DUID_LDU1);
+	CHECK(view(&f).state == P25_FOLLOW_VOICE && view(&f).hang_rx == 1, "a reply in the hang time: heard");
+	unit_release(&f);
+	v = view(&f);
+	CHECK(v.state == P25_FOLLOW_CONTROL && tunes[ntunes - 1].hz == HZ_CC1 &&
+	      tunes[ntunes - 1].what == P25_FOLLOW_TUNE_CONTROL, "the call's release: back to the control channel");
 	retune(&f);
 	run_ms(&f, 500);
 
@@ -1744,9 +1752,11 @@ static void testAccess(void)
 	p25_follow_ptt(&f, false, now_ms);
 	run_ms(&f, 500);
 
-	// Denied
+	// Denied (asked from the hang time on the voice channel: once the control channel is heard again)
+	n = nsends;
 	p25_follow_ptt(&f, true, now_ms);
-	run_ms(&f, 200);
+	for (unsigned k = 0; k < 100 && nsends == n; k++)
+		run_ms(&f, 10);
 	answer_rsp(&f, P25_TSBK_DENY, P25_ISP_U_REG_REQ, 0x10);	// for another request: not this one's answer
 	CHECK(view(&f).req == P25_REQ_WAIT, "a deny of another request ignored");
 	answer_rsp(&f, P25_TSBK_DENY, P25_ISP_GRP_V_REQ, 0x59);

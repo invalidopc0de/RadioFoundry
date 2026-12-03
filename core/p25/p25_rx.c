@@ -2,7 +2,7 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // P25 receive (p25.h): the framer's table for the mode and its hooks. The head hook reads the NID behind a frame
 // sync: it tells a P25 unit from a chance match of the sync, drops other systems' units (the NAC), and gives the
-// unit's length. Clause numbers are TIA-102.BAAA-A's.
+// unit's length. Clause numbers are TIA-102.BAAA-B's.
 
 #include "p25.h"
 
@@ -128,7 +128,7 @@ static uint16_t rx_head(const air_frame_t *f, void *ctx)
 		rx->coasted = 0;
 		return n;
 	}
-	// In a voice call the LDUs alternate (8.2.2): one whose NID is lost in a fade still carries voice, and dropping
+	// In a voice call the LDUs alternate (7.2.2): one whose NID is lost in a fade still carries voice, and dropping
 	// the lock would cost the next one too. A unit of a kind we don't take (a packet) ends it at once
 	if (errs < 0 && is_ldu(rx->last_duid) && rx->coasted < COAST_UNITS) {
 		rx->cur_duid = rx->last_duid == P25_DUID_LDU1 ? P25_DUID_LDU2 : P25_DUID_LDU1;
@@ -190,11 +190,11 @@ const air_mode_t p25_air_mode = {
 		.levels = 4,
 		.shape = AIR_SHAPE_C4FM,	// 9.3, 9.4: raised cosine 0.2 and the inverse sinc shaper
 		.shape_param = 20,
-		.dev_outer_hz = 1800,		// table 9-1
+		.dev_outer_hz = 1800,		// table 20
 		.timing = AIR_TIMING_CONTINUOUS,
 		.bw = RADIO_BW_12K5,
 		.sync_every_syms = P25_LDU_SYMS,	// the longest unit: a frame sync opens every one
-		.idle = 0x5F,			// +3 +3 -3 -3: the deviation test pattern (9.4.1), nothing a receiver frames
+		.idle = 0x5F,			// +3 +3 -3 -3: the deviation test pattern (8.4.1), nothing a receiver frames
 		.nsyncs = 1,
 		.sync = { {
 			.id = 0,

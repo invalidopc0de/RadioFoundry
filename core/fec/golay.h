@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 
-// Golay codes of TIA-102.BAAA-A 5.7: the (23,12,7) standard code, the (24,12,8) extended code
+// Golay codes of TIA-102.BAAA-B 4.7: the (23,12,7) standard code, the (24,12,8) extended code
 // and the (18,6,8) shortened code used for the header. All are systematic: the data bits come
 // first (most significant), then the parity bits as the standard's generator matrix gives them.
 // Bit layout of a code word value: bit (n-1) is the first transmitted bit.

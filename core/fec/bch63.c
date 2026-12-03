@@ -7,7 +7,7 @@
 #define NSYN 22		// code roots a^1..a^22 give designed distance 23 (t = 11)
 #define TMAX 11
 
-// g(x), degree 47, octal 6331 1413 6723 5453 (TIA-102.BAAA-A 8.5.2); bit 47 is the leading term.
+// g(x), degree 47, octal 6331 1413 6723 5453 (TIA-102.BAAA-B 7.5.2); bit 47 is the leading term.
 // It is the product of the minimal polynomials of a^1, a^3, ..., a^21.
 #define GEN 0xCD930BDD3B2BULL
 

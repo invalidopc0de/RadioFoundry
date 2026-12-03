@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// P25 Phase 1 (TIA-102.BAAA-A, the FDMA common air interface) at the frame level: the data units of a conventional
+// P25 Phase 1 (TIA-102.BAAA-B, the FDMA common air interface) at the frame level: the data units of a conventional
 // voice call as they are on air, their fields and their FEC. docs/spec/p25.md.
 //
 // A unit here is what the framer hands over and takes back (core/air): packed dibits in air order from the frame
@@ -14,7 +14,7 @@
 #include "../config.h"
 #include "../air/air_framer.h"
 
-// Data unit IDs (table 8-4)
+// Data unit IDs (table 18)
 #define P25_DUID_HDU		0x0
 #define P25_DUID_TDU		0x3	// terminator without link control
 #define P25_DUID_LDU1		0x5
@@ -22,7 +22,7 @@
 #define P25_DUID_PDU		0xC
 #define P25_DUID_TDULC		0xF	// terminator with link control
 
-// Unit lengths in symbols, status symbols included (8.2)
+// Unit lengths in symbols, status symbols included (7.2)
 #define P25_HDU_SYMS		396
 #define P25_LDU_SYMS		864
 #define P25_TDU_SYMS		72
@@ -44,7 +44,7 @@
 static inline bool p25_wacn_no_tx(uint32_t wacn) { return (wacn & P25_WACN_NO_TX_MASK) == P25_WACN_NO_TX; }
 static inline bool p25_sysid_no_tx(uint16_t sysid) { return sysid == P25_SYSID_NO_TX; }
 
-// Status symbols (table 8-2). A subscriber sends only P25_SS_TALKAROUND or P25_SS_UNKNOWN
+// Status symbols (table 16). A subscriber sends only P25_SS_TALKAROUND or P25_SS_UNKNOWN
 #define P25_SS_BUSY		1	// 01: the inbound channel is busy (a repeater says)
 #define P25_SS_TALKAROUND	0	// 00
 #define P25_SS_UNKNOWN		2	// 10
@@ -86,7 +86,7 @@ void p25_hdu_put(uint8_t *unit, const uint8_t hdr[P25_HDR_BYTES]);
 int p25_tdulc_get(const uint8_t *unit, uint8_t lc[P25_LC_BYTES]);
 void p25_tdulc_put(uint8_t *unit, const uint8_t lc[P25_LC_BYTES]);
 
-// Voice frame n (0..8) of an LDU: the 144-bit voice code word to and from the 88 IMBE bits (5.3). The getter
+// Voice frame n (0..8) of an LDU: the 144-bit voice code word to and from the 88 IMBE bits (4.3). The getter
 // returns what the codes corrected, packed (P25_VOICE_ERRS_*): they never refuse, and P25_VOICE_ERRS_BAD says when
 // the frame is not to be trusted
 #define P25_VOICE_ERRS(total, c0, c4)	((total) | (c0) << 4 | (c4) << 6)
@@ -102,7 +102,7 @@ void p25_ldu_voice_put(uint8_t *unit, uint8_t n, const uint8_t imbe[P25_IMBE_BYT
 // once frames 0..n-1 and the unit's words are: a transmitter can send that far
 uint16_t p25_ldu_voice_sym(uint8_t n);
 
-// Link control words of conventional voice (5.5): a group call (LCF 0x00) and a unit to unit call (LCF 0x03)
+// Link control words of conventional voice (4.5): a group call (LCF 0x00) and a unit to unit call (LCF 0x03)
 #define P25_LCF_GROUP		0x00
 #define P25_LCF_UNIT		0x03
 #define P25_TGID_EVERYONE	0xFFFFu	// the talk group every radio takes
@@ -171,7 +171,7 @@ extern const air_mode_t p25_air_mode;
 void p25_rx_init(p25_rx_t *rx, uint16_t nac, void (*unit)(const p25_rx_unit_t *u, void *ctx), void (*lost)(void *ctx),
 		 void *ctx);
 
-// ── A conventional voice call (5.1, 8.2): what a receiver learns from the units, and the units a transmitter sends ──
+// ── A conventional voice call (4.1, 7.2): what a receiver learns from the units, and the units a transmitter sends ──
 typedef struct {
 	uint16_t nac;
 	bool late;		// entered without the header: fields fill in as the LDUs bring them

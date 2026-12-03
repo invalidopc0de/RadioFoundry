@@ -1349,8 +1349,15 @@ void p25_follow_talk_end(p25_follow_t *f, uint32_t now)
 		return;
 	view_begin(f);
 	f->view.req = P25_REQ_IDLE;
-	if (f->view.state == P25_FOLLOW_VOICE)
-		leave(f, LEAVE_TERM, now);
+	if (f->view.state == P25_FOLLOW_VOICE) {
+		// Our transmission's end, not the call's: the channel stays the call's through its hang time, as after
+		// another's transmission, so a reply is heard from its start (TIA-102.AABD-B 4.2.1.2.2 a, 4.2.1.2.3 a: the
+		// unit may stay until the call's release). Left on the release, no voice for the loss time or the hang's end;
+		// PTT again asks on the control channel (4.2.1.2.2 b, which the RFSS always supports)
+		f->hang = true;
+		f->t_left = f->t_good = f->t_call = now;
+		f->left_ch = f->acc.talk_ch;
+	}
 	view_end(f);
 }
 

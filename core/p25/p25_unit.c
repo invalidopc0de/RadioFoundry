@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 // P25 data units (p25.h): where each field sits among the status symbols, and its code words. Clause numbers are
-// TIA-102.BAAA-A's.
+// TIA-102.BAAA-B's.
 
 #include "p25.h"
 
@@ -13,12 +13,12 @@
 #include "../fec/hamming.h"
 #include "../fec/rs63.h"
 
-#define SS_EVERY	35	// information dibits between two status symbols (8.2: 2 bits after every 70)
+#define SS_EVERY	35	// information dibits between two status symbols (7.2: 2 bits after every 70)
 #define INFO_AFTER_NID	112	// frame sync 48 + NID 64
 
 static const uint8_t FRAME_SYNC[6] = { 0x55, 0x75, 0xF5, 0xFF, 0x77, 0xFF };	// 8.3
 
-// An LDU's fields, as information bit offsets (figures 8-3, 8-4): voice 1, voice 2, four LC / ES words, voice 3, ...
+// An LDU's fields, as information bit offsets (figures 31, 32): voice 1, voice 2, four LC / ES words, voice 3, ...
 static const uint16_t VOICE_AT[P25_VOICE_FRAMES] = { 112, 256, 440, 624, 808, 992, 1176, 1360, 1536 };
 static const uint16_t WORDS_AT[6] = { 400, 584, 768, 952, 1136, 1320 };
 #define LSD_AT		1504
@@ -66,8 +66,8 @@ void p25_unit_begin(uint8_t *unit, uint16_t nsyms, uint16_t nac, uint8_t duid, u
 	memcpy(unit, FRAME_SYNC, sizeof(FRAME_SYNC));		// 24 symbols, ahead of the first status symbol
 	p25_bits_put(unit, 48, 31, (uint32_t)(cw >> 32));
 	p25_bits_put(unit, 79, 32, (uint32_t)cw);
-	// The 64th bit, as the last column of the standard's generator matrix has it (8.5.2): set in the rows of the
-	// data unit ID's two low bits only, which gives the P column of table 8-4
+	// The 64th bit, as the last column of the standard's generator matrix has it (7.5.2, table 19): set in the rows of the
+	// data unit ID's two low bits only, which gives the P column of table 18
 	p25_bits_put(unit, 111, 1, ((duid >> 1) ^ duid) & 1);
 	for (uint16_t a = SS_EVERY; a < nsyms; a += SS_EVERY + 1)
 		air_sym_put(unit, a, ss);
@@ -125,7 +125,7 @@ static int rs_get(fec_rs_code_t code, uint8_t *hex, const uint8_t *erasures, uin
 	return r;
 }
 
-// The 24 shortened Hamming words of an LDU (5.4, 5.5) into hex bits. Words whose Hamming code can't place its error
+// The 24 shortened Hamming words of an LDU (4.4, 4.5) into hex bits. Words whose Hamming code can't place its error
 // are told to the Reed-Solomon decoder as erasures
 static uint8_t ldu_words_get(const uint8_t *unit, uint8_t *hex, uint8_t *erasures)
 {
@@ -188,7 +188,7 @@ void p25_ldu_es_put(uint8_t *unit, const uint8_t es[P25_ES_BYTES])
 	ldu_put(unit, FEC_RS_24_16_9, 16, es);
 }
 
-// Low speed data: one octet in a (16,8,5) shortened cyclic code word, g(x) = x^8 + x^5 + x^4 + x^3 + 1 (5.6)
+// Low speed data: one octet in a (16,8,5) shortened cyclic code word, g(x) = x^8 + x^5 + x^4 + x^3 + 1 (4.6)
 static uint16_t lsd_encode(uint8_t d)
 {
 	uint16_t r = (uint16_t)(d << 8);
@@ -235,7 +235,7 @@ void p25_ldu_lsd_put(uint8_t *unit, const uint8_t lsd[2])
 		p25_bits_put(unit, (uint16_t)(LSD_AT + 16 * i), 16, lsd_encode(lsd[i]));
 }
 
-// The header word: 20 hex bits + 16 of RS(36,20,17), each in a (18,6,8) Golay word (5.2)
+// The header word: 20 hex bits + 16 of RS(36,20,17), each in a (18,6,8) Golay word (4.2)
 int p25_hdu_get(const uint8_t *unit, uint8_t hdr[P25_HDR_BYTES])
 {
 	uint8_t hex[36], erasures[36], n = 0;
@@ -265,7 +265,7 @@ void p25_hdu_put(uint8_t *unit, const uint8_t hdr[P25_HDR_BYTES])
 		p25_bits_put(unit, (uint16_t)(INFO_AFTER_NID + 18 * w), 18, fec_golay18_encode(hex[w]));
 }
 
-// A terminator's link control: the 24 hex bits in pairs, each pair in a (24,12,8) Golay word (5.5.1)
+// A terminator's link control: the 24 hex bits in pairs, each pair in a (24,12,8) Golay word (4.5.1)
 int p25_tdulc_get(const uint8_t *unit, uint8_t lc[P25_LC_BYTES])
 {
 	uint8_t hex[24], erasures[24], n = 0;
@@ -300,8 +300,8 @@ void p25_tdulc_put(uint8_t *unit, const uint8_t lc[P25_LC_BYTES])
 			     fec_golay24_encode((uint16_t)((hex[2 * w] << 6) | hex[2 * w + 1])));
 }
 
-// ── Voice (5.3) ──
-// Where each bit of the 72 dibits comes from (table 5-1): code word in bits 7-5, its bit number in bits 4-0. Two
+// ── Voice (4.3) ──
+// Where each bit of the 72 dibits comes from (table 1): code word in bits 7-5, its bit number in bits 4-0. Two
 // entries per symbol: bit 1, then bit 0
 #define V(c, i)		(uint8_t)(((c) << 5) | (i))
 static const uint8_t VOICE_MAP[144] = {
@@ -319,7 +319,7 @@ static const uint8_t VOICE_MAP[144] = {
 	V(0, 0), V(2, 22), V(3, 21), V(4, 12), V(5, 3), V(7, 1), V(2, 21), V(1, 22), V(4, 11), V(3, 20), V(7, 0), V(5, 2),
 };
 
-// The PN masks m_1..m_6 from u_0 (5.3): 114 values of p = 173 p + 13849 mod 65536 from p0 = 16 u_0, bit 15 of each
+// The PN masks m_1..m_6 from u_0 (4.3): 114 values of p = 173 p + 13849 mod 65536 from p0 = 16 u_0, bit 15 of each
 static void voice_masks(uint16_t u0, uint32_t m[8])
 {
 	static const uint8_t LEN[8] = { 0, 23, 23, 23, 15, 15, 15, 0 };
@@ -400,7 +400,7 @@ void p25_ldu_voice_put(uint8_t *unit, uint8_t n, const uint8_t imbe[P25_IMBE_BYT
 		p25_bits_put(unit, (uint16_t)(at + i), 1, (c[VOICE_MAP[i] >> 5] >> (VOICE_MAP[i] & 31)) & 1);
 }
 
-// ── Link control words (5.5, figure 5-6) ──
+// ── Link control words (4.5) ──
 bool p25_lc_parse(const uint8_t raw[P25_LC_BYTES], p25_lc_t *lc)
 {
 	memset(lc, 0, sizeof(*lc));

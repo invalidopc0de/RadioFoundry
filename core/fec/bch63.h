@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 
-// Primitive BCH(63,16,23) code protecting the network identifier (TIA-102.BAAA-A 8.5.2).
+// Primitive BCH(63,16,23) code protecting the network identifier (TIA-102.BAAA-B 7.5.2).
 // The standard appends a 64th overall parity bit; this module handles the 63-bit code word
 // and leaves that bit to the caller. Systematic: data in bits 62..47, parity in bits 46..0.
 // Bit 62 is the first transmitted bit. All functions are reentrant.

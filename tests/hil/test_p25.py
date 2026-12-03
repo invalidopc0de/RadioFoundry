@@ -931,8 +931,10 @@ def trunk_call(radio, sdr_bench, cc_mhz, cc, rx_mhz, need_ready):
                                      + ", ".join(f"{k[5:]} {v0.get(k)}" for k in TRUNK_KEYS))
             time.sleep(0.05)
         radio.ptt_for(TRUNK_PTT_S)
+        # Back once the call's hang time on the voice channel ends: the bench sends no release, so 1 s of silence
+        # (docs/spec/p25-trunking.md 5), then the retune
         v1 = radio.wait_for(lambda x: x.get("state") != "tx" and x.get("p25t.state") == "2"
-                            and x.get("p25t.req") == str(P25T_REQ_IDLE), 2.0, sections=("core", "p25", "p25_trunk"),
+                            and x.get("p25t.req") == str(P25T_REQ_IDLE), 3.0, sections=("core", "p25", "p25_trunk"),
                             what="back on the control channel, the request idle")
     finally:
         radio.link.ptt(False)

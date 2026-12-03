@@ -27,11 +27,12 @@ State:
 The radio runs are against a control channel `p25tool.py` writes from the same descriptions as the firmware, so they
 check the radio's timing, retunes and transmissions, not the layouts. Explicit network/RFSS status acquisition has
 also been checked by passive reception on a live system, without registration or affiliation.
-Every message layout of the transmit side comes from published descriptions, not a capture: 9 lists them.
+Every message layout and procedure here has been checked against the standards (`docs/testing/p25-audit.md`); what
+departs from them, or that they leave open, is in 9.
 
-Sources: published descriptions of TIA-102.AABB (trunking control channel formats), TIA-102.AABC (trunking messages)
-and TIA-102.BAAA-A (the common air interface): test equipment application notes and public opcode references. Facts
-no source here confirmed are listed in 9; the code treats them conservatively.
+Sources: TIA-102.AABB-B (control channel formats), TIA-102.AABC-E (control channel messages), TIA-102.AABD-B
+(trunking procedures), TIA-102.AABF-D (link control words), TIA-102.BAAA-B (the common air interface) and
+TIA-102.BAAC-D (reserved values).
 
 ## 1. Units
 
@@ -290,7 +291,7 @@ PTT (`p25_follow_ptt`, `view.req`, `P25_REQ_*`):
 | Grant | a group voice grant (`0x00`, abbreviated or explicit) whose source is our unit and whose group is ours: TALK. The follower tunes the channel (`P25_FOLLOW_TUNE_TALK`) and gives the transmit frequency (`view.talk_hz`). A channel without an inbound frequency, or on a TDMA identifier: NO_CHAN |
 | Other grants | while the request waits, no other call is followed |
 | Talk | on our channel the follower ignores voice loss and terminators (the radio is the one talking); after the longest call plus 10 s it goes back regardless |
-| End | `p25_follow_talk_end` (the terminator went out): back to the control channel. Grants of our own call that the site keeps repeating are skipped for 1.5 s |
+| End | `p25_follow_talk_end` (the terminator went out): the call's hang time on its voice channel, as after another's transmission, so a reply is heard from its start (TIA-102.AABD-B 4.2.1.2); back to the control channel on the call's release, no voice for 1 s, or the hang's end. PTT in the hang time asks on the control channel again. Grants of our own call that the site keeps repeating are skipped for 1.5 s after it |
 | Released early | before the grant the request is dropped |
 | Failure | deny: DENIED (`deny_svc`, `deny_reason`); no answer after 5 sends: TIMEOUT and a hunt; queued or acknowledged too long: TIMEOUT |
 
@@ -404,21 +405,18 @@ a receiver never learns the system's identity: a file that answers all through g
 (`--reg-at 0:0:3 --aff-at 1:0:3 --grant-at 2:0:3`). The expect file gives each unit's symbol position. A file of 8192 symbols or fewer goes in the bench's request and can be repeated (`fsk4_bench.py tx --repeat`).
 `p25tool.py selftest` covers the answers and the inbound decode, as symbols and through the C4FM model.
 
-## 9. Not confirmed
+## 9. Departures and open points
 
-These come from no source available here, or from one only in part. The code treats each conservatively; a capture
-of a live control channel settles them.
+Checked against the standards (`docs/testing/p25-audit.md`, which has the reasons):
 
-| Fact | What the code does |
+| Point | What the code does |
 |---|---|
-| The block CRC: register starting at 0, the remainder inverted | as stated. A wrong guess fails every block, which a capture shows at once |
-| A TSDU or packet is padded with null bits to the next status symbol | as stated (180, 288, 360 symbols) |
-| MFID `0x01` uses the standard table | taken as the standard's |
-| The TDMA identifier's channel types: slots per carrier (types 0-2 one, 3 two, 4 four, others two) | only type 1 counts as FDMA; every other type is refused as TDMA |
-| When a subscriber may send on the inbound channel: TIA-102.AABD-B 4.1.2 slots it on idle status symbols, THEAD 2.0-4.15 ms | not slotted: after a block heard since the tune, not while the last status symbol says busy; the HR_C7000's transmit path can't meet the slot (`docs/testing/p25-audit.md` T-3) |
+| Inbound access: TIA-102.AABD-B 4.1.2 slots a request on the outbound idle status symbols, its frame sync THEAD (2.0-4.15 ms at 37.5 ms slots) after one | not slotted: after a block heard since the tune, not while the last status symbol says busy. The HR_C7000's transmit path can't meet the slot (audit T-3) |
+| De-registration (AABD-B 6.9) | the request and its acknowledgement are built and decoded, not sent: the radio core leaves the channel at once (audit T-12) |
+| A network status broadcast naming another control channel (AABD-B 12.1) | no hunt to it: on a secondary control channel it names the primary (audit R-2) |
+| Call continuation after a transmission (AABD-B 4.2.1.2): the RFSS status's R bit gives the site's preferred method | the control channel method always (the RFSS supports both); the voice channel is kept through the call's hang time either way |
 | The registration backoff a site expects (AABD-B gives none) | 10 s to 60 s |
-| A one-block inbound TSDU's status symbols: "unknown" | as stated |
-| The system service broadcast's layout | view only |
+| The system service broadcast (AABC-E 6.2.19) | read for the view only; its WUID validity time is not used (AABD-B 6.6, optional for a home unit) |
 
 ## 10. Calls heard
 

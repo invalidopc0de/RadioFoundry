@@ -2,7 +2,7 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // A conventional P25 voice call (p25.h): on receive, the units of p25_rx.c become a call with its fields and its
 // voice frames in order; on transmit, the units are built and released symbol by symbol. Clause numbers are
-// TIA-102.BAAA-A's.
+// TIA-102.BAAA-B's.
 
 #include "p25.h"
 
@@ -162,7 +162,7 @@ static void tx_unit(p25_call_tx_t *t, uint8_t state)
 		static const uint8_t lsd[2] = { 0, 0 };
 
 		// Nothing of an LDU goes out before its first voice frame: an end that comes first sends the terminator
-		// right after the LDU before (8.2.2), not an LDU of silence
+		// right after the LDU before (7.2.3), not an LDU of silence
 		t->nsyms = P25_LDU_SYMS;
 		t->ready = 0;
 		p25_unit_begin(t->unit, t->nsyms, t->nac, state == TX_LDU1 ? P25_DUID_LDU1 : P25_DUID_LDU2, t->ss);
@@ -209,7 +209,7 @@ void p25_call_tx_sent(p25_call_tx_t *t, uint16_t n)
 		tx_unit(t, t->ending ? TX_TERM : TX_LDU1);
 		break;
 	case TX_LDU1:
-		// A terminator may follow either LDU (8.2.2)
+		// A terminator may follow either LDU (7.2.3)
 		tx_unit(t, t->ending ? TX_TERM : TX_LDU2);
 		break;
 	case TX_LDU2:

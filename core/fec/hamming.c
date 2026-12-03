@@ -3,7 +3,7 @@
 
 #include "hamming.h"
 
-// Parity parts of the generator-matrix rows, top data bit first (TIA-102.BAAA-A Table 5-4).
+// Parity parts of the generator-matrix rows, top data bit first (TIA-102.BAAA-B Table 4).
 static const uint8_t par15[11] = {
 	0xF, 0xE, 0xD, 0xC, 0xB, 0xA, 0x9, 0x7, 0x6, 0x5, 0x3,
 };
