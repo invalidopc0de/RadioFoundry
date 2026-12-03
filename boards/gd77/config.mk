@@ -66,9 +66,7 @@ BOARD_NOT_WRITTEN += VOX	# no hal_power_t.mic_level hook yet
 BOARD_NOT_WRITTEN += AUDIO_PROBE	# the probe's audio tap (board.audio_tap) isn't written for this radio
 BOARD_NOT_WRITTEN += GPS	# no receiver from the factory; the UART wiring for one fitted by a modification isn't written
 BOARD_NOT_WRITTEN += GPS_SKY	# needs GPS (above)
-BOARD_NOT_WRITTEN += P25	# board.air (the HR_C6000 physical layer mode) isn't written for this radio
-BOARD_NOT_WRITTEN += P25_TRUNK	# needs P25 (above)
-BOARD_NOT_WRITTEN += NXDN	# needs board.air, as P25 (above)
+BOARD_NOT_WRITTEN += NXDN	# its voice goes through the DMR vocoder path, not brought up with board.air yet
 BOARD_NOT_WRITTEN += NXDN_SCRAMBLER	# needs NXDN (above)
 # Supported, but off by default: they don't fit the flash below the codec slot with the rest, or need what this build
 # doesn't have yet. Not in either list above, so a leaner custom build can turn one on
@@ -80,7 +78,25 @@ CONFIG_SATELLITE_TLE ?= n
 CONFIG_DMR_TRUNK ?= n
 # Single frequency repeating transmits: off while transmit is (CONFIG_GD77_TX above)
 CONFIG_SFR ?= n
+# P25 (receive and trunk following through board.air) takes the flash and SRAM_L the DMR services had: the DMR
+# extras are off so FM and P25 fit below the codec slot (DMR voice stays on: board.air is the HR_C6000 glue in
+# dmr_gd77.c). A custom build can trade P25 back for them (CONFIG_P25=n)
+CONFIG_DMR_PRIVACY ?= n
+CONFIG_DMR_TALKER_ALIAS ?= n
+CONFIG_DMR_GPS ?= n
+CONFIG_DMR_SMS ?= n
+CONFIG_DMR_TMS ?= n
+CONFIG_DMR_ARS ?= n
+CONFIG_DMR_LRRP ?= n
+CONFIG_DMR_SIGNALING ?= n
+CONFIG_DMR_EMERGENCY ?= n
+CONFIG_DMR_ROAMING ?= n
+CONFIG_DMR_UDP_COMPRESS ?= n
+CONFIG_VFO_DMR ?= n
+CONFIG_DUAL_WATCH ?= n
 # The maximal configuration leaves these off too: with them on, the image doesn't fit
 MAXIMAL_SKIP += DMR_TRUNK DMR_TRUNK_TX DMR_TRUNK_SUPL DMR_TRUNK_GW SATELLITE_TLE SFR SFR_DUALPATH_RX SFR_CWID
+MAXIMAL_SKIP += DMR_PRIVACY DMR_AES DMR_TALKER_ALIAS DMR_GPS DMR_SMS DMR_TMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY \
+	DMR_ROAMING DMR_UDP_COMPRESS VFO_DMR DUAL_WATCH P25_DATA P25_LOCATION P25_TEXT P25_SIGNALING
 # FM is the one mode this build has
 BOARD_REQUIRED := FM

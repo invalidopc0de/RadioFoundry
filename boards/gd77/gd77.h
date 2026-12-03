@@ -31,6 +31,7 @@ extern hal_flash_t gd77_flash;	// size and map set by its init (storage_gd77.c)
 extern const hal_audio_t gd77_audio;		// audio_gd77.c, with CONFIG_BEEP or CONFIG_DMR
 extern const hal_dmr_modem_t gd77_dmr;		// dmr_gd77.c, with CONFIG_DMR
 extern const hal_vocoder_t gd77_vocoder;	// vocoder_gd77.c, with CONFIG_DMR
+extern const hal_air_t gd77_air;		// dmr_gd77.c, with CONFIG_DMR and CONFIG_AIR (P25)
 
 // --- Audio (audio_gd77.c, radio_gd77.c) ---
 // PCM to the speaker (beeps, DMR voice) on top of the FM squelch request: radio_gd77.c combines the two. Callable

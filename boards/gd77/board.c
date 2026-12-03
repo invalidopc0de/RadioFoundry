@@ -49,6 +49,9 @@ const board_t board = {
 	.dmr = &gd77_dmr,
 	.vocoder = &gd77_vocoder,
 #endif
+#if CONFIG_DMR && CONFIG_AIR
+	.air = &gd77_air,	// the HR_C6000's physical layer mode: P25 (receive; transmit with CONFIG_GD77_TX)
+#endif
 #if CONFIG_DIAG
 	.diag_line = gd77_diag_line,
 #endif

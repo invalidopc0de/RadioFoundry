@@ -12,6 +12,10 @@
 //                        PTC16 RF TX: key our burst (gd77_rf_dmr_switch)
 //                        PTC7 RF RX: our burst is over, drive down and back to receive
 //   "dmr" task           drains the engine's events into the stack's callback; every 10 ms the watchdog
+// An air interface session (gd77_air, CONFIG_AIR: P25) takes the chip from the halted slot engine as on the STM32 radios
+// (platform/stm32f4/hrc/dmr_glue.c): the three HR_C6000 lines and the task go to hrc6000_air.c, its state lives in the
+// engine's event queue. This board has no FM copy (modem-hrc6000.md 10.6), so a session receives through the chip's
+// correlator only, and transmits only with CONFIG_GD77_TX
 // Priority 5 is configMAX_SYSCALL, so the handler may notify the task. Task-level engine calls raise BASEPRI to 5 for
 // their register work (lock / unlock below), and every configuration port transaction masks to that level too
 // (bus_gd77.c), so a handler never lands inside one.
@@ -27,6 +31,9 @@
 #include "pins.h"
 #include "platform.h"
 #include "modem/hrc_common/hrc6000_dmr.h"
+#if CONFIG_AIR
+#include "modem/hrc_common/hrc6000_air.h"
+#endif
 #include "FreeRTOS.h"
 #include "task.h"
 
@@ -52,6 +59,19 @@ static struct {
 	uint32_t last_slot_us;
 	bool have_slot;
 } cnt;
+
+#if CONFIG_AIR
+// A session's state and buffers in the halted engine's event queue: no RAM of its own
+typedef struct {
+	hrc6000_air_t a;
+	hrc6000_air_buf_t b;
+} __attribute__((may_alias)) air_mem_t;
+_Static_assert(sizeof(air_mem_t) <= sizeof(eng.evq), "the air session no longer fits the slot engine's event queue");
+#define AIR		(&((air_mem_t *)(void *)eng.evq)->a)
+static volatile bool air_on;
+static air_event_cb_t air_cb;
+static void *air_ctx;
+#endif
 
 // --- Engine ops ---
 
@@ -207,16 +227,31 @@ void PORTC_IRQHandler(void)
 			cnt.last_slot_us = t;
 			cnt.have_slot = true;
 			gd77_rf_dmr_service();
-			hrc6000_dmr_isr_timeslot(&eng);
+#if CONFIG_AIR
+			if (air_on)
+				hrc6000_air_isr_timeslot(AIR);
+			else
+#endif
+				hrc6000_dmr_isr_timeslot(&eng);
 		} else {
 			cnt.slot_dups++;	// the line's other edge at the same boundary
 		}
 	}
 	if (pend & k22f_pin_bit(PIN_C6K_SYS)) {
-		hrc6000_dmr_isr_sys(&eng);
+#if CONFIG_AIR
+		if (air_on)
+			hrc6000_air_isr_sys(AIR);
+		else
+#endif
+			hrc6000_dmr_isr_sys(&eng);
 	}
 	if (pend & k22f_pin_bit(PIN_C6K_RF_TX)) {
-		hrc6000_dmr_isr_rftx(&eng);
+#if CONFIG_AIR
+		if (air_on)
+			hrc6000_air_isr_rftx(AIR);
+		else
+#endif
+			hrc6000_dmr_isr_rftx(&eng);
 	}
 	if (pend & k22f_pin_bit(PIN_C6K_RF_RX)) {
 		cnt.rfrx_ints++;
@@ -235,6 +270,16 @@ static void dmr_task(void *arg)
 	dmr_burst_t burst;
 	for (;;) {
 		ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(DMR_POLL_MS));
+#if CONFIG_AIR
+		if (air_on) {
+			hrc6000_air_poll(AIR);	// the engine is halted: nothing of its own to pop
+			if (active && !k22f_pin_read(PIN_C6K_SYS)) {
+				sys_poke = true;
+				NVIC_SetPendingIRQ(PORTC_IRQn);
+			}
+			continue;
+		}
+#endif
 		if (active) {
 			hrc6000_dmr_poll(&eng);
 			if (!k22f_pin_read(PIN_C6K_SYS)) {
@@ -267,6 +312,15 @@ void gd77_dmr_board_init(hrc_t *modem)
 void gd77_dmr_enter(void)
 {
 	rf_on_rx = false;
+#if CONFIG_AIR
+	if (air_on) {
+		// Back in DMR under a session (the board wrote the chip's DMR set-up): its receive set-up again
+		active = true;
+		irq_enable(true);
+		hrc6000_air_rx_restart(AIR);
+		return;
+	}
+#endif
 	hrc6000_dmr_run(&eng);
 	active = true;
 	irq_enable(true);
@@ -276,6 +330,13 @@ void gd77_dmr_leave(void)
 {
 	irq_enable(false);
 	active = false;
+#if CONFIG_AIR
+	if (air_on) {
+		hrc6000_air_suspend(AIR);	// a transmission ends (TX_DONE); the engine is halted already
+		rf_on_rx = false;
+		return;
+	}
+#endif
 	hrc6000_dmr_halt(&eng);
 	rf_on_rx = false;	// after the halt: its switch back to RX doesn't count outside DMR
 }
@@ -288,11 +349,22 @@ bool gd77_dmr_rf_on_rx(void)
 void gd77_dmr_rx_restart(void)
 {
 	rf_on_rx = false;
+#if CONFIG_AIR
+	if (air_on) {
+		hrc6000_air_rx_restart(AIR);
+		return;
+	}
+#endif
 	hrc6000_dmr_rx_restart(&eng);
 }
 
 bool gd77_dmr_tx_active(void)
 {
+#if CONFIG_AIR
+	if (air_on) {
+		return active && hrc6000_air_tx_active(AIR);
+	}
+#endif
 	return active && hrc6000_dmr_is_transmitting(&eng);
 }
 
@@ -301,6 +373,12 @@ void gd77_dmr_tx_drop(void)
 	if (!active) {
 		return;
 	}
+#if CONFIG_AIR
+	if (air_on) {
+		hrc6000_air_tx_abort(AIR);	// PA off now, TX_DONE to the session, receiving
+		return;
+	}
+#endif
 	hrc6000_dmr_halt(&eng);		// PA off now, TX_DONE to the stack, engine off ...
 	hrc6000_dmr_run(&eng);		// ... and on again, receiving
 }
@@ -351,6 +429,133 @@ const hal_dmr_modem_t gd77_dmr = {
 	.tx_abort = tx_abort, .set_embedded_lc = set_embedded_lc, .set_cc_filter = set_cc_filter,
 	.is_transmitting = is_transmitting, .tx_listen = tx_listen, .tx_fill = tx_fill,
 };
+
+#if CONFIG_AIR
+// --- hal_air_t: the physical layer pipe (hrc6000_air.c, modem-hrc6000.md 10) ---
+
+static void air_event(const air_event_t *ev, void *ctx)
+{
+	(void)ctx;
+	air_event_cb_t cb = air_cb;
+	if (cb != NULL) {
+		cb(ev, air_ctx);
+	}
+}
+
+// What the chip can do with a profile through its correlator (no FM copy here); transmit only with CONFIG_GD77_TX.
+// Not yet run on a radio: UNTESTED
+static uint32_t air_fit(const air_profile_t *p)
+{
+	uint32_t f = hrc6000_air_fit(p);
+	if (!CONFIG_GD77_TX) {
+		f &= ~(uint32_t)AIR_FIT_TX;
+	}
+	if ((f & (AIR_FIT_RX | AIR_FIT_TX)) == 0) {
+		return 0;
+	}
+	return f | AIR_FIT_UNTESTED;
+}
+
+static bool air_open(const air_profile_t *p, air_event_cb_t cb, void *ctx)
+{
+	if (!active || air_on || hrc6000_dmr_is_transmitting(&eng) || air_fit(p) == 0) {
+		return false;
+	}
+	air_cb = cb;
+	air_ctx = ctx;
+	hrc6000_dmr_halt(&eng);
+	lock(NULL);
+	eng.evq_tail = eng.evq_head;	// what the engine left is dropped: its queue is the session's memory now
+	eng.txq_tail = eng.txq_head;
+	hrc6000_air_init(AIR, eng.dev, &ops, &((air_mem_t *)(void *)eng.evq)->b, NULL, NULL);
+	bool ok = hrc6000_air_open(AIR, p, air_event, NULL);
+	air_on = ok;
+	unlock(NULL);
+	if (!ok) {
+		eng.txq_head = eng.txq_tail = 0;
+		hrc6000_dmr_run(&eng);
+		return false;
+	}
+	if (sys_line_low(NULL)) {
+		sys_poke = true;	// a flag the halted engine left holds the line low
+		NVIC_SetPendingIRQ(PORTC_IRQn);
+	}
+	return true;
+}
+
+static void air_close(void)
+{
+	if (!air_on) {
+		return;
+	}
+	lock(NULL);
+	hrc6000_air_close(AIR, active);
+	air_on = false;
+	eng.txq_head = eng.txq_tail = 0;
+	unlock(NULL);
+	air_cb = NULL;
+	if (active) {
+		hrc6000_dmr_run(&eng);
+		if (sys_line_low(NULL)) {
+			sys_poke = true;
+			NVIC_SetPendingIRQ(PORTC_IRQn);
+		}
+	}
+}
+
+static void air_rx_restart(void)
+{
+	if (air_on) {
+		hrc6000_air_rx_restart(AIR);
+	}
+}
+
+static bool air_tx_begin(void)
+{
+	return CONFIG_GD77_TX && active && air_on && hrc6000_air_tx_begin(AIR);
+}
+
+static bool air_tx_queue(const air_tx_chunk_t *c) { return air_on && hrc6000_air_tx_queue(AIR, c); }
+static uint8_t air_tx_space(void) { return air_on ? hrc6000_air_tx_space(AIR) : 0; }
+
+static void air_tx_end(void)
+{
+	if (air_on) {
+		hrc6000_air_tx_end(AIR);
+	}
+}
+
+static void air_tx_abort(void)
+{
+	if (air_on) {
+		hrc6000_air_tx_abort(AIR);
+	}
+}
+
+static uint32_t air_now_us(void) { return now_us(NULL); }
+
+static bool air_rx_counts(air_rx_counts_t *c)
+{
+	lock(NULL);	// air_close clears air_on under the lock: a session closing now is not read
+	if (!air_on) {
+		unlock(NULL);
+		return false;
+	}
+	*c = (air_rx_counts_t){ .records = AIR->st.records, .synced = AIR->st.synced,
+				.overruns = AIR->st.rx_overflow, .chunks = AIR->st.chunks };
+	unlock(NULL);
+	return true;
+}
+
+// rx_load NULL: the chip's correlator does the receive, no MCU modem
+const hal_air_t gd77_air = {
+	.fit = air_fit, .open = air_open, .close = air_close, .rx_restart = air_rx_restart, .tx_begin = air_tx_begin,
+	.tx_queue = air_tx_queue, .tx_space = air_tx_space, .tx_end = air_tx_end, .tx_abort = air_tx_abort,
+	.now_us = air_now_us, .slot_clock = NULL, .slot_slew = NULL, .rx_load = NULL, .rx_counts = air_rx_counts,
+	.tx_chunk_syms = HRC6000_AIR_SYMS, .tx_queue_depth = HRC6000_AIR_TXQ, .tx_lead_ms = HRC6000_AIR_TX_LEAD_MS,
+	.time_accuracy_us = HRC6000_AIR_TIME_US,
+};
+#endif	// CONFIG_AIR
 
 #endif	// CONFIG_DMR
 
