@@ -3235,6 +3235,41 @@ static void testSysidBlocked(void)
 	cc_alive = false;
 }
 
+// Without CONFIG_P25_TRUNK_TX (a receive-only build): a follower given P25_FOLLOW_TX and a unit ID still never sends,
+// stays unregistered, can't talk and ignores PTT, and follows its talk group's grants as a listen-only one does
+static void testTrunkRxOnly(void)
+{
+	static const p25_follow_cc_t cc[] = { { .hz = HZ_CC1, .chan = 0x1004, .site = 3 } };
+	static const p25_follow_iden_t iden[P25_FOLLOW_IDENS] = {
+		[1] = { .base_hz = 851006250u, .spacing_hz = 6250, .tx_off_hz = -45000000 } };
+	static p25_follow_t f;
+	p25_follow_cfg_t cfg = { .wacn = WACN, .sysid = SYSID, .nac = NAC, .flags = P25_FOLLOW_TX, .unit_id = OUR_UNIT,
+				 .talk_group = 100, .ncc = 1, .cc = cc, .iden_set = 1u << 1, .iden = iden };
+	uint8_t b[P25_TSBK_BYTES];
+	p25_follow_view_t v;
+
+	ntunes = nsends = 0;
+	now_ms = 200000;
+	cc_alive = true;
+	p25_follow_begin(&f, &cfg, &ahooks, NULL, now_ms);
+	retune(&f);
+	site_ident(&f, 3);
+	run_ms(&f, 3000);
+	v = view(&f);
+	CHECK(nsends == 0 && v.reg == P25_REG_OFF, "rx only: no registration (%u sent, reg %u)", nsends, v.reg);
+	CHECK(p25_follow_can_talk(&v, cfg.flags) != P25_TALK_OK, "rx only: can't talk");
+	p25_follow_ptt(&f, true, now_ms);
+	run_ms(&f, 1000);
+	v = view(&f);
+	CHECK(nsends == 0 && v.req == P25_REQ_IDLE, "rx only: PTT asks for nothing (%u sent, req %u)", nsends, v.req);
+	p25_follow_ptt(&f, false, now_ms);
+	mk_grant(b, P25_OP_GRP_V_GRANT, 0, 0x1010, 100, 0x123456);
+	p25_follow_tsbk(&f, b, NAC, now_ms);
+	CHECK(view(&f).state == P25_FOLLOW_VOICE && nsends == 0, "rx only: the talk group's grant followed (state %u)",
+	      view(&f).state);
+	p25_follow_end(&f);
+}
+
 int main(void)
 {
 	pulse_init();
@@ -3247,17 +3282,16 @@ int main(void)
 	testFollowRules();
 	testFollowHeard();
 	testFollowOptions();
-	testAccess();
-	testAccessEarlyAnswers();
-	testRegAnswers();
-	testWorkingIds();
-	testAcceptBadCrc();
-	testWacnBlocked();
-	testWacnExtended();
-	testExplicitSite();
-	testWacnLinkControl();
-	testWacnNeighbor();
-	testSysidBlocked();
+	// The transmit side's tests in p25TrunkTest, the receive-only build's in p25TrunkRxTest (CONFIG_P25_TRUNK_TX off)
+	static void (*const tx_tests[])(void) = {
+		testAccess, testAccessEarlyAnswers, testRegAnswers, testWorkingIds, testAcceptBadCrc, testWacnBlocked,
+		testWacnExtended, testExplicitSite, testWacnLinkControl, testWacnNeighbor, testSysidBlocked,
+	};
+	if (CONFIG_P25_TRUNK_TX) {
+		for (unsigned i = 0; i < sizeof tx_tests / sizeof tx_tests[0]; i++)
+			tx_tests[i]();
+	} else
+		testTrunkRxOnly();
 	testFuzz();
 	testAirSystem();
 	testAirLoss();

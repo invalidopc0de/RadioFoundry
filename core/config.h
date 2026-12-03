@@ -360,6 +360,10 @@
 #ifndef CONFIG_P25_TRUNK
 #define CONFIG_P25_TRUNK		0
 #endif
+// ... and its transmit side: registration, affiliation, voice requests, transmit on a grant. Off: receive only
+#ifndef CONFIG_P25_TRUNK_TX
+#define CONFIG_P25_TRUNK_TX		CONFIG_P25_TRUNK
+#endif
 // P25 packet data on conventional channels and IPv4 over it (docs/spec/p25-data.md): the IP gateway's air on a P25
 // channel
 #ifndef CONFIG_P25_DATA
@@ -609,6 +613,9 @@
 #endif
 #if CONFIG_P25_TRUNK && !CONFIG_P25
 #error "CONFIG_P25_TRUNK needs CONFIG_P25"
+#endif
+#if CONFIG_P25_TRUNK_TX && !CONFIG_P25_TRUNK
+#error "CONFIG_P25_TRUNK_TX needs CONFIG_P25_TRUNK"
 #endif
 #if CONFIG_P25_DATA && !(CONFIG_P25 && CONFIG_DMR_IP_GATEWAY)
 #error "CONFIG_P25_DATA needs CONFIG_P25 and CONFIG_DMR_IP_GATEWAY"

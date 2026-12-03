@@ -7,7 +7,7 @@ A subscriber for a P25 Phase 1 trunked system. It decodes the control channel's 
 control channel and holds it, and follows voice channel grants for chosen talk groups to the conventional call layer
 ([p25.md](p25.md)), coming back when the call ends. With the transmit side on, it also registers, affiliates to its
 talk group, asks for a voice channel on PTT and transmits on the one granted. Switch: `CONFIG_P25_TRUNK`, which needs
-`CONFIG_P25` ([build-config.md](../build-config.md)). Code: `core/p25/p25_tsbk.c` (blocks and messages),
+`CONFIG_P25`; the transmit side is `CONFIG_P25_TRUNK_TX` (5) ([build-config.md](../build-config.md)). Code: `core/p25/p25_tsbk.c` (blocks and messages),
 `core/p25/p25_follow.c` (the follower and its transmit side), the trunking hooks of `core/p25/p25_rx.c` and
 `core/p25/p25_engine.c`, `core/radio/radio_p25.c` and `core/radio/radio_sm.c` (the radio core).
 
@@ -249,7 +249,9 @@ follows, refusals by reason, wrong system, hunts, control channel losses, voice 
 ## 5. The transmit side
 
 On with `P25_FOLLOW_TX` (the channel's tag allows transmit, the system is not listen only, a unit ID and a talk group
-are set). The follower builds every inbound block and hands it to the `send` hook with the inbound frequency; the
+are set). Built only with `CONFIG_P25_TRUNK_TX`: without it the radio core never sets `P25_FOLLOW_TX`, the follower's
+transmit test is constant false and the code below is left out, so every trunked channel works as a listen-only one
+(receive and grants followed, PTT refused). The follower builds every inbound block and hands it to the `send` hook with the inbound frequency; the
 caller keys for it (7). It keeps one request in hand at a time.
 
 Registration (`view.reg`, `P25_REG_*`):

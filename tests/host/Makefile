@@ -177,11 +177,15 @@ voice-data: imbeVoiceGen
 	for v in $(VOICE_SETS); do ./imbeVoiceGen $(VOICE)/$$v.pcm $(VOICE)/$$v.imbe $(VOICE)/$${v}_imbe_decoded.wav || exit 1; done
 .PHONY: voice-data
 # The receive-only P25 trunking follower (CONFIG_P25_TRUNK): its signaling, and whole systems through the soft modem
-TESTS   += p25TrunkTest
+TESTS   += p25TrunkTest p25TrunkRxTest
 P25TRUNK := $(CORE)/p25/p25_tsbk.c $(CORE)/p25/p25_follow.c $(CORE)/p25/p25_engine.c $(CORE)/air/air_session.c \
             $(CORE)/air/air_framer.c $(CORE)/air/air_softmodem.c $(P25) $(FEC) $(RXSEEN) $(CORE)/p25/p25_heard.c
 p25TrunkTest: p25TrunkTest.c $(P25TRUNK) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h) $(ROOT)/hal/hal_air.h
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_HEARD=1 -o $@ p25TrunkTest.c $(P25TRUNK) -lm
+# The same follower built receive only (CONFIG_P25_TRUNK_TX off): the transmit tests out, testTrunkRxOnly in
+p25TrunkRxTest: p25TrunkTest.c $(P25TRUNK) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h) $(ROOT)/hal/hal_air.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_TRUNK_TX=0 \
+		-DCONFIG_P25_HEARD=1 -o $@ p25TrunkTest.c $(P25TRUNK) -lm
 
 # P25 conventional radio check and call alert (CONFIG_P25_SIGNALING)
 TESTS   += p25SdTest
@@ -319,6 +323,7 @@ run: $(TESTS)
 	./nxdnTest | tail -1
 	./nxdnEngineTest | tail -1
 	./p25TrunkTest
+	./p25TrunkRxTest
 	./p25PduTest
 	./p25LlcTest
 	./p25DataTest

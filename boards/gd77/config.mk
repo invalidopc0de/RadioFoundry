@@ -94,6 +94,8 @@ CONFIG_DMR_ROAMING ?= n
 CONFIG_DMR_UDP_COMPRESS ?= n
 CONFIG_VFO_DMR ?= n
 CONFIG_DUAL_WATCH ?= n
+# Trunked P25 receive only: transmit is off on this radio (CONFIG_GD77_TX above), so its transmit side is left out
+CONFIG_P25_TRUNK_TX ?= n
 # The maximal configuration leaves these off too: with them on, the image doesn't fit
 MAXIMAL_SKIP += DMR_TRUNK DMR_TRUNK_TX DMR_TRUNK_SUPL DMR_TRUNK_GW SATELLITE_TLE SFR SFR_DUALPATH_RX SFR_CWID
 MAXIMAL_SKIP += DMR_PRIVACY DMR_AES DMR_TALKER_ALIAS DMR_GPS DMR_SMS DMR_TMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY \

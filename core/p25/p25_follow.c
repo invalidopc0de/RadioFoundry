@@ -428,9 +428,10 @@ static void leave(p25_follow_t *f, uint8_t why, uint32_t now)
 
 
 // ── The transmit side: registration, affiliation, voice requests (docs/spec/p25-trunking.md 5) ──
+// Constant false without CONFIG_P25_TRUNK_TX: the access side below is unreachable and the linker drops it
 static bool tx_on(const p25_follow_t *f)
 {
-	return (f->cfg->flags & P25_FOLLOW_TX) && f->cfg->unit_id && !f->view.unverified;
+	return CONFIG_P25_TRUNK_TX && (f->cfg->flags & P25_FOLLOW_TX) && f->cfg->unit_id && !f->view.unverified;
 }
 
 static uint32_t acc_rand(p25_follow_t *f, uint32_t span)

@@ -958,7 +958,7 @@ def inbound_blocks(job):
     return kinds
 
 
-@pytest.mark.feature("p25_trunk")
+@pytest.mark.feature("p25_trunk_tx")
 @pytest.mark.radio_tx
 @pytest.mark.codeplug_write
 @pytest.mark.bench_service
@@ -966,8 +966,8 @@ def inbound_blocks(job):
 @pytest.mark.sdr_rx
 def test_p25_trunk_tx(radio, sdr_bench, backup_dir, pytestconfig):
     cc_mhz, in_mhz, voice_mhz = (rig(pytestconfig, k) for k in ("p25-cc-mhz", "p25-cc-in-mhz", "p25-voice-mhz"))
-    if "P25_TRUNK" not in radio.features():
-        skip("not_built", "built without CONFIG_P25_TRUNK")
+    if "P25_TRUNK_TX" not in radio.features():
+        skip("not_built", "built without CONFIG_P25_TRUNK_TX (trunked channels receive only)")
     p25_ready(radio)
     if not sdr_bench.can_fm_rx():
         skip("bench", f"the bench board {sdr_bench.api_rx} has no FM receive")
@@ -1029,7 +1029,7 @@ def test_p25_trunk_tx(radio, sdr_bench, backup_dir, pytestconfig):
 P25T_REG_BLOCKED = 8
 
 
-@pytest.mark.feature("p25_trunk")
+@pytest.mark.feature("p25_trunk_tx")
 @pytest.mark.rf
 @pytest.mark.radio_tx
 @pytest.mark.codeplug_write
@@ -1045,8 +1045,8 @@ def test_p25_trunk_wacn_bee00(radio, sdr_bench, backup_dir, pytestconfig, reques
     key there if the block failed). The blocked system's frequencies stay in a RAM table until power off, so the radio
     restarts at the end: a later trunked test on the same control channel would find it blocked"""
     cc_mhz, in_mhz, voice_mhz = (rig(pytestconfig, k) for k in ("p25-cc-mhz", "p25-cc-in-mhz", "p25-voice-mhz"))
-    if "P25_TRUNK" not in radio.features():
-        skip("not_built", "built without CONFIG_P25_TRUNK")
+    if "P25_TRUNK_TX" not in radio.features():
+        skip("not_built", "built without CONFIG_P25_TRUNK_TX (trunked channels receive only)")
     p25_ready(radio)
     if not sdr_bench.can_fm_rx():
         skip("bench", f"the bench board {sdr_bench.api_rx} has no FM receive")

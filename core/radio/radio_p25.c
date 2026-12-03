@@ -977,7 +977,8 @@ static void trunk_heard(uint16_t tg, uint32_t src, uint8_t flags, void *ctx)
 #endif
 
 // No fallback yet (p25-trunking.md 7)
-static const p25_follow_hooks_t follow_hooks = { trunk_tune, NULL, trunk_send, TRUNK_HEARD };
+static const p25_follow_hooks_t follow_hooks = { trunk_tune, NULL, CONFIG_P25_TRUNK_TX ? trunk_send : NULL,
+						  TRUNK_HEARD };
 
 // The follower's configuration from the codeplug's (p25-trunking.md 6), and the engine's: the system's NAC, our unit
 // ID, trunking signaling on, what PTT calls. tx: the channel allows transmitting (its tag); the system's listen only
@@ -1003,8 +1004,8 @@ static void trunk_params(p25_trunk_t *t, const p25_trunk_cfg_t *l, bool tx, bool
 	memcpy(t->groups, l->groups, sizeof(t->groups));
 	c->ngroups = l->ngroups;
 	c->groups = t->groups;
-	if (tx && !l->listen_only && c->unit_id != 0 && c->talk_group != 0)
-		c->flags |= P25_FOLLOW_TX;
+	if (CONFIG_P25_TRUNK_TX && tx && !l->listen_only && c->unit_id != 0 && c->talk_group != 0)
+		c->flags |= P25_FOLLOW_TX;	// without CONFIG_P25_TRUNK_TX every trunked channel is listen only
 	if (l->sys.options & P25_TSYS_NO_REG)
 		c->flags |= P25_FOLLOW_NO_REG;
 	c->ncc = l->ctl_count;
@@ -1113,9 +1114,11 @@ void radio_p25_trunk_view(radio_p25_trunk_view_t *out)
 	out->burst_refused = stats.trunk_burst_refused;
 }
 
+// Constant false without CONFIG_P25_TRUNK_TX: radio_sm.c refuses PTT on a trunked channel before any of the paths
+// below, and the linker drops them
 bool radio_p25_trunk_tx(void)
 {
-	return radio_p25_trunked() && ttx;
+	return CONFIG_P25_TRUNK_TX && radio_p25_trunked() && ttx;
 }
 
 uint8_t radio_p25_trunk_ptt(bool down)
@@ -1126,7 +1129,7 @@ uint8_t radio_p25_trunk_ptt(bool down)
 	p25_trunk_t *t;
 	uint8_t why = RADIO_TRUNK_WHY_OFF;
 
-	if (!radio_p25_trunked())
+	if (!CONFIG_P25_TRUNK_TX || !radio_p25_trunked())
 		return why;
 	t = &mem->trunk;
 	if (down) {
@@ -1145,7 +1148,7 @@ uint8_t radio_p25_trunk_talk(uint32_t *hz)
 {
 	p25_trunk_t *t;
 
-	if (!radio_p25_trunked())
+	if (!CONFIG_P25_TRUNK_TX || !radio_p25_trunked())
 		return RADIO_P25T_FAIL;
 	t = &mem->trunk;
 	if (t->ptt_done != t->ptt_seq)
@@ -1187,7 +1190,7 @@ uint32_t radio_p25_trunk_burst_hz(void)
 {
 	p25_trunk_t *t;
 
-	if (!radio_p25_trunked())
+	if (!CONFIG_P25_TRUNK_TX || !radio_p25_trunked())
 		return 0;
 	t = &mem->trunk;
 	return t->burst_done != t->burst_want ? t->burst_hz : 0;
@@ -1209,7 +1212,7 @@ bool radio_p25_trunk_burst_start(void)
 	p25_trunk_t *t;
 	uint8_t want;
 
-	if (!radio_p25_trunked())
+	if (!CONFIG_P25_TRUNK_TX || !radio_p25_trunked())
 		return false;
 	t = &mem->trunk;
 	want = t->burst_want;
