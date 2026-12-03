@@ -391,6 +391,7 @@ static const flow_t flows[] = {
 	  "toast=ID:_1_to_16777215", 10, false },
 	{ "6 New message: All call", "ok 2 ok", "down down ok ok", "sent=1 txid=16777215 text=OK toast=Sending_to_All_call",
 	  4, false },
+	{ "6 New message: the contacts to pick from", "ok 2 ok", "down ok", "screen=msg-to-contact", 2, false },
 	{ "6 New message: a contact", "ok 2 ok", "down ok ok", "screen=compose focus=\"OK\"", 3, false },
 	{ "6 New message: a callsign goes over APRS", "ok 2 ok", "ok ctx 2 wait:1100 2 2 ok ok",
 	  "sent=1 aprs_to=AB text=OK", 7, false },
