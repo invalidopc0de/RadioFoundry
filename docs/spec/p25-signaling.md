@@ -46,7 +46,8 @@ puts the target first. A block from another MFID, or protected, is ignored.
 
 ## 3. Sending ours
 
-BAAD-B 4.2.1, with table 9's defaults:
+No radio check to the general FNE address (`$FFFFFC`, BAAD-B 5.1, 8.3); a call alert may go there. BAAD-B 4.2.1,
+with table 9's defaults:
 
 | Step | Rule |
 |---|---|

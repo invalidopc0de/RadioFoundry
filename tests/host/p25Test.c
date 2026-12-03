@@ -570,6 +570,24 @@ static void testCallLayer(void)
 	CHECK(cs.starts == 1 && cs.ends == 1 && cs.call.late && cs.call.have_lc && cs.call.lc.src == 7654321, "late entry: starts %u ends %u late %d lc %d", cs.starts, cs.ends, cs.call.late, cs.call.have_lc);
 	CHECK(cs.nvoice == 27 && !memcmp(cs.voice[0], tx_voice[9], P25_IMBE_BYTES) && !memcmp(cs.voice[26], tx_voice[35], P25_IMBE_BYTES), "late entry: %u voice frames", cs.nvoice);
 
+	// Late entry into a call whose link control says protected (service options P, TIA-102.AABC-E 2.3.24): the first
+	// LDU1's voice, before any encryption sync, is taken as encrypted and not handed on; the LDU2 that follows says
+	// clear (the algorithm decides once known), and the rest plays
+	lc.protect = true;
+	air_n = 0;
+	transmit(&t, &lc, 36);
+	air_noise(200);
+	memset(&cs, 0, sizeof(cs));
+	p25_call_rx_init(&c, 0x293, &cs_sink, &c);
+	air_framer_init(&fr, &p25_air_mode, &c.rx, fbuf, NULL, P25_UNIT_SYMS_MAX);
+	memmove(air, air + tx_at[0] + 200, air_n - tx_at[0] - 200);	// (inside the header)
+	air_n -= tx_at[0] + 200;
+	run(&fr, 100, 0, 0);
+	CHECK(cs.starts == 1 && cs.call.late && cs.call.lc.protect && cs.call.have_alg && cs.call.algid == P25_ALGID_CLEAR &&
+	      cs.nvoice == 27 && !memcmp(cs.voice[0], tx_voice[9], P25_IMBE_BYTES),
+	      "late entry, protected link control: %u voice frames", cs.nvoice);
+	lc.protect = false;
+
 	// PTT let go during the header: no LDU is sent
 	air_n = 0;
 	transmit(&t, &lc, 0);

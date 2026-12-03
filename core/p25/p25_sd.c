@@ -83,8 +83,9 @@ void p25_sd_end(p25_sd_t *s)
 
 bool p25_sd_request(p25_sd_t *s, uint8_t what, uint32_t dst, uint32_t now)
 {
+	// No radio check to the general FNE address (TIA-102.BAAD-B 5.1, 8.3); a call alert may go there
 	if (s->req != P25_SD_NONE || (what != P25_SD_CHECK && what != P25_SD_ALERT) || dst == 0 || dst >= 0xFFFFFDu ||
-	    s->self == 0)
+	    (what == P25_SD_CHECK && dst == P25_SD_FNE_GENERAL) || s->self == 0)
 		return false;
 	s->req = what;
 	s->dst = dst;

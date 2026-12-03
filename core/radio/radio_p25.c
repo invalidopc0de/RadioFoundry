@@ -6,18 +6,15 @@
 #include <stddef.h>
 #include <string.h>
 #include "board.h"
+#include "hal_time.h"
 #include "radio/radio_p25.h"
 #include "p25/p25_codeplug.h"
 #include "codeplug/codeplug_modes.h"
 #include "radio/radio_bands.h"
-#if CONFIG_P25_HEARD
-#include "hal_time.h"
-#endif
 #if CONFIG_IMBE
 #include "p25/p25Voice.h"
 #endif
 #if CONFIG_P25_DATA
-#include "hal_time.h"
 #include "p25/p25_data.h"
 #include "dmr/dmrAirQueue.h"
 #include "dmr/dmrData.h"
@@ -119,6 +116,10 @@ static const radio_p25_settings_t defaults = {
 static radio_p25_settings_t set;
 static p25_mem_t *mem;			// while running
 static radio_p25_stats_t stats;
+static bool monitor;			// the monitor key is held: Monitor squelch on a conventional channel (radio_p25_monitor)
+// Polite access (radio_p25_busy): units the engine had taken at the last poll, and when that count last moved
+static uint32_t busy_units, busy_ms;
+static bool busy_seen;
 static p25_call_stats_t call_base;	// the call layer's counters when the engine started (they restart with it)
 static air_session_stats_t air_base;
 static uint32_t rx_calls_base, tx_calls_base, filler_base;
@@ -770,6 +771,11 @@ void radio_p25_set_settings(const radio_p25_settings_t *s)
 	set = *s;
 	set.rx_nac &= 0xFFFu;
 	set.tx_nac &= 0xFFFu;
+	// $F7E and $F7F are receivers' values: never sent (TIA-102.BAAD-B 2.5), $F7F never a radio's (as the codeplug)
+	if (set.rx_nac == P25_NAC_REPEAT_ANY)
+		set.rx_nac = P25_NAC_DEFAULT;
+	if (set.tx_nac == P25_NAC_ANY || set.tx_nac == P25_NAC_REPEAT_ANY)
+		set.tx_nac = set.rx_nac == P25_NAC_ANY ? P25_NAC_DEFAULT : set.rx_nac;
 	set.unit_id &= 0xFFFFFFu;
 	set.tx_dst &= set.unit_call ? 0xFFFFFFu : 0xFFFFu;
 	if (set.talkaround > RADIO_P25_TA_OFF)
@@ -786,7 +792,24 @@ static void talk_lc(p25_lc_t *lc, bool unit, uint32_t dst)
 		lc->tgid = (uint16_t)dst;
 }
 
+static void params(const channel_t *ch, uint16_t number, uint32_t own_id, p25_engine_cfg_t *cfg);
+
 void radio_p25_params(const channel_t *ch, uint16_t number, uint32_t own_id, p25_engine_cfg_t *cfg)
+{
+	params(ch, number, own_id, cfg);
+	if (monitor) {
+		// Monitor squelch (TIA-102.BAAD-B 6.1.1.3): any NAC, any talk group or unit; encrypted calls still not played
+		cfg->rx_nac = P25_NAC_ANY;
+		cfg->rx_tgid = 0;
+	}
+}
+
+void radio_p25_monitor(bool on)
+{
+	monitor = on;
+}
+
+static void params(const channel_t *ch, uint16_t number, uint32_t own_id, p25_engine_cfg_t *cfg)
 {
 	p25_conv_cfg_t cc;
 
@@ -1218,6 +1241,8 @@ bool radio_p25_begin(const channel_t *ch, uint16_t number, uint32_t own_id)
 
 	radio_p25_end();
 	stats.begins++;
+	busy_units = 0;
+	busy_seen = false;
 	mem = mem_get();
 	if (mem == NULL || board.air == NULL || p25_engine_fit(board.air) == 0) {
 		mem = NULL;
@@ -1397,6 +1422,17 @@ bool radio_p25_running(void)
 	return mem != NULL;
 }
 
+bool radio_p25_busy(void)
+{
+	p25_engine_view_t ev;
+
+	if (mem == NULL || mem->eng.cfg.talkaround || radio_p25_trunked() || !busy_seen ||
+	    (uint32_t)(hal_millis() - busy_ms) >= P25_BUSY_HOLD_MS)
+		return false;
+	p25_engine_view(&mem->eng, &ev);
+	return ev.rx_ss != P25_SS_IDLE;
+}
+
 void radio_p25_retuned(void)
 {
 	if (mem != NULL) {
@@ -1461,6 +1497,11 @@ bool radio_p25_poll(radio_p25_view_t *v)
 #endif
 	p25_engine_view(&mem->eng, &ev);
 	count(&ev);
+	if (ev.rx_units != busy_units) {
+		busy_units = ev.rx_units;
+		busy_ms = hal_millis();
+		busy_seen = true;
+	}
 	memset(&n, 0, sizeof(n));
 	n.flags = RADIO_P25_ON;
 	if (ev.rx_active) {
@@ -1468,7 +1509,7 @@ bool radio_p25_poll(radio_p25_view_t *v)
 		if (ev.rx_played)
 			n.flags |= RADIO_P25_PLAYED;
 	}
-	if (ev.rx.have_alg && ev.rx.algid != P25_ALGID_CLEAR)
+	if (p25_call_enc(&ev.rx))
 		n.flags |= RADIO_P25_ENC;
 	if (ev.rx.late)
 		n.flags |= RADIO_P25_LATE;

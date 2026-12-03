@@ -54,6 +54,8 @@ typedef struct {
 	uint8_t tx;		// air_tx_state_t
 	uint32_t rx_calls, tx_calls;
 	uint32_t tx_filler;	// silence frames sent because the encoder had none ready
+	uint32_t rx_units;	// units taken (of the receive NAC), and the last status symbol of the last one (P25_SS_*)
+	uint8_t rx_ss;
 } p25_engine_view_t;
 
 typedef struct {

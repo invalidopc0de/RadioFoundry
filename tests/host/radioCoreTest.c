@@ -8774,6 +8774,145 @@ static void test_p25_conv_wacn_nogo(void)
 
 #endif
 
+// Polite access on a conventional channel (TIA-102.BAAD-B 2.6, 4.1): while a call comes in whose status symbols don't
+// say the inbound channel is idle, PTT is refused as busy; a repeater's idle status symbols let it through; on a
+// talkaround channel access is impolite
+static void test_p25_polite(void)
+{
+	radio_p25_settings_t s;
+
+	setup_codeplug_p25();
+	start();
+	p25_defaults();
+	radio_p25_settings(&s);
+	s.talkaround = RADIO_P25_TA_OFF;	// (to a repeater: polite)
+	radio_req_p25_settings(&s);
+	req(RREQ_ZONE_POS, 2);
+	far_begin(P25_NAC_DEFAULT, 1001, false, 1);
+	run(100);
+
+	// Another radio's call (status symbols "talkaround"): busy
+	CHECK(p25_engine_tx_prepare(&far_eng) && p25_engine_tx_go(&far_eng));
+	far_tx = true;
+	run(500);
+	CHECK(sm.view.state == RS_RX);
+	req(RREQ_PTT, 1);
+	CHECK(sm.view.state == RS_TX_DENIED && sm.view.tx_deny == TXDENY_BUSY && hw.tx_calls == 0);
+	req(RREQ_PTT, 0);
+	p25_engine_tx_stop(&far_eng);
+	for (int i = 0; i < 100 && far_tx; i++) {
+		run(10);
+	}
+	// The call over, nothing heard for P25_BUSY_HOLD_MS: free
+	run(P25_BUSY_HOLD_MS + 50);
+	req(RREQ_PTT, 1);
+	CHECK(sm.view.state == RS_TX && hw.tx_calls == 1);
+	req(RREQ_PTT, 0);
+	run(600);
+	CHECK(sm.view.state == RS_IDLE && !hw.keyed);
+
+	// A repeater's outbound whose status symbols say the inbound channel is idle: PTT goes through mid-call
+	CHECK(p25_engine_tx_prepare(&far_eng) && p25_engine_tx_go(&far_eng));
+	far_eng.tx.ss = P25_SS_IDLE;	// (the units after the header)
+	far_tx = true;
+	run(500);
+	CHECK(sm.view.state == RS_RX);
+	req(RREQ_PTT, 1);
+	CHECK(sm.view.state == RS_TX && hw.tx_calls == 2);
+	req(RREQ_PTT, 0);
+	p25_engine_tx_stop(&far_eng);
+	for (int i = 0; i < 100 && far_tx; i++) {
+		run(10);
+	}
+	run(600);
+	CHECK(sm.view.state == RS_IDLE && !hw.keyed);
+
+	// Talkaround: impolite, keyed over the call
+	s.talkaround = RADIO_P25_TA_ON;
+	radio_req_p25_settings(&s);
+	run(100);
+	CHECK(p25_engine_tx_prepare(&far_eng) && p25_engine_tx_go(&far_eng));
+	far_tx = true;
+	run(500);
+	req(RREQ_PTT, 1);
+	CHECK(sm.view.state == RS_TX && hw.tx_calls == 3);
+	req(RREQ_PTT, 0);
+	p25_engine_tx_stop(&far_eng);
+	for (int i = 0; i < 100 && far_tx; i++) {
+		run(10);
+	}
+	run(600);
+	far_stop();
+	// The receivers' NACs are never sent (TIA-102.BAAD-B 2.5): from the settings either one gives the receive NAC
+	// (or the default with $F7E received); $F7F is never a radio's receive NAC
+	radio_p25_settings(&s);
+	s.rx_nac = 0x123;
+	s.tx_nac = P25_NAC_ANY;
+	radio_req_p25_settings(&s);
+	radio_p25_settings(&s);
+	CHECK(s.rx_nac == 0x123 && s.tx_nac == 0x123);
+	s.rx_nac = P25_NAC_ANY;
+	s.tx_nac = P25_NAC_REPEAT_ANY;
+	radio_req_p25_settings(&s);
+	radio_p25_settings(&s);
+	CHECK(s.rx_nac == P25_NAC_ANY && s.tx_nac == P25_NAC_DEFAULT);
+	s.rx_nac = P25_NAC_REPEAT_ANY;
+	radio_req_p25_settings(&s);
+	radio_p25_settings(&s);
+	CHECK(s.rx_nac == P25_NAC_DEFAULT);
+	p25_defaults();
+	req(RREQ_ZONE_POS, 0);
+	setup_codeplug();
+}
+
+// A far call held for ms (the far radio set up by far_begin), with check run in the middle of it
+static bool far_mid_played(uint32_t ms)
+{
+	bool played;
+
+	CHECK(p25_engine_tx_prepare(&far_eng) && p25_engine_tx_go(&far_eng));
+	far_tx = true;
+	run(ms);
+	played = (sm.view.p25.flags & RADIO_P25_PLAYED) != 0;
+	p25_engine_tx_stop(&far_eng);
+	for (int i = 0; i < 100 && far_tx; i++) {
+		run(10);
+	}
+	run(300);
+	return played;
+}
+
+// Monitor squelch (TIA-102.BAAD-B 6.1.1.3): while the monitor key is held, every call plays, of any NAC and to any
+// talk group; released, the channel's squelch again
+static void test_p25_monitor(void)
+{
+	radio_p25_settings_t s;
+
+	setup_codeplug_p25();
+	start();
+	p25_defaults();
+	radio_p25_settings(&s);
+	s.rx_tgid = 5;		// selective squelch: talk group 5
+	radio_req_p25_settings(&s);
+	req(RREQ_ZONE_POS, 2);
+	far_begin(P25_NAC_DEFAULT, 1003, false, 77);
+	run(100);
+	CHECK(!far_mid_played(600));		// another talk group: not played
+	req(RREQ_MONITOR, 1);
+	CHECK(sm.view.monitor);
+	CHECK(far_mid_played(600));		// monitor: played
+	far_begin(0x123, 1004, false, 77);
+	CHECK(far_mid_played(600));		// another NAC too
+	req(RREQ_MONITOR, 0);
+	CHECK(!far_mid_played(600));		// released: the NAC again
+	far_begin(P25_NAC_DEFAULT, 1003, false, 77);
+	CHECK(!far_mid_played(600));		// ... and the talk group
+	far_stop();
+	p25_defaults();
+	req(RREQ_ZONE_POS, 0);
+	setup_codeplug();
+}
+
 static void test_p25(void)
 {
 #if CONFIG_P25_TRUNK
@@ -8797,6 +8936,8 @@ static void test_p25(void)
 #endif
 #endif
 	test_p25_tx();
+	test_p25_polite();
+	test_p25_monitor();
 	test_p25_denied();
 	test_p25_leave();
 	test_p25_vfo();

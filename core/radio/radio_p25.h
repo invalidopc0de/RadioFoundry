@@ -166,6 +166,9 @@ void radio_p25_set_settings(const radio_p25_settings_t *s);	// radio task (RREQ_
 // from. A live P25 channel's tag and record give them, else the settings. own_id: the radio's DMR ID, the last resort
 // for our unit ID (after the settings' and the channel's, then the radio-wide P25 one)
 void radio_p25_params(const channel_t *ch, uint16_t number, uint32_t own_id, p25_engine_cfg_t *cfg);
+// The monitor key held (radio task): the parameters take Monitor squelch, any NAC and every call (TIA-102.BAAD-B
+// 6.1.1.3); radio_p25_apply puts them in force
+void radio_p25_monitor(bool on);
 // The parameters in force, as settings (talkaround on or off): false when the engine isn't running. Any task: a read
 // that crosses a change of channel may mix the two (diagnostics only)
 bool radio_p25_in_force(radio_p25_settings_t *out);
@@ -175,6 +178,12 @@ bool radio_p25_in_force(radio_p25_settings_t *out);
 bool radio_p25_begin(const channel_t *ch, uint16_t number, uint32_t own_id);
 void radio_p25_end(void);
 bool radio_p25_running(void);
+// Polite access on a conventional channel (TIA-102.BAAD-B 2.6, 4.1): the inbound channel is not known to be idle. A
+// unit was taken within the last P25_BUSY_HOLD_MS and its last status symbol doesn't say idle (busy, or "unknown":
+// another radio sending direct). False on a talkaround channel (direct: always impolite, 4.1), a trunked one, or with
+// P25 off
+bool radio_p25_busy(void);
+#define P25_BUSY_HOLD_MS	250	// a call sends a unit every 180 ms
 // The engine runs a trunked channel (P25T, CONFIG_P25_TRUNK): the follower tunes
 bool radio_p25_trunked(void);
 void radio_p25_retuned(void);

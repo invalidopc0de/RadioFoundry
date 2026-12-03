@@ -36,6 +36,8 @@ static void on_unit(const p25_rx_unit_t *u, void *ctx)
 	bool fresh = false, changed = false;
 
 	c->stats.units++;
+	if (u->nsyms >= 36)
+		c->ss = p25_status_get(u->air, (uint16_t)(u->nsyms / 36 - 1));
 	if (p25_unit_sys_no_tx(u))
 		c->stats.sys_no_tx++;
 #if CONFIG_P25_TRUNK
@@ -107,9 +109,10 @@ static void on_unit(const p25_rx_unit_t *u, void *ctx)
 	}
 	if (u->duid == P25_DUID_HDU)
 		return;
-	// Encrypted voice decodes to noise: it stays here. (A late entry learns the algorithm with its first LDU2;
-	// an LDU1 before that is taken as clear, as a call without encryption sync is)
-	if (c->call.algid != P25_ALGID_CLEAR)
+	// Encrypted voice decodes to noise: it stays here. (A late entry learns the algorithm with its first LDU2; an
+	// LDU1 before that is taken as clear, as a call without encryption sync is, unless its link control's protected
+	// bit says otherwise)
+	if (p25_call_enc(&c->call))
 		return;
 	for (uint8_t n = 0; n < P25_VOICE_FRAMES; n++) {
 		uint8_t imbe[P25_IMBE_BYTES];

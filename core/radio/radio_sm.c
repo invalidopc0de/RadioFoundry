@@ -1606,6 +1606,13 @@ static uint8_t tx_check(const radio_sm_t *sm)
 	if (bcl_busy(sm)) {
 		return TXDENY_BUSY;
 	}
+#if CONFIG_P25
+	// P25 polite access, as DMR's: the inbound channel not known to be idle from the status symbols received
+	// (TIA-102.BAAD-B 2.6, 4.1; a talkaround channel is always impolite)
+	if (sm->view.ch.mode == RADIO_MODE_P25 && radio_p25_busy()) {
+		return TXDENY_BUSY;
+	}
+#endif
 	return TXDENY_NONE;
 }
 
@@ -9091,6 +9098,13 @@ static void monitor_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now
 #if CONFIG_DMR
 		if (sm->dmr_running) {
 			dmr_configure(sm);	// DMR: hear all while held
+		}
+#endif
+#if CONFIG_P25
+		// P25: Monitor squelch while held, every NAC and call (a trunked channel's squelch is its follower's)
+		radio_p25_monitor(sm->view.monitor);
+		if (sm->view.ch.mode == RADIO_MODE_P25) {
+			radio_p25_apply(&sm->view.ch, air_number(sm), p25_own_id(sm));
 		}
 #endif
 		outputs(sm);

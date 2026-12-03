@@ -1224,7 +1224,7 @@ void p25_follow_call(p25_follow_t *f, const p25_call_t *c, uint32_t now)
 		// Not the call granted (the channel was given to another one meanwhile)
 		count(&f->view.wrong_call);
 		leave(f, LEAVE_OTHER, now);
-	} else if (c->have_alg && c->algid != P25_ALGID_CLEAR) {
+	} else if (p25_call_enc(c)) {
 		if (!f->view.enc && !f->view.unit_call)
 			heard(f, f->view.tg, f->view.src, P25_HEARD_ENC);
 		f->view.enc = true;

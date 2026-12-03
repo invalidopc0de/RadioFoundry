@@ -33,7 +33,7 @@ static bool wanted(const p25_engine_t *e, const p25_call_t *c)
 
 static void rx_fields(p25_engine_t *e, const p25_call_t *c, bool start)
 {
-	bool play = wanted(e, c) && c->algid == P25_ALGID_CLEAR;
+	bool play = wanted(e, c) && !p25_call_enc(c);
 
 #if CONFIG_P25_TRUNK
 	if (e->hooks.rx_call)
@@ -350,4 +350,6 @@ void p25_engine_view(const p25_engine_t *e, p25_engine_view_t *out)
 		*out = e->view;
 	} while ((seq & 1) || seq != e->seq);
 	out->tx = (uint8_t)air_session_tx_state(&e->session);
+	out->rx_units = e->rx.stats.units;	// (written by the provider's task one word at a time)
+	out->rx_ss = e->rx.ss;
 }

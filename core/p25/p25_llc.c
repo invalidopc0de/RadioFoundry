@@ -205,6 +205,10 @@ static void respond(p25_llc_rx_t *r, p25_llc_rx_out_t *out, uint8_t kind, uint8_
 {
 	p25_pdu_rsp_t *q = &out->rsp;
 
+	// A confirmed packet to everyone is taken without an answer: every unit's would collide
+	if ((r->pdu.pkt && r->pdu.pkt_llid == P25_LLID_ALL) || r->pdu.hdr.llid == P25_LLID_ALL)
+		return;
+
 	memset(q, 0, sizeof *q);
 	q->kind = kind;
 	q->status = status;
@@ -280,11 +284,14 @@ void p25_llc_rx_unit(p25_llc_rx_t *r, p25_llc_rx_out_t *out)
 		return;
 	}
 	// Qualification (3.1.2, 3.1.3): a standard MFID, and addressed to us or to everyone (or, unconfirmed, to the
-	// group we listen to); as the fixed station, an inbound packet with one LLID (the unit's) from anyone
+	// group we listen to); as the fixed station, an inbound packet with one LLID (the unit's) from anyone. A unit
+	// reads the address as a destination only with I/O set (outbound, or enhanced addressing): an inbound packet's
+	// one LLID is its sender's (TIA-102.BAAA-B 5.4.1, 5.7)
 	bool fne = !r->link.symmetric && r->link.fne;
 	bool ours = fne ? !p->hdr.outbound && p->hdr.sap != P25_SAP_EA :
-			  p->hdr.llid == r->link.self || p->hdr.llid == P25_LLID_ALL ||
-			  (r->link.group != 0 && p->hdr.llid == r->link.group && p->hdr.format == P25_PDU_FMT_UNC);
+			  p->hdr.outbound &&
+			  (p->hdr.llid == r->link.self || p->hdr.llid == P25_LLID_ALL ||
+			   (r->link.group != 0 && p->hdr.llid == r->link.group && p->hdr.format == P25_PDU_FMT_UNC));
 
 	if ((p->hdr.mfid != P25_MFID_STD && p->hdr.mfid != 0x01) || !ours) {
 		r->stat_not_ours++;

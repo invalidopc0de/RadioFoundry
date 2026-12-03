@@ -110,6 +110,7 @@ typedef struct {
 	uint8_t lcf;
 	uint8_t mfid;
 	bool emergency;		// group calls
+	bool protect;		// service options P (bit 6): the call is encrypted (TIA-102.AABC-E 2.3.24, AABF-D 7.3.1)
 	uint16_t tgid;		// group calls
 	uint32_t dst;		// unit to unit calls
 	uint32_t src;
@@ -182,6 +183,13 @@ typedef struct {
 	int16_t rssi_dbm;
 } p25_call_t;
 
+// The call's voice is encrypted: its algorithm once known (the header, an LDU2), before that its link control's
+// protected bit (TIA-102.BAAD-B table 3: unmuted only when decryption is possible)
+static inline bool p25_call_enc(const p25_call_t *c)
+{
+	return c->have_alg ? c->algid != P25_ALGID_CLEAR : c->have_lc && c->lc.protect;
+}
+
 typedef struct {
 	void (*start)(const p25_call_t *c, void *ctx);
 	void (*update)(const p25_call_t *c, void *ctx);	// a field came in or changed
@@ -207,6 +215,8 @@ typedef struct {
 	bool active;
 	p25_call_t call;
 	p25_call_stats_t stats;
+	uint8_t ss;		// the last status symbol of the last unit taken (P25_SS_*): a repeater's says whether its
+				// inbound channel is busy (TIA-102.BAAD-B 2.6)
 } p25_call_rx_t;
 
 // nac as p25_rx_init. Hand &c->rx to air_framer_init as the mode's context

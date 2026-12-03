@@ -347,6 +347,11 @@ silent.
   a slip costs nothing. Saving the channel as another mode removes its P25 settings: the radio asks first ("Save as
   FM?", "Save as DMR?", or "Unsaved Changes" for NXDN), and "No, keep editing" is the default. **Save as new channel** leaves the P25 channel as it is.
 - Scan stops on P25 channels and holds on a call you would hear there. Dual watch takes one as A or B.
+- Hold **Monitor** to hear every call on the frequency: other talkgroups and other network access codes too
+  (encrypted calls stay silent).
+- Through a repeater (talkaround off), **PTT** waits its turn: while a call is coming in and the repeater doesn't say
+  its input is free, the radio says "Channel busy" and doesn't transmit, as on DMR. With talkaround on (radio to radio)
+  it transmits regardless.
 
 ### P25 trunked channels
 

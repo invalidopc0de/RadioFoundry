@@ -108,7 +108,9 @@ The transmitter's key-up and the receiver's turn-around add to each.
 | Duplicates | N(S) = V(R) and the same packet CRC: acknowledged, not delivered | none |
 
 A packet is taken when its NAC passes the channel's, its MFID is 0 or 1 and its destination is our LLID or everyone
-(0xFFFFFF) (3.1); as the fixed station, when it is inbound with one LLID, from any unit. Duplicate detection keeps one peer at a time: a packet from another source starts it afresh. A SYN
+(0xFFFFFF) (3.1); as the fixed station, when it is inbound with one LLID, from any unit. A unit reads the header's
+LLID as a destination only with I/O set (outbound, or enhanced addressing): an inbound packet's one LLID is its
+sender's (BAAA-B 5.4.1). A confirmed packet to everyone is taken without an answer, as every unit's would collide. Duplicate detection keeps one peer at a time: a packet from another source starts it afresh. A SYN
 packet turns it off for that packet (3.2.2), so a SYN packet whose ACK was lost is delivered twice, as the standard
 says.
 

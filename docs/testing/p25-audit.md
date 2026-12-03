@@ -43,7 +43,13 @@ Severity:
 | T-10 | fixed: another site of the system registered on gets the location registration (working IDs in the same LRA, the unit ID in a new one) | `p25TrunkTest` testWorkingIds, testAccess |
 | T-11 | fixed: the registration command and the affiliation query, on the control channel and in a voice channel's link control | `p25TrunkTest` testWorkingIds |
 | T-12 | deferred: the radio core leaves at once (below); the request and its acknowledgement are built and decoded | `p25TrunkTest` (layouts) |
-| T-13, R-5, R-6, C-1 to C-5, D-1, F-1 to F-3 | open | |
+| C-1 | fixed: polite access as DMR's, from the status symbols received (`radio_p25_busy`); impolite on talkaround and trunked channels | `radioCoreTestP25` test_p25_polite |
+| C-2 | fixed: the monitor key gives Monitor squelch, any NAC and every call (`radio_p25_monitor`) | `radioCoreTestP25` test_p25_monitor |
+| C-3 | fixed: the settings never keep a transmit NAC of `$F7E`/`$F7F`, nor a receive NAC of `$F7F` | `radioCoreTestP25` test_p25_polite |
+| C-4 | fixed: no radio check to `$FFFFFC` | `p25SdTest` |
+| C-5 | fixed: before the algorithm is known, the link control's protected bit marks the call encrypted (`p25_call_enc`) | `p25Test` testCallLayer |
+| D-1 | fixed: a unit takes a packet's LLID as a destination only with I/O set; a confirmed packet to everyone is taken unanswered | `p25LlcTest` test_qualify |
+| T-13, R-5, R-6, F-1 to F-3 | open | |
 
 ### Deferred
 

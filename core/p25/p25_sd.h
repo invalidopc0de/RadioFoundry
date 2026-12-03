@@ -76,7 +76,9 @@ void p25_sd_begin(p25_sd_t *s, uint32_t self, void (*event)(uint8_t kind, uint32
 		  uint32_t now);
 // Our request ends as failed (the channel left); an answer owed is dropped
 void p25_sd_end(p25_sd_t *s);
-// Ask: a radio check or call alert to unit dst. False while one is going, or dst is not a unit (0, $FFFFFF up)
+#define P25_SD_FNE_GENERAL	0xFFFFFCu	// the general FNE address, by default (TIA-102.BAAD-B 5.1)
+// Ask: a radio check or call alert to unit dst. False while one is going, dst is not a unit (0, $FFFFFD up), or a
+// radio check would go to the general FNE address (TIA-102.BAAD-B 8.3)
 bool p25_sd_request(p25_sd_t *s, uint8_t what, uint32_t dst, uint32_t now);
 // A block received with a good CRC
 void p25_sd_rx(p25_sd_t *s, const uint8_t blk[P25_SD_BLOCK], uint32_t now);

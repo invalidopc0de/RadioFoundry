@@ -48,6 +48,15 @@ int main(void)
 	uint32_t t = 1000;
 
 	// Radio check A -> B: EXT_FNCT_CMD class 0 operand 0, argument A, target B; B answers once with operand $80
+	// No radio check to the general FNE address (TIA-102.BAAD-B 8.3); a call alert may go there
+	{
+		p25_sd_t c;
+		got_t gc = { 0 };
+
+		p25_sd_begin(&c, A_ID, on_event, &gc, t);
+		CHECK(!p25_sd_request(&c, P25_SD_CHECK, P25_SD_FNE_GENERAL, t), "no radio check to the general FNE address");
+		CHECK(p25_sd_request(&c, P25_SD_ALERT, P25_SD_FNE_GENERAL, t), "a call alert may go there");
+	}
 	p25_sd_begin(&a, A_ID, on_event, &ga, t);
 	p25_sd_begin(&b, B_ID, on_event, &gb, t);
 	CHECK(p25_sd_request(&a, P25_SD_CHECK, B_ID, t), "check asked");

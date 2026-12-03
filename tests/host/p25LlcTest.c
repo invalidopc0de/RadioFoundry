@@ -356,6 +356,30 @@ static void test_fail(void)
 	CHECK(p25_llc_tx_result(&sa.tx, &res) && res == P25_LLC_REFUSED, "refused");
 }
 
+// Address qualification (TIA-102.BAED-A 3.1.3): an inbound packet (I/O clear) carries its sender's LLID, so a unit
+// with that LLID doesn't take it; a confirmed packet to everyone is taken without an answer
+static void test_qualify(void)
+{
+	uint8_t m[40];
+	p25_llc_rx_out_t o;
+	p25_pdu_tx_hdr_t h = { .confirmed = true, .ea = true, .sap = P25_SAP_PACKET, .mfid = P25_MFID_STD,
+			       .dst = P25_LLID_ALL, .src = A_ID, .syn = true, .fsnf = P25_FSNF_ONLY };
+
+	station_init(&sa, A_ID, false);
+	station_init(&sb, A_ID, false);	// (a unit with the sender's ID)
+	fill(m, sizeof m, 33);
+	CHECK(p25_llc_tx_send_buf(&sa.tx, 0, P25_SAP_PACKET, false, m, sizeof m), "inbound packet");
+	send_data(&sa.tx, &sb.rx, &o);
+	CHECK(!o.fragment && sb.rx.stat_not_ours == 1, "an inbound packet's LLID is its sender's: not ours");
+
+	station_init(&sa, A_ID, true);
+	station_init(&sb, B_ID, true);
+	CHECK(p25_pdu_tx_build_buf(&sa.tx.pkt, &h, m, sizeof m), "a confirmed packet to everyone");
+	p25_pdu_tx_start(&sa.tx.pkt, 0x293, P25_SS_UNKNOWN, 0);
+	send_data(&sa.tx, &sb.rx, &o);
+	CHECK(o.fragment && o.frag_len == sizeof m && !o.respond, "taken, not answered");
+}
+
 // Asymmetric: we are a subscriber talking to a fixed station. Inbound packets carry our LLID only; the station's
 // outbound packets carry ours as the destination
 static void test_asymmetric(void)
@@ -364,17 +388,17 @@ static void test_asymmetric(void)
 	p25_llc_rx_out_t of, os;
 	station_t *su = &sa;
 	p25_llc_rx_t fne_rx;
-	p25_llc_link_t fne = { .symmetric = false, .self = A_ID, .nac = 0x293, .ss = P25_SS_UNKNOWN };
+	p25_llc_link_t fne = { .symmetric = false, .fne = true, .self = 0x999, .nac = 0x293, .ss = P25_SS_UNKNOWN };
 
 	station_init(su, A_ID, false);
-	p25_llc_rx_init(&fne_rx, &fne);	// (a receiver that takes our LLID: what a fixed station checks)
+	p25_llc_rx_init(&fne_rx, &fne);	// (the fixed station's receiver: an inbound packet's one LLID is its sender's)
 	fill(m, sizeof m, 21);
 	p25_llc_tx_send_buf(&su->tx, 0, P25_SAP_PACKET, true, m, sizeof m);
 	CHECK(su->tx.pkt.hdr.llid == A_ID && su->tx.pkt.hdr.sap == P25_SAP_PACKET && !su->tx.pkt.hdr.outbound,
 	      "inbound: our LLID, the real SAP");
 	send_data(&su->tx, &fne_rx, &of);
 	CHECK(of.fragment && of.frag_first && of.frag_last && of.frag_len == sizeof m && memcmp(of.frag, m, sizeof m) == 0 &&
-	      of.from == 0, "the station has it");
+	      of.from == A_ID, "the station has it, from our LLID");
 
 	// The station's outbound packet to us; our ACK is inbound with our LLID and X set
 	{
@@ -444,6 +468,7 @@ int main(void)
 	test_lost_ack();
 	test_selective();
 	test_fail();
+	test_qualify();
 	test_asymmetric();
 	test_as_fixed_station();
 	printf("p25LlcTest: %d checks, %d failed\n", checks, failures);
