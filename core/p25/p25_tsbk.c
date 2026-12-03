@@ -34,10 +34,12 @@ static uint8_t tdma_slots(uint8_t type)
 	return SLOTS[type & 15];
 }
 
-static int16_t offset(uint32_t sign, uint32_t mag)
+// Sign bit set: the subscriber transmits above its receive frequency. Sign set with magnitude 0 is the reserved "no
+// offset" value; sign clear with magnitude 0 is a real offset of 0 (TIA-102.AABC-E 2.3.35, 2.3.36, 2.3.41)
+static void offset(p25_iden_air_t *i, uint32_t sign, uint32_t mag)
 {
-	// Sign bit set: the subscriber transmits above its receive frequency
-	return (int16_t)(sign ? (int32_t)mag : -(int32_t)mag);
+	i->no_off = sign && !mag;
+	i->tx_off = (int16_t)(sign ? (int32_t)mag : -(int32_t)mag);
 }
 
 bool p25_tsbk_parse(const uint8_t blk[P25_TSBK_BYTES], p25_tsbk_t *m)
@@ -99,11 +101,11 @@ bool p25_tsbk_parse(const uint8_t blk[P25_TSBK_BYTES], p25_tsbk_t *m)
 		i->slots = 1;
 		if (m->opcode == P25_OP_IDEN_UP) {
 			i->bw_khz8 = (uint16_t)arg(blk, 4, 9);
-			i->tx_off = offset(arg(blk, 13, 1), arg(blk, 14, 8));
+			offset(i, arg(blk, 13, 1), arg(blk, 14, 8));
 		} else {
 			uint8_t f = (uint8_t)arg(blk, 4, 4);
 
-			i->tx_off = offset(arg(blk, 8, 1), arg(blk, 9, 13));
+			offset(i, arg(blk, 8, 1), arg(blk, 9, 13));
 			if (m->opcode == P25_OP_IDEN_UP_VU) {
 				i->bw_khz8 = f == 4 ? 50 : f == 5 ? 100 : 0;
 			} else {
@@ -219,17 +221,18 @@ void p25_tsbk_make(const p25_tsbk_t *m, uint8_t blk[P25_TSBK_BYTES])
 	}
 	case P25_TSBK_IDEN: {
 		const p25_iden_air_t *i = &m->u.iden;
-		uint32_t mag = (uint32_t)(i->tx_off < 0 ? -i->tx_off : i->tx_off);
+		uint32_t mag = i->no_off ? 0u : (uint32_t)(i->tx_off < 0 ? -i->tx_off : i->tx_off);
+		uint32_t sign = i->no_off || i->tx_off > 0;
 
 		op = i->form;
 		arg_put(blk, 0, 4, i->id);
 		if (op == P25_OP_IDEN_UP) {
 			arg_put(blk, 4, 9, i->bw_khz8);
-			arg_put(blk, 13, 1, i->tx_off >= 0);
+			arg_put(blk, 13, 1, sign);
 			arg_put(blk, 14, 8, mag);
 		} else {
 			arg_put(blk, 4, 4, op == P25_OP_IDEN_UP_VU ? (i->bw_khz8 == 50 ? 4u : 5u) : i->type);
-			arg_put(blk, 8, 1, i->tx_off >= 0);
+			arg_put(blk, 8, 1, sign);
 			arg_put(blk, 9, 13, mag);
 		}
 		arg_put(blk, 22, 10, i->spacing);

@@ -140,9 +140,12 @@ Identifiers come from the configuration (programmed) and from the air (learned).
 off air; with `P25_FOLLOW_PLAN_ONLY` nothing is learned.
 
 Where the radio transmits (the inbound side of a channel) is its receive frequency plus the identifier's transmit
-offset. The `0x3D` form gives the offset in 250 kHz steps; the VHF/UHF (`0x34`) and TDMA (`0x33`) forms are taken in
-channel spacings (9). A programmed identifier's offset (`tx_offset_hz`) is kept in 250 kHz steps where it divides,
-else in spacings; a programmed identifier with no offset takes the one the air gives. A control channel's inbound
+offset. The `0x3D` form gives the offset in 250 kHz steps, the VHF/UHF (`0x34`) and TDMA (`0x33`) forms in channel
+spacings; the sign bit set means above (TIA-102.AABC-E 2.3.35, 2.3.36, 2.3.41). Sign set with magnitude 0 (`$100`,
+`$2000`) is reserved for "no offset": the system gives each channel's inbound side explicitly, so the identifier gives
+no inbound frequency (never the receive one); sign clear with magnitude 0 is the same frequency. A programmed
+identifier's offset (`tx_offset_hz`) is kept in 250 kHz steps where it divides, else in spacings; a programmed
+identifier with no offset takes the one the air gives, unless the air says "no offset". A control channel's inbound
 frequency is the configured `ctl[].tx_hz`, else its channel number (programmed, or from the network and RFSS status
 broadcasts) through the identifier table. A channel with no inbound frequency is not transmitted on.
 
@@ -372,8 +375,6 @@ of a live control channel settles them.
 | A TSDU or packet is padded with null bits to the next status symbol | as stated (180, 288, 360 symbols) |
 | MFID `0x01` uses the standard table | taken as the standard's |
 | The TDMA identifier's channel types: slots per carrier (types 0-2 one, 3 two, 4 four, others two) | only type 1 counts as FDMA; every other type is refused as TDMA |
-| The transmit offset's unit in the VHF/UHF and TDMA forms | taken as channel spacings; the `0x3D` form as 250 kHz. A programmed identifier's offset is used where given |
-| The sense of the transmit offset's sign bit (1: above) | as stated |
 | The inbound request layouts (2.1): field order and reserved bits of `0x2C`, `0x28`, `0x00` | as stated; a capture of another radio, or the site's answers, settles them |
 | The answer layouts (2): registration, affiliation, deny and queued responses | as stated; an answer that doesn't name our unit is ignored, so a wrong guess shows as no answer (`timeouts`) |
 | A grant answering our request is `0x00` with our unit as the source | as stated; the explicit form or another source is not taken as ours |

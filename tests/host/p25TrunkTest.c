@@ -196,6 +196,32 @@ static void testLayouts(void)
 	CHECK(p25_tsbk_parse(b, &m) && m.kind == P25_TSBK_IDEN && m.u.iden.bw_khz8 == 100 && m.u.iden.base == 136000000 / 5,
 	      "vu iden: bw %u", m.u.iden.bw_khz8);
 
+	// The transmit offset's reserved values (TIA-102.AABC-E 2.3.35, 2.3.36, 2.3.41): sign set and magnitude 0 is "no
+	// offset" ($2000 in the VHF/UHF and TDMA forms, $100 in the general one); sign clear and 0 is the same frequency
+	CHECK(!m.u.iden.no_off && m.u.iden.tx_off == 0, "vu iden: $0000 is a zero offset");
+	p25_tsbk_make(&m, c);
+	CHECK(!memcmp(b, c, P25_TSBK_BYTES), "vu iden, zero offset, made back");
+	put(b, 24, 1, 1);
+	p25_tsbk_seal(b);
+	CHECK(p25_tsbk_parse(b, &m) && m.u.iden.no_off && m.u.iden.tx_off == 0, "vu iden: $2000 is no offset");
+	p25_tsbk_make(&m, c);
+	CHECK(!memcmp(b, c, P25_TSBK_BYTES), "vu iden, no offset, made back");
+	blk_hand(b, P25_OP_IDEN_UP, 0x00);
+	put(b, 16, 4, 1);
+	put(b, 20, 9, 100);
+	put(b, 29, 1, 1);
+	put(b, 38, 10, 50);
+	put(b, 48, 32, 851006250 / 5);
+	p25_tsbk_seal(b);
+	CHECK(p25_tsbk_parse(b, &m) && m.u.iden.no_off && m.u.iden.tx_off == 0, "iden: $100 is no offset");
+	p25_tsbk_make(&m, c);
+	CHECK(!memcmp(b, c, P25_TSBK_BYTES), "iden, no offset, made back");
+	put(b, 29, 1, 0);
+	p25_tsbk_seal(b);
+	CHECK(p25_tsbk_parse(b, &m) && !m.u.iden.no_off && m.u.iden.tx_off == 0, "iden: $000 is a zero offset");
+	p25_tsbk_make(&m, c);
+	CHECK(!memcmp(b, c, P25_TSBK_BYTES), "iden, zero offset, made back");
+
 	// Secondary control channels, system services
 	blk_hand(b, P25_OP_SCCB, 0x00);
 	b[2] = 1; b[3] = 3;
@@ -1366,6 +1392,24 @@ static void testAccess(void)
 	cc_alive = true;
 	run_ms(&f, 500);
 	CHECK(nsends == 1 && sends[0].hz == HZ_CC1_IN, "offset learned: registers at %u", nsends ? sends[0].hz : 0);
+	p25_follow_end(&f);
+	cc_alive = false;
+
+	// The same, with an identifier update that says "no offset" (explicit channels, TIA-102.AABC-E 2.3.36): still no
+	// inbound frequency, so nothing is sent; above all not on the receive frequency
+	nsends = 0;
+	p25_follow_begin(&f, &cfg, &ahooks, NULL, now_ms);
+	retune(&f);
+	site_ident(&f, 3);
+	{
+		p25_tsbk_t im = { .kind = P25_TSBK_IDEN, .u.iden = { .id = 1, .form = P25_OP_IDEN_UP_VU, .base = 851006250u / 5,
+								    .spacing = 50, .no_off = true, .bw_khz8 = 100 } };
+		answer(&f, &im);
+	}
+	cc_alive = true;
+	run_ms(&f, 1000);
+	v = view(&f);
+	CHECK(nsends == 0 && v.reg == P25_REG_NO_TX, "no offset off air: no inbound frequency, nothing sent (%u)", nsends);
 	p25_follow_end(&f);
 	cc_alive = false;
 }

@@ -80,8 +80,9 @@ static void iden_learn(p25_follow_t *f, const p25_iden_air_t *a)
 	if (f->cfg->flags & P25_FOLLOW_PLAN_ONLY)
 		return;
 	if (i->flags & IDEN_PROG) {
-		// A programmed identifier without a transmit offset takes the one off air (only that)
-		if (!(i->flags & IDEN_OFF)) {
+		// A programmed identifier without a transmit offset takes the one off air (only that), unless the air says
+		// there is none
+		if (!(i->flags & IDEN_OFF) && !a->no_off) {
 			i->tx_off = a->tx_off;
 			i->flags |= (uint8_t)(IDEN_OFF | (a->form == P25_OP_IDEN_UP ? 0 : IDEN_OFF_STEP));
 		}
@@ -94,9 +95,10 @@ static void iden_learn(p25_follow_t *f, const p25_iden_air_t *a)
 	i->spacing5 = (uint16_t)spacing5;
 	i->slots = a->slots ? a->slots : 1;
 	// The transmit offset: the general form's unit is 250 kHz, the VHF/UHF and TDMA forms' the channel spacing
-	// (unconfirmed, docs/spec/p25-trunking.md 9)
+	// (TIA-102.AABC-E 2.3.35, 2.3.36, 2.3.41). "No offset" leaves it unknown: the receive frequency is never the
+	// transmit one by default
 	i->tx_off = a->tx_off;
-	i->flags = (uint8_t)(IDEN_VALID | IDEN_OFF | (a->form == P25_OP_IDEN_UP ? 0 : IDEN_OFF_STEP) |
+	i->flags = (uint8_t)(IDEN_VALID | (a->no_off ? 0 : IDEN_OFF) | (a->form == P25_OP_IDEN_UP ? 0 : IDEN_OFF_STEP) |
 			     (a->tdma ? IDEN_TDMA : 0));
 	f->view.idens |= (uint16_t)(1u << (a->id & 15));
 }

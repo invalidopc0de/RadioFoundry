@@ -89,7 +89,10 @@ typedef struct {
 	uint8_t type;		// the TDMA form's channel type (0-15), else 0
 	uint32_t base;		// x 5 Hz
 	uint16_t spacing;	// x 125 Hz
-	int16_t tx_off;		// x 250 kHz, signed (the VHF/UHF form's unit is unverified: kept as sent)
+	int16_t tx_off;		// signed: x 250 kHz in the 0x3D form, x the channel spacing in the others
+	bool no_off;		// the reserved "no offset" value (sign set, magnitude 0): channels come with an explicit
+				// inbound channel, and the subscriber's transmit frequency is not the receive one plus
+				// an offset (TIA-102.AABC-E 2.3.35, 2.3.36, 2.3.41). tx_off is 0 then
 	uint16_t bw_khz8;	// bandwidth x 125 Hz, 0 unknown
 } p25_iden_air_t;
 
