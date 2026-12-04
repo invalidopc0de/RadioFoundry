@@ -6,7 +6,7 @@
 // the shape of a real build (a port of the rfoundry tests' synthetic image and update file). No vendor data. Also such
 // a radio running RadioFoundry with stub entry: its debug link, the hand-over and the K22F stub's protocol and interlock as stub/f4stub.py's FakeF4 has them.
 
-import { UpdateFile, forward, PERIOD, BODY_AT, INFO_LEN, REPORT, parse } from "./hidboot.js";
+import { UpdateFile, forward, PERIOD, BODY_AT, INFO_LEN, REPORT, parse, TAG_ACK, ADDR_BYTES } from "./hidboot.js";
 import { encodeBranch } from "./k22fcodec.js";
 import { concat, crc32, fromHex, le32, sha256, u32le } from "./bytes.js";
 import { rng, randomBytes } from "./fake.js";
@@ -59,7 +59,7 @@ export class FakeHidLoader {
 		for (const [s, want, nxt] of order) {
 			if (st === s && same(p, want)) {
 				this.state = nxt;
-				return s === "tag" ? p : bytesOf("A");
+				return s === "tag" ? p.slice(0, TAG_ACK) : bytesOf("A");
 			}
 		}
 		if (st === "data") {
@@ -68,12 +68,12 @@ export class FakeHidLoader {
 				this.sum = 0;
 				return bytesOf("A");
 			}
-			const aw = u.addrWidth, lw = u.lenWidth;
+			const aw = ADDR_BYTES, lw = u.lenWidth;
 			let addr = 0, n = 0;
 			for (let i = 0; i < aw; i++) addr = addr * 256 + p[i];
 			for (let i = aw; i < aw + lw; i++) n = n * 256 + p[i];
 			const data = p.slice(aw + lw);
-			if (data.length !== n || (addr % u.blockSize) + n > u.blockSize) return N;
+			if (data.length !== n || (addr % u.blockSize) + n > u.blockSize) return Uint8Array.of(0x03);	// as the radio answers a block it can't take
 			this.mem.set(addr, data);
 			this.sum = (this.sum + sum(data)) >>> 0;
 			return bytesOf("A");

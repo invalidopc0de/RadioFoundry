@@ -20,6 +20,11 @@ export const VID = 0x15A2, PID = 0x0073;
 export const REPORT = 42;			// report id + 41 data bytes
 export const STEP_TIMEOUT = 2000;		// ms
 export const ERASE_TIMEOUT = 10000;
+export const TAG_ACK = 4;			// the bytes of the tag the loader sends back (its fixed part, seen on a radio)
+// A data block's address field: 4 bytes, big endian, whatever the file's address width nibble says (3 in the files
+// seen). On a radio a 3-byte address is refused with 0x03 and the loader answers nothing more until restarted
+// (docs/spec/update-gd77.md 3, as rfoundry's hidboot.py)
+export const ADDR_BYTES = 4;
 const KEY = [0x53, 0x47, 0x4C, 0x21];		// "SGL!"
 
 // code: a stable name for the page's message (hidui.js); message: what rfoundry says
@@ -205,7 +210,8 @@ export class Updater {
 		await this.step(A, "start");
 		if (u.sendTag) {
 			const r = await this.xfer(u.tag);
-			if (!same(r.subarray(0, 8), u.tag)) throw new BootError("tag", `the radio did not echo the file's tag (${show(r)})`);
+			if (!same(r.subarray(0, TAG_ACK), u.tag.subarray(0, TAG_ACK)))
+				throw new BootError("tag", `the radio did not answer the file's tag with its first ${TAG_ACK} bytes (${show(r)})`);
 		}
 		if (u.useFprog) {
 			await this.sleep(5);
@@ -226,10 +232,10 @@ export class Updater {
 		while (addr < total) {
 			const n = Math.min(bs - (addr % bs), total - addr);
 			const data = body.subarray(addr, addr + n);
-			const p = new Uint8Array(u.addrWidth + u.lenWidth + n);
-			p.set(be(addr, u.addrWidth));
-			p.set(be(n, u.lenWidth), u.addrWidth);
-			p.set(data, u.addrWidth + u.lenWidth);
+			const p = new Uint8Array(ADDR_BYTES + u.lenWidth + n);
+			p.set(be(addr, ADDR_BYTES));
+			p.set(be(n, u.lenWidth), ADDR_BYTES);
+			p.set(data, ADDR_BYTES + u.lenWidth);
 			await this.step(p, `block at 0x${addr.toString(16).toUpperCase()}`);
 			acc = (acc + sum(data)) >>> 0;
 			addr += n;
