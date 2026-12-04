@@ -723,6 +723,8 @@ focus. The key positions come from the radio's wiring as documented, not yet con
 
 ### What the GD-77 lacks today
 
+- Receive covers 470-520 MHz too when **Settings > Advanced > RX past bands** is on (off by default), for systems
+  just above the rated UHF band.
 - FM transmit works at low power; its output power and deviation haven't been measured. No P25 transmit yet: P25
   and P25 trunking are receive only.
 - No DMR voice: the codec isn't placed yet.

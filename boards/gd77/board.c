@@ -21,7 +21,16 @@ uint8_t ucHeap[configTOTAL_HEAP_SIZE] RFOUNDRY_CPU_RAM_NOINIT __attribute__((ali
 static const band_t bands[] = {
 	{ 136000000, 174000000, CONFIG_GD77_TX != 0 },
 	{ 400000000, 470000000, CONFIG_GD77_TX != 0 },
+#if CONFIG_RX_EXT
+	// Receive only past the rated UHF band, while the user turns it on: the AT1846S tunes to 520 MHz and the radio's UHF
+	// path serves it (hardware-gd77.md 5.4). Keep these last
+	{ 470000000, 520000000, false },
+#endif
 };
+
+#if CONFIG_RX_EXT
+static bool rx_ext_on;
+#endif
 
 static const char *const power_names[] = { "L", "H" };
 
@@ -30,6 +39,10 @@ const board_t board = {
 	.caps = CAP_KEYPAD | (CONFIG_DMR ? CAP_DMR : 0),
 	.bands = bands,
 	.band_count = sizeof(bands) / sizeof(bands[0]),
+#if CONFIG_RX_EXT
+	.rx_ext_count = 1,
+	.rx_ext_on = &rx_ext_on,
+#endif
 	.power_count = sizeof(power_names) / sizeof(power_names[0]),
 	.power_names = power_names,
 	.power_default = 0,	// low

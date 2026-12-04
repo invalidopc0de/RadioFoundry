@@ -24,6 +24,7 @@
 #include "modem/hrc6000/hrc6000.h"
 #include "modem/hrc_common/hrc6000_dmr.h"
 #include "rf_gd77.h"
+#include "cal_blocks_gd77.h"
 #include "cal_gd77.h"
 #include "c6k_gd77.h"
 #include "dmr_gd77.h"
@@ -488,9 +489,12 @@ static void apply_rx_cal(uint32_t hz, at1846s_bw_t bw)
 // carrier) and transmitted off frequency, VHF less so. A band without a valid calibration point keeps what it has
 static void apply_rx_ref(uint32_t hz)
 {
-	gd77_cal_point_t cal;
-	if (gd77_cal_at(hz, &cal)) {
-		count(hrc6000_set_mod_bias(&r.modem, cal.c6k_bias, cal.c6k_offset));
+	// The band's block whatever the frequency (a receive-only frequency past the block's transmit range too, as the
+	// spec's source does): the 16-bit word at the field's start, at most 1023, then the offset byte
+	uint8_t f[3];
+	if (gd77_cal_field(hz, GD77_CAL_ID_40, f, sizeof f) == sizeof f) {
+		uint16_t bias = (uint16_t)(f[0] | (f[1] << 8));
+		count(hrc6000_set_mod_bias(&r.modem, bias > 0x3FFu ? 0x3FFu : bias, f[2]));
 	}
 }
 

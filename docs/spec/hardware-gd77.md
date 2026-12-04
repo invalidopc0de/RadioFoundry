@@ -286,6 +286,11 @@ a second receiver; output power and deviation not measured). Build variable `CON
 There is no separate TX enable line; PTA17 is not used on this radio (S). Transmit is the AT1846S in its transmit state
 (reg 0x30), the band's PA line and the DAC0 drive.
 
+Bands: 136-174 and 400-470 MHz, transmit and receive; with Settings > Advanced > RX past bands, 470-520 MHz receive
+only (`board.c`, `CONFIG_RX_EXT`): the AT1846S tunes to 520 MHz and the UHF path serves it. A control channel above
+470 MHz is otherwise refused (on a radio a trunked system at 470-483 MHz hunted forever, every tune refused). The
+receive reference word comes from the band's block whatever the frequency, as in the source (5.4.1).
+
 Band split (S): the VHF lines serve 127 to 178 MHz. Every other frequency, the 190 to 282 MHz range included, uses the
 UHF lines. RadioFoundry's code splits at 188.74368 MHz (U), which gives the same lines for both supported bands. The
 other band's lines are held low.
