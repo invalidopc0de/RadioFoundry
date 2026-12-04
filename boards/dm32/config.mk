@@ -42,3 +42,6 @@ BOARD_UNSUPPORTED += NAND_STORAGE	# the data flash is SPI NOR, GD25Q128 class (d
 BOARD_NOT_WRITTEN += VOX	# no hal_power_t.mic_level hook yet
 BOARD_NOT_WRITTEN += AUDIO_PROBE	# no board.audio_tap yet
 BOARD_NOT_WRITTEN += NET_USRP	# USRP's 8 kHz PCM both ways needs more than the host link's 115200 baud
+# P25 location reports, on by default (the default image fits them), don't fit in flash beside every other switch
+# (184 B over): the maximal build turns them off
+MAXIMAL_VARS := CONFIG_P25_LOCATION=n
