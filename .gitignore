@@ -27,9 +27,10 @@ PROVENANCE.md
 bench-results/
 __pycache__/
 
-# Python caches (tools, tests/hil)
+# Python caches (tools, tests/hil), and pip's metadata from installing tools/rfoundry from source
 __pycache__/
 .pytest_cache/
+*.egg-info/
 
 # Personal README drafts; never committed
 personal_notes.md

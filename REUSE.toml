@@ -21,10 +21,11 @@ SPDX-FileCopyrightText = "2026 The RadioFoundry Authors"
 SPDX-License-Identifier = "MIT"
 
 # Data with no room for a comment: the test voice set (synthesized speech, tests/data/voice/README.md), test vectors,
-# the codec maps and the generated board registry, the CI proxy's allow list, and the web page served from flash
+# the codec maps and packs (addresses and hashes, never codec bytes) and the generated board registry, the CI proxy's allow list, and the web page served from flash
 # (a comment there would cost flash)
 [[annotations]]
 path = ["tests/data/voice/**", "tests/host/data/**", "tools/rfoundry/rfoundry/codec_maps/**",
+        "tools/rfoundry/rfoundry/codec_packs/**/*.json",
         "tools/rfoundry/rfoundry/registry.json", "tools/rfoundry/tests/*.json", "tools/ci-runner/proxy/allow",
         "core/net/http_assets/index.html"]
 SPDX-FileCopyrightText = "2026 The RadioFoundry Authors"
