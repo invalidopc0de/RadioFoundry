@@ -92,7 +92,7 @@ class Loader(unittest.TestCase):
         self.assertEqual(seen[-1], u.length)
 
     def test_tag_answered_with_its_prefix(self):
-        # As a GD-77 answers: the tag's fixed first 4 bytes. Another answer stops the run before the erase
+        # As the loader answers on a radio: the tag's fixed first 4 bytes. Another answer stops the run before the erase
         u = U.UpdateFile(make_update_file(b"z" * 1000))
         fake = hidboot.FakeBootloader(u)
         hidboot.Updater(fake, sleep=lambda x: None).flash(u)

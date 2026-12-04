@@ -57,7 +57,7 @@ class UpdateFile:
     model = property(lambda s: bytes(s.info[66:74]))
     version = property(lambda s: bytes(s.info[74:82]))
     tag = property(lambda s: bytes(s.info[95:103]))
-    # Byte 91's high nibble, 3 in every GD-77 file; that loader takes a 4-byte address all the same (seen on a radio,
+    # Byte 91's high nibble, 3 in the files seen; their loader takes a 4-byte address all the same (seen on a radio,
     # docs/spec/update-gd77.md 3), so the updater sends 4 bytes and this field is informational
     addr_width = property(lambda s: s.info[91] >> 4)
     len_width = property(lambda s: (s.info[92] >> 3) & 3)

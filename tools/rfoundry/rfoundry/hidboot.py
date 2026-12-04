@@ -84,7 +84,7 @@ def present():
 
 
 TAG_ACK = 4	# the bytes of the tag the loader sends back
-# A data block's address field: 4 bytes, big endian, whatever the file's address width nibble says (3 in the GD-77's
+# A data block's address field: 4 bytes, big endian, whatever the file's address width nibble says (3 in the files
 # files). On a radio a 3-byte address is refused with 0x03 and the loader stops answering until restarted; 4 bytes
 # are acknowledged. With the 2-byte length and 32 data bytes a block fills a report exactly
 ADDR_BYTES = 4
@@ -118,7 +118,7 @@ class Updater:
             raise BootError("the radio is not in update mode (it did not answer DOWNLOAD)")
         self.step(b"A", "start")
         if u.send_tag:
-            # The loader answers with the tag's first 4 bytes, its fixed part ("DV01" on a GD-77; the 4 letters after
+            # The loader answers with the tag's first 4 bytes, its fixed part ("DV01" in the files seen; the 4 letters after
             # it change with each release), not the whole tag (seen on a radio, docs/spec/update-gd77.md 3)
             r = self.xfer(u.tag)
             if r[:TAG_ACK] != u.tag[:TAG_ACK]:
