@@ -11,6 +11,7 @@ radio is on the bench. The family and its rebadges are in [radios.md](radios.md#
 | **U** | Unverified: the port relies on it, nobody has checked it on a radio running RadioFoundry |
 | **I** | Inferred from other facts on this page or from a datasheet; the reasoning is stated |
 | **R** | Checked on a radio running RadioFoundry (none yet) |
+| **S** | From a spec writer's reading of another firmware's source ([CLEANROOM.md](../CLEANROOM.md)), not yet checked on a radio running RadioFoundry |
 | **?** | Open: two readings conflict, or the role isn't known (section 11) |
 
 ## 1. Block diagram
@@ -19,18 +20,18 @@ radio is on the bench. The family and its rebadges are in [radios.md](radios.md#
                        12.288 MHz reference (I)
                         |                 |
                      EXTAL0            XTALI
- +----------------------+---+       +-----+------------+  I2S0 (codec audio)   speaker amp (PTB0 ?)
+ +----------------------+---+       +-----+------------+  I2S0 (codec audio)   speaker amp (PTB0)
  | MK22FN512 (K22F)         |-SPI0--| HR_C6000         |---------------------- mic
  | Cortex-M4F               |-SPI1--|  configuration,  |
  | 512 KB flash, 128 KB RAM |-I2S0--|  vocoder port    |-- FM / DMR baseband --+
  |                          |       +------------------+                       |
- |                          |-I2C bus A (soft)--+-- AT1846S (0x71) ------------+-- RF switches, PA (?)
+ |                          |-I2C bus A (soft)--+-- AT1846S (0x71) ------------+-- RX pre-amps, PAs
  |                          |                   +-- EEPROM (0x50, 64 KB)
- |                          |-I2C bus B (soft)----- device at 0x3D (no radio function)
+ |                          |-I2C bus B (soft)----- ALPU-MP-1413 at 0x3D (authentication)
  |                          |-SPI (soft)----------- SPI NOR data flash
  |                          |-serial (soft)-------- 128x64 LCD, backlight
  |                          |-GPIO----------------- 4x5 key matrix, 4 direct keys, LEDs, power hold, power switch
- |                          |-ADC0, DAC0----------- battery (?), TX drive (?)
+ |                          |-ADC0, DAC0----------- battery, mic level, TX drive
  +--------------------------+
 ```
 
@@ -55,6 +56,10 @@ One 12.288 MHz reference feeds the K22F's EXTAL0 and the HR_C6000's XTALI (I). T
   0xB9 = 5, 0xBA = 4, 0xBB = 2). RadioFoundry uses that row (`hrc6000_clock_12m288`); the DM-1701 keeps its 29.4912 MHz row.
 - PTA19 is the data flash's chip select (section 3), and PTA19 is also XTAL0. A crystal would need that pin, so the
   reference is a clock on EXTAL0 alone, with the oscillator off (`crystal = false` in the plan).
+- Another firmware's source (S) also takes the reference as 12.288 MHz. It starts OSC0 in its oscillator mode
+  (low power, no internal load capacitance), yet drives PTA19 as the data flash chip select. The source doesn't
+  settle how the two coexist, so the external clock reading above stands. That source runs the PLL at 12.288 / 3 x 29
+  (about 118.8 MHz, HSRUN) and 12.288 / 7 x 27 (about 47.4 MHz, RUN).
 
 | Plan | Mode | PLL | Core | Bus, FlexBus | Flash | Status |
 |---|---|---|---|---|---|---|
@@ -78,7 +83,8 @@ clock change; every plan has a whole number of cycles per millisecond.
 
 ### 3.1 Pins
 
-"Level" is the start-up level RadioFoundry sets. Every row is **U**; rows with a **?** have an open role (section 11).
+"Level" is the start-up level RadioFoundry sets. Rows tagged **S** have their role from another firmware's source; rows
+with a **?** have an open role (section 11).
 
 | Port, pin | Dir | Level | Function | Tag |
 |---|---|---|---|---|
@@ -90,31 +96,38 @@ clock change; every plan has a whole number of cycles per millisecond.
 | PTC11 | out | high | LCD clock, data taken on the rising edge | U |
 | PTC12 | out | high | LCD data, MSB first | U |
 | PTC4 | out | low | LCD backlight, high = on (toggled from the debug link with the light watched, 2026-12-03) | R |
-| PTC0..PTC3 | in, pull-up | | key matrix columns, driven low one at a time while scanned | U |
-| PTB19..PTB23 | in, pull-up | | key matrix rows, low = key closed | U |
-| PTB9, PTB1 | in, pull-up | | side keys, low = pressed (the pair held at power-on enters update mode) | U, ? |
-| PTA2 | in, pull-up | | top key candidate | ? |
-| PTA1 | in | | PTT candidate, no internal pull | ? |
-| PTA19 | in | | data flash chip select: driven low to select, released to deselect | U |
-| PTE4, PTE5, PTE6 | out, out, in | high, low | data flash MOSI, SCK, MISO | U |
+| PTC0..PTC3 | in | | key matrix driven lines: inputs at rest, each made an output and driven low in turn while scanned | S |
+| PTB19..PTB23 | in, pull-up | | key matrix read lines, low = key closed | S |
+| PTB1 | in | | side key 1, low = pressed | S |
+| PTB9 | in | | side key 2, low = pressed (SK1 and SK2 held at power-on enter update mode: U) | S |
+| PTA2 | in | | orange top key, low = pressed | S |
+| PTA1 | in | | PTT, low = pressed | S |
+| PTA19 | in | | data flash chip select: driven low to select; driven high, then released, to deselect | S |
+| PTE4, PTE5, PTE6 | out, out, in | high, low | data flash MOSI, SCK, MISO | S |
 | PTE24, PTE25 | out, open drain | high, released | I2C bus A clock and data | U |
 | PTB2, PTB3 | out, open drain | high, released | I2C bus B clock and data | U |
 | PTD0 | out | high | HR_C6000 configuration port chip select | U |
 | PTD1, PTD2, PTD3 | ALT2 | | SPI0 SCK, SOUT, SIN to the HR_C6000 | U |
-| PTE0 | out | high | HR_C6000 control, reset candidate (held high) | ? |
-| PTE1 | out | high | HR_C6000 power-down candidate: high 10 ms, then low to run | ? |
-| PTC7, PTC16, PTC17 | in | | HR_C6000 interrupts: RF receive, RF transmit, system (falling edge) | U |
-| PTC18 | in | | HR_C6000 time slot interrupt (either edge) | U |
-| PTB10, PTB11, PTB16, PTB17 | ALT2 | | SPI1 PCS0, SCK, SOUT, SIN: the HR_C6000 vocoder port (set up with DMR) | U |
-| PTA12, PTA14, PTA15, PTA16 | ALT6 | | I2S0 TXD0, RX_BCLK, RXD0, RX_FS to the HR_C6000 codec | U, ? |
-| PTB0 | out | low | speaker amplifier candidate | ? |
-| PTA17 | out | low | TX / PA enable candidate | ? |
-| PTE2, PTE3, PTC13, PTC15 | out | low | RF switch candidates (PTC13 and PTC15 switch as a pair) | ? |
-| PTC14, PTB18 | out | low | LED candidates | ? |
-| PTC5, PTC6 | out | high, low | indicator pair candidates (PTC5 active low) | ? |
-| ADC0_DP1 | analog | | battery candidate | ? |
-| ADC0_DP2, ADC0_DP3 | analog | | roles open (DP3 is a level compared with thresholds) | ? |
-| DAC0_OUT | analog | 0 | TX power drive candidate | ? |
+| PTE0 | out | high | HR_C6000 reset, low = reset; held high | S |
+| PTE1 | out | high | HR_C6000 power-down, high = powered down, low = running | S |
+| PTC7, PTC16, PTC17 | in | | HR_C6000 interrupts: RF receive, RF transmit, system (falling edge) | S |
+| PTC18 | in | | HR_C6000 time slot interrupt (falling edge) | S |
+| PTB10, PTB11, PTB16, PTB17 | ALT2 | | SPI1 PCS0, SCK, SOUT, SIN: the HR_C6000 vocoder port (set up with DMR) | S |
+| PTA12, PTA14, PTA15, PTA16 | ALT6 | | I2S0 TXD0, RX_BCLK, RXD0, RX_FS to the HR_C6000 codec | S |
+| PTB0 | out | low | speaker amplifier enable, high = on | S |
+| PTC5 | out | low | receive audio mux: high = AT1846S audio to the speaker amplifier, low = HR_C6000 audio to it | S |
+| PTC6 | out | low | microphone mux: low = microphone to the AT1846S, high = microphone to the HR_C6000 MIC_P input | S |
+| PTC13 | out | low | VHF receive pre-amp, high = on | S |
+| PTC15 | out | low | UHF receive pre-amp, high = on | S |
+| PTE3 | out | low | VHF transmit PA, high = on | S |
+| PTE2 | out | low | UHF transmit PA, high = on | S |
+| PTB18 | out | low | green LED, high = on | S |
+| PTC14 | out | low | red LED, high = on | S |
+| PTA17 | | | not used on this radio; there is no separate TX enable line | S |
+| ADC0_DP1 | analog | | battery (channel 1) | S |
+| ADC0_DP3 | analog | | microphone level for VOX (channel 3) | S |
+| ADC0_DP2 | analog | | not used | S |
+| DAC0_OUT | analog | 0 | TX PA drive, 12 bits | S |
 
 ### 3.2 Start-up order
 
@@ -129,7 +142,7 @@ clock change; every plan has a whole number of cycles per millisecond.
 | Bus | Pins | Devices | Mode | Implementation now |
 |---|---|---|---|---|
 | I2C bus A | PTE24 SCL, PTE25 SDA | AT1846S at 7-bit 0x71 (8-bit register, 16-bit value high byte first); EEPROM at 0x50 (16-bit address, 64-byte page, 5 ms page write) | 100 kHz | software |
-| I2C bus B | PTB2 SCL, PTB3 SDA | one device at 0x3D, authentication, no radio function | 100 kHz | software, idle |
+| I2C bus B | PTB2 SCL, PTB3 SDA | ALPU-MP-1413 authentication chip at 0x3D, no radio function (S) | 100 kHz | software, idle |
 | Data flash | PTE4 MOSI, PTE5 SCK, PTE6 MISO, PTA19 CS | SPI NOR | mode 0 | software |
 | LCD | PTC8..PTC12 | UC1701 / ST7567 class controller | write only, mode 3 | software |
 | HR_C6000 configuration | PTD1..PTD3, CS PTD0 | HR_C6000 U_SPI | mode 1, about 770 kHz | SPI0, chip select by GPIO |
@@ -163,10 +176,10 @@ on the bench.
 
 | Bus | Hardware option | Constraint | Tag |
 |---|---|---|---|
-| I2C bus A (PTE24, PTE25) | I2C0 on ALT5 (`GD77_I2C_A_HW`) | I2C0 is also the only controller on PTB2 / PTB3 (ALT2), so only one of the two buses can have it | U |
-| I2C bus B (PTB2, PTB3) | I2C0 on ALT2 (`GD77_I2C_B_HW`) | as above; bus B has no radio function, so bus A is the better use of I2C0 | U |
-| HR_C6000 configuration (PTD0..PTD3) | SPI0 PCS0 on PTD0 (ALT2), the chip select in hardware (`GD77_C6K_HW_CS`) | each byte but a transaction's last carries CONT, so the select stays low across header and data | U |
-| Backlight (PTC4) | FTM0 channel 3 on ALT4 (`GD77_BACKLIGHT_PWM`) | the alternate number is unverified; check it against the data sheet before turning it on | U |
+| I2C bus A (PTE24, PTE25) | I2C0 on ALT5 (`GD77_I2C_A_HW`) | I2C0 is also the only controller on PTB2 / PTB3 (ALT2), so only one of the two buses can have it. Another firmware runs both buses on I2C0 at 400 kHz, moving the mux between the two pin pairs, with the internal pull-ups and open drain | S |
+| I2C bus B (PTB2, PTB3) | I2C0 on ALT2 (`GD77_I2C_B_HW`) | as above; bus B has no radio function, so bus A is the better use of I2C0 | S |
+| HR_C6000 configuration (PTD0..PTD3) | SPI0 PCS0 on PTD0 (ALT2), the chip select in hardware (`GD77_C6K_HW_CS`) | each byte but a transaction's last carries CONT, so the select stays low across header and data. Another firmware uses PTD0 as PCS0 on ALT2 | S |
+| Backlight (PTC4) | FTM0 channel 3 on ALT4 (`GD77_BACKLIGHT_PWM`) | another firmware dims the backlight this way (section 7) | S |
 | Data flash (PTE4..PTE6, PTA19) | none | PTE4..PTE6 carry SPI1 chip selects, not its clock and data; PTA19 is XTAL0 | U |
 | LCD (PTC8..PTC12) | none | no SPI function on these pins | U |
 
@@ -184,8 +197,8 @@ On I2C bus A at 7-bit 0x71. Register 0x04 = 0x0FD0, the 26 MHz reference setting
 | GPIO | 0x1F = 0x1000: GPIO6 is the squelch output, the others Hi-Z |
 | Bandwidth | 9 page 0 and 11 page 1 registers per bandwidth (0x15, 0x32, 0x3A, 0x3F, 0x3C, 0x48, 0x62, 0x65, 0x66; page 1 0x06..0x0F, 0x12) |
 | FM / DMR mode tables | none: both modes use the same AT1846S values |
-| Reg 0x30, 12.5 kHz | idle 0x4006, receive 0x4026, transmit 0x40C6 (FM and DMR) |
-| Reg 0x30, 25 kHz | idle 0x7006, receive 0x7026, transmit 0x70C6 |
+| Reg 0x30, 12.5 kHz | idle 0x4006, receive 0x4026; transmit FM 0x4046, DMR 0x40C6 (S: another firmware's values) |
+| Reg 0x30, 25 kHz | idle 0x7006, receive 0x7026; transmit FM 0x7046 (S); DMR is always 12.5 kHz |
 | Reg 0x05 | 0x8763; 0x8543 at exactly 136.5, 147.875, 159.25, 409.5, 420.875, 432.25, 443.625, 466.375, 477.75, 489.125 and 500.5 MHz (multiples of 11.375 MHz); 0x8643 at 170.625, 504.63417 and 511.875 MHz |
 | Frequency | 0x29 / 0x2A = the frequency in 62.5 Hz units (MHz x 16000), as on the DM-1701 |
 | Tuning | 0x30 idle, 0x05, 0x29, 0x2A, then 0x30 for the new state |
@@ -195,8 +208,14 @@ rssi - 151 dBm, VHF -164 + rssi x 32 / 27 dBm (U). Squelch is the core's, on RSS
 
 ### 5.2 HR_C6000 control
 
-PTE0 and PTE1 both start high. PTE1 goes low after 10 ms and the chip runs; PTE0 stays high (U). Which of the two is
-reset and which is power-down isn't settled (?). Configuration access waits 10 ms after PTE1 goes low, then runs the
+PTE0 is the reset line (low = reset) and PTE1 the power-down line (high = powered down) (S). Power-up (S):
+
+1. PTE0 and PTE1 both high.
+2. Wait 10 ms.
+3. PTE1 low: the chip runs. PTE0 stays high.
+4. Wait 10 ms, then configuration access.
+
+Driving PTE1 high again powers the chip down, for example to save power in receive (S). After step 4 the board runs the
 power-on sequence of [modem-hrc6000.md](modem-hrc6000.md) with the 12.288 MHz clock row (section 2.2).
 
 After the shared power-on sequence the board sets (`boards/gd77/c6k_gd77.c`, all U):
@@ -219,14 +238,14 @@ The microphone input (MIC_P rather than LINEIN1) and the 0xE4 base are per board
 `mic_gain_base`).
 
 The voice port (V_SPI) is SPI1: PTB10 chip select (driven as a GPIO), PTB11 clock, PTB16 out, PTB17 in, mode 1,
-about 1.2 MHz (U). One frame is 0x03 / 0x83, address 0, 27 bytes.
+about 1.2 MHz (U). The pins are S: another firmware sets all four to ALT2, PTB10 as SPI1 PCS0 in hardware. One frame is 0x03 / 0x83, address 0, 27 bytes.
 
 ### 5.3 Interrupts
 
-PTC7 (RF receive), PTC16 (RF transmit), PTC17 (system) on the falling edge, PTC18 (time slot) on either edge (U).
+PTC7 (RF receive), PTC16 (RF transmit), PTC17 (system) and PTC18 (time slot), all on the falling edge (S).
 One PORTC handler (`boards/gd77/dmr_gd77.c`) at the RTOS syscall priority serves all four and feeds the shared slot
-engine (`hrc6000_dmr`). The time slot line interrupts on both edges, so an edge within 5 ms of the last accepted one
-is dropped: one interrupt per 30 ms slot. Configuration port transactions mask interrupts up to that level.
+engine (`hrc6000_dmr`). RadioFoundry's code takes the time slot line on both edges and drops an edge within 5 ms of the
+last accepted one, so one interrupt per 30 ms slot is kept; the falling edge alone gives the same rate. Configuration port transactions mask interrupts up to that level.
 
 ### 5.4 Transmit path
 
@@ -236,23 +255,29 @@ refuses and the transmit code isn't built. With it `tx()` still refuses unless t
 
 | Line | Role | Tag |
 |---|---|---|
-| PTA17 | TX enable | U |
-| PTE2 | UHF TX path | U |
-| PTE3 | VHF TX path | U |
-| PTC15 | UHF RX path | U |
-| PTC13 | VHF RX path | U |
-| DAC0 | power drive: 8-bit drive value x 16 | U |
+| PTE2 | UHF transmit PA, high = on | S |
+| PTE3 | VHF transmit PA, high = on | S |
+| PTC15 | UHF receive pre-amp, high = on | S |
+| PTC13 | VHF receive pre-amp, high = on | S |
+| DAC0 | PA drive, 12 bits (0 to 4095): calibration byte x 4095 / 255 (close to x 16) | S |
 
-The band split for the path lines is 188.74368 MHz (U). The other band's RX line is held low.
+There is no separate TX enable line; PTA17 is not used on this radio (S). Transmit is the AT1846S in its transmit state
+(reg 0x30), the band's PA line and the DAC0 drive.
+
+Band split (S): the VHF lines serve 127 to 178 MHz. Every other frequency, the 190 to 282 MHz range included, uses the
+UHF lines. RadioFoundry's code splits at 188.74368 MHz (U), which gives the same lines for both supported bands. The
+other band's lines are held low.
 
 ### 5.5 RF switching order
 
 | To | Steps |
 |---|---|
-| Transmit | RX paths off, tune, reg 0x30 to transmit, the band's TX path on, PTA17 high, DAC0 ramp up |
-| Receive | PTA17 low, DAC0 ramp down, TX paths off, tune, reg 0x30 to receive, the band's RX path on |
+| Transmit | both RX pre-amps off, tune, reg 0x30 idle, reg 0x30 to transmit, the band's PA line on (the other off), DAC0 to the drive |
+| Receive | DAC0 to 0, both PA lines off, the band's RX pre-amp on (the other off), reg 0x30 idle, tune, reg 0x30 to receive |
 
-DAC0 stays at 0 while receiving (U). Before the transmit order `tx()` writes the calibration's transmit values
+This order is S. Another firmware writes DAC0 in one step, without a ramp. RadioFoundry's code (as written before
+this reading) also drives PTA17, which the radio doesn't use; that line should be dropped. DAC0 stays at 0 while
+receiving (S). Before the transmit order `tx()` writes the calibration's transmit values
 (6.4): the AT1846S gains, PA driver current and deviation, and the HR_C6000 modulation amplitude, bias and offset. In
 DMR it writes them when it arms; the per-burst switching writes only the tuning registers, so they hold for every
 burst. Before the receive order `rx()` writes the receive values (6.4).
@@ -289,7 +314,9 @@ The initial stack pointer is 0x2000FEF0.
 
 | Item | Value | Tag |
 |---|---|---|
-| Part | 25-series SPI NOR, 16 to 128 Mbit (capacity code 0x15 to 0x18 in the JEDEC ID); the fitted part is not known | U |
+| Part | stock: 25Q80 class, 8 Mbit (1 MB), JEDEC device bytes 0x40 0x14 | S |
+| Other parts | 0x40 0x17 (64 Mbit), 0x40 0x18 and 0x70 0x18 (128 Mbit) are known in modified radios; 0x40 0x15 (16 Mbit) is accepted too. The manufacturer byte isn't checked | S |
+| Pins | CS PTA19, SCK PTE5, MOSI PTE4, MISO PTE6; clock idles low, MISO read before each rising edge (mode 0); MOSI is released to input between transactions | S |
 | Commands | 0x9F JEDEC ID, 0x05 status, 0x06 write enable, 0x0B fast read (one dummy byte), 0x02 page program (256 bytes), 0x20 4 KB erase, 0xD8 64 KB erase, 0xC7 chip erase | U |
 | RadioFoundry's driver | `drivers/flash/spi_nor` with `fast_read` set, through `gd77_nor_bus` (section 4) | |
 
@@ -297,6 +324,9 @@ The first megabyte holds the factory header (magic "TYT" at 0x000000) and the ra
 above the EEPROM's share at 0x07B1B0-0x08FFFF (U). RadioFoundry never erases or programs below 0x100000: `flash_gd77.c`
 refuses it whatever asks, and counts the refusals (diagnostics line 8, `nor-`). Going back to the radio's original
 firmware therefore finds all of that as it was.
+
+The stock part is 1 MB (S), smaller than the map below assumes: a stock GD-77 gets no map, and everything RadioFoundry
+may write lies above the part's end.
 
 RadioFoundry's areas follow the STM32 radios' layout ([settings-store.md](settings-store.md) 1), moved up by 1 MB
 (`boards/gd77/storage_gd77.h`):
@@ -326,8 +356,8 @@ foreign region guard, the first-boot ownership mark, record versions and CRCs ar
 | Address | 7-bit 0x50 (0xA0 / 0xA1) on I2C bus A, shared with the AT1846S | U |
 | RadioFoundry's driver | `drivers/flash/i2c_eeprom`, acknowledge polling, reads in 64-byte transactions so the AT1846S never waits long | |
 
-RadioFoundry only reads the EEPROM: the factory calibration (6.4) and, for diagnostics and a future import, the radio's own
-logical codeplug space (`gd77_logical_read`):
+RadioFoundry only reads the EEPROM: for diagnostics and a future import, the radio's own logical codeplug space. The
+factory calibration is not in the EEPROM (6.4, S) (`gd77_logical_read`):
 
 | Logical address | Stored in | Tag |
 |---|---|---|
@@ -343,14 +373,21 @@ spreads wear over 128 slots. At the bus's 100 kHz, reading even a 2-sector ring 
 
 ### 6.4 Factory calibration
 
-Two blocks in the EEPROM, one per band, 0x70 bytes each: an 8-byte header, 103 bytes of fields in table order and one
-spare byte. RadioFoundry reads both at start-up (`board_init`, before the radio is set up), twice each and compared, and
-never writes them (`boards/gd77/cal_blocks_gd77.h`, on the generic loader `drivers/cal/cal_block`).
+Two blocks in the data flash, one per band, 0x70 bytes each (0xE0 in all, UHF first): an 8-byte header, 103 bytes of
+fields in table order and one spare byte. RadioFoundry reads both at start-up (`board_init`, before the radio is set
+up), twice each and compared, and never writes them (`boards/gd77/cal_blocks_gd77.h`, on the generic loader
+`drivers/cal/cal_block`).
 
-| Block | EEPROM | Used for | Tag |
+| Block | Data flash | Used for | Tag |
 |---|---|---|---|
-| UHF | 0x7C00 | 180 MHz and up | U |
-| VHF | 0x7C70 | below 180 MHz | U |
+| UHF | 0x08F000 | 180 MHz and up | S |
+| VHF | 0x08F070 | below 180 MHz | S |
+
+Another firmware's source reads the blocks from the data flash at 0x08F000 and never from the EEPROM (S). The page
+used to give EEPROM 0x7C00 and 0x7C70; nothing supports that, and `cal_blocks_gd77.h` must be moved to the data flash.
+The address is inside the first megabyte, which RadioFoundry only reads (6.2). A GD-77's UHF block starts with the
+bytes A0 0F C0 12 A0 0F C0 12 (S): 4000 and 4800 twice, 400.0 to 480.0 MHz in 100 kHz units, which fits the header
+reading below.
 
 Header: two ranges of two 16-bit little-endian values in 100 kHz units, low then high. The range at +0 is the RX range
 and the one at +4 the TX range (I: the TX values are spread over +4's range and the squelch nodes over +0's). The
@@ -370,7 +407,7 @@ Fields (offsets from the block start), all U. "Per node" fields hold one value p
 | Id | Offset | Size | Holds | Goes to | Out of range |
 |---|---|---|---|---|---|
 | 0x40 | 0x08 | 3 | u16 LE two-point bias (at most 0x400), then an 8-bit DC offset | HR_C6000 4:0x47 = bias bits 7:0, 4:0x48 = the bits above; 4:0x04 = offset | bias above 0x400: no TX point |
-| 0x41 | 0x0B | 48 | TX drive per node, two bytes each: power flag 0 (low), then 1 (high) (I: polarity) | DAC0 = byte x 16 | - |
+| 0x41 | 0x0B | 48 | TX drive per node, two bytes each: power flag 0 (low), then 1 (high) (S) | DAC0 = byte x 4095 / 255 (S; byte x 16 is close) | - |
 | 0x42 | 0x3B | 4 | four values over the RX range | not used (?) | - |
 | 0x43 | 0x3F | 20 | 8 squelch base bytes per node on the RX range; then three (high, low) pairs for 25 kHz and three for 12.5 kHz | the pairs: AT1846S regs 0x48, 0x60, 0x3F = high << 7 \| low; the base: not applied (squelch is the core's) | a pair with high or low 0x7F or above, or high below low: 0x213F, 0x1930, 0x29D0 |
 | 0x44 | 0x53 | 2 | two squelch table bytes | not used (?) | - |
@@ -430,10 +467,54 @@ read failed, `b` blank, `r` rejected).
 
 128x64 monochrome, UC1701 / ST7567 class controller on the shared driver (`drivers/display/st7567`). Init: 0x2F
 (regulator, follower and booster on), 0x81 0x11 (electronic volume), 0xE3, 0xA2 (bias 1/9), 0xA1 (segment
-reverse), 0xC0 (common normal), 0xA4, 0xA7, 0xAF; column offset 4 (U). Whether the panel needs 0xA7 (inverse) is open
-(?); the driver's default (normal) is used. The backlight on PTC4 is on or off. A build with `GD77_BACKLIGHT_PWM`
+reverse), 0xC0 (common normal), 0xA4, 0xA7, 0xAF; column offset 4 (U). The panel doesn't need 0xA7 (inverse):
+normal video is the default (S, 7.1); the driver's default (normal) is used. The backlight on PTC4 is on or off. A build with `GD77_BACKLIGHT_PWM`
 dims it instead: FTM0 channel 3 on the pin's ALT4, edge-aligned at 1 kHz from the bus clock, the brightness setting as
 the duty cycle (U, 4.2). The pin starts as a GPIO driven low; it moves to the FTM only once the timer runs at 0 %.
+
+### 7.1 What another firmware's source shows (S)
+
+Controller and bus: UC1701 class, 128x64. CS PTC8 low = selected, held low for a whole transaction; reset PTC9 low =
+reset; A0 PTC10 low = command, high = data; clock PTC11 idles high, data set while it is low and taken on the rising
+edge; data PTC12, MSB first. All five are GPIO.
+
+Reset: all five lines high, reset low for 1 ms, reset high, wait 5 ms, then the init commands.
+
+| Order | Command | Meaning |
+|---|---|---|
+| 1 | 0xE2 | system reset |
+| 2 | 0x2F | power control: booster, regulator and follower on |
+| 3 | 0x81, contrast | electronic volume |
+| 4 | 0xA2 | bias 1/9 |
+| 5 | 0xA1 | segment direction reversed |
+| 6 | 0xC0 | common direction normal |
+| 7 | 0xA4, or 0xA7 for inverse video | all pixels on off; inverse (white on black) |
+| 8 | 0xAF | display on |
+
+- Contrast default 0x12 (18). Adjustable range 0x05 to 0x1E (5 to 30), sent as is.
+- No regulator resistor ratio command (0x20 to 0x27) is sent: the controller's value after 0xE2 applies.
+- No start line command is sent, and 0xA6 never is: normal video is the value after 0xE2.
+- Each page is written as 0xB0 + page, column 0x10 then 0x04 (column offset 4), then 128 data bytes.
+- Sleep: 0xAE, then 0xA5. Wake: 0xA4 (or 0xA7), then 0xAF.
+
+RadioFoundry's init (above) differs: it sends no 0xE2, sends 0xE3 (no operation) and sets a regulator ratio. With the
+panel blank at ratio 4 and volume 0x11 (below), the 0xE2 reset and the controller's default ratio at volume 0x12 are
+the setting another firmware drives this panel with.
+
+Backlight: PTC4 lights the panel when high; no other pin, chip output or rail is involved. Nothing must be
+re-asserted at start-up or periodically; the pin has no second function. The neighboring PTC0..PTC3 (key lines),
+PTC5 and PTC6 (audio muxes) and PTC8..PTC12 (LCD) are driven one pin at a time, never by a whole-port write. Dimming:
+
+| Item | Value |
+|---|---|
+| Pin mux | PTC4 ALT4, FTM0 channel 3 |
+| Polarity | high-true: a larger duty is brighter |
+| Mode | center-aligned PWM, prescaler 1, from the bus clock |
+| Frequency | 25 kHz, set once from the bus clock at start; it scales with the bus clock when the core clock changes (about 10 kHz at the slower receive clock) |
+| Duty | the brightness in percent, 0 to 100; starts at 0 % |
+| Change | output off (no edge or level selected), new duty, FTM software trigger to load it, output back on high-true |
+
+FTM0 serves only the backlight.
 
 Bring-up: a build with `GD77_DEFS="-DGD77_LCD_SWEEP=1"` turns every pixel on (0xA5) at start and steps through
 regulator ratios 2 and 3, each at electronic volume 0x18, 0x24, 0x30 and 0x3C, 3 s a step, the backlight off for 0.3 s
@@ -446,14 +527,27 @@ The driver uses ratio 3, volume 0x30.
 ## 8. Audio path
 
 The HR_C6000's codec handles the speaker and the microphone, as on the DM-1701. For FM receive the chip passes audio
-through (`hrc6000_fm_audio`) and PTB0 switches the speaker amplifier (?). For PCM (beeps, DMR voice) the board sets
+through (`hrc6000_fm_audio`) and PTB0 switches the speaker amplifier (S: high = on). For PCM (beeps, DMR voice) the board sets
 0xE2 bit 1 (DAC to the line out) and 0xE0 bit 3 (LINEOUT2), and in DMR keeps 0x22 bits 1 and 2 set (U). The
 microphone is on MIC_P (U, section 5.2).
+
+Two muxes route the analog audio (S):
+
+| Line | Low | High |
+|---|---|---|
+| PTC5, receive audio | HR_C6000 audio to the speaker amplifier (DMR, idle) | AT1846S audio to the speaker amplifier (FM receive) |
+| PTC6, microphone | microphone to the AT1846S microphone input (FM transmit) | microphone to the HR_C6000 MIC_P input (DMR) |
+
+Both start low. Another firmware sends FM receive audio straight from the AT1846S to the amplifier (PTC5 high) and FM
+transmit audio from the microphone to the AT1846S (PTC6 low). RadioFoundry's path through the HR_C6000 for FM (above)
+needs PTC5 low and PTC6 high.
 
 Digital audio runs over I2S0 with the HR_C6000 as master (U): a 512 kHz bit clock, an 8 kHz frame sync one bit early,
 two 32-bit words a frame, MSB first, the 16-bit sample in the low half of each word. The K22F's receiver takes the
 clocks and the transmitter runs synchronous to it. DMA channel 0 (DMAMUX source 12) drains the receiver and channel 1
-(source 13) fills the transmitter (`platform/k22f/i2s.c`). An alternative I2S pin set is on PTC1, PTC5..PTC7 (?).
+(source 13) fills the transmitter (`platform/k22f/i2s.c`). I2S0 is on PTA12, PTA14, PTA15 and PTA16, all ALT6 (S): PTA16
+frame sync, PTA14 bit clock, PTA12 and PTA15 data. The alternative pin set on PTC1, PTC5..PTC7 is not used; PTC5 and
+PTC6 are the audio muxes and PTC7 an HR_C6000 interrupt.
 
 Each ring is 320 halfwords (160 frames, 20 ms) with an interrupt at half and full. Receive keeps slot 0; transmit
 writes the mono sample into both slots (`boards/gd77/pcm_gd77.c`). Two halves make one 160-sample block, handed to
@@ -469,31 +563,39 @@ The matrix reads as 4 driven lines (PTC0..PTC3) by 5 read lines (PTB19..PTB23).
 
 | Driven | PTB19 | PTB20 | PTB21 | PTB22 | PTB23 |
 |---|---|---|---|---|---|
-| PTC0 | 1 | 2 | 3 | nav A | nav E |
-| PTC1 | 4 | 5 | 6 | nav B | nav F |
-| PTC2 | 7 | 8 | 9 | nav C | |
-| PTC3 | * | 0 | # | nav D | |
+| PTC0 | 1 | 2 | 3 | green (nav A) | right (nav E) |
+| PTC1 | 4 | 5 | 6 | up (nav B) | left (nav F) |
+| PTC2 | 7 | 8 | 9 | down (nav C) | |
+| PTC3 | * | 0 | # | red (nav D) | |
 
-The digit positions follow the keypad layout (U). The six navigation keys (green, red, up, down and the two
-left / right keys) haven't been matched to their positions (?), so the board's key map is provisional: A select, B
-back, C up, D down, E left, F right (`boards/gd77/keymap_gd77.h`, the only file that changes when a radio shows
-otherwise). The scan drives one line low at a time, waits 5 µs and reads the rows; a change
+Every position is S. The read lines have internal pull-ups; the driven lines are inputs without a pull at rest, and
+each is made an output and driven low in turn. The board's key map (`boards/gd77/keymap_gd77.h`) was provisional: A
+select, B back, C up, D down, E left, F right. Against this table B, D and F are wrong: B is up, D is red (back), F is
+left, so the map needs B up, C down, D back, E right, F left. The scan drives one line low at a time, waits 5 µs and reads the rows; a change
 counts after two equal scans 10 ms apart. The diagnostics page shows the raw bits (`keys`): bit = column x 5 + row,
 direct keys at bits 20 to 23.
 
 | Direct key | Pin | Provisional role | Tag |
 |---|---|---|---|
-| Side key 1 | PTB1 | monitor | ? |
-| Side key 2 | PTB9 | talk target; held: scan | ? |
-| Top key | PTA2 | power level; held: emergency where it is built, else speak status | ? |
-| PTT | PTA1 | PTT | ? |
+| Side key 1 | PTB1 | monitor | S |
+| Side key 2 | PTB9 | talk target; held: scan | S |
+| Orange top key | PTA2 | power level; held: emergency where it is built, else speak status | S |
+| PTT | PTA1 | PTT | S |
+
+All four read low when pressed (S). The pins and levels are S; the roles are RadioFoundry's choice. Another firmware
+sets no pull on these pins and changes only their mux, so their pulls are the PCR's reset values (I: on the K22F,
+PTA1 and PTA2 start as debug pins with pull-ups) or external.
 
 ### 9.2 Power, battery, LEDs
 
 PTE26 holds power. The power knob switch on PTA13 reads low while on; three high polls in a row start the shutdown
-(U). The battery reading takes ADC0_DP1 (channel 1) with a provisional 3:1 divider and a 3.3 V reference (?), so the
-board sets no low-battery thresholds yet. The LEDs are the PTC14 / PTB18 pair (?), red on PTB18 in the code. The
-power-off sequence is in 15.3.
+(U; S: another firmware reads high as off). The battery reading takes ADC0_DP1 (channel 1) (S). Another firmware
+scales it as 416 counts per volt of battery, single-ended at the ADC's default resolution (S); at 12 bits and a 3.3 V
+reference that is a divider close to 3:1 (I). The board sets no low-battery thresholds yet. ADC0_DP3 (channel 3) is the
+microphone level used for VOX, and channel 26 the internal temperature sensor (S); DP2 is not used.
+
+LEDs (S): green on PTB18, red on PTC14, both high = on, both off at start. RadioFoundry's code had red on PTB18 and
+must swap them. The power-off sequence is in 15.3.
 
 ## 10. Update path and image packaging
 
@@ -516,30 +618,32 @@ Each needs a radio on the bench.
 
 | Item | Readings | How to settle it |
 |---|---|---|
-| PTA13 | power knob switch, or an HR_C6000 interrupt | read it on the diagnostics page while turning the knob |
-| I2S0 pins | PTA12 / PTA14..PTA16, or PTC1 / PTC5..PTC7 | probe the bit clock |
-| Reference clock | 12.288 MHz external clock on EXTAL0 (section 2.2) | measure EXTAL0; the `clk` diagnostics line shows `pll` once the PLL locks |
-| LED pins | PTC14 / PTB18, or the PTC5 / PTC6 pair | drive each and look |
-| PTT, side keys, top key | PTA1, PTB1, PTB9, PTA2 as in 9.1 | the `keys` diagnostics line |
-| Navigation keys | positions nav A..F | the `keys` diagnostics line |
-| PTE0 / PTE1 | which is reset, which is power-down | the HR_C6000 answering (`c6000 ok`) with each order |
+| PTA13 | power knob switch, low = on (R); another firmware agrees (S) | settled |
+| I2S0 pins | S: PTA12, PTA14..PTA16 on ALT6; the PTC set is not used (8) | probe the bit clock to confirm |
+| Reference clock | 12.288 MHz external clock on EXTAL0 (section 2.2); another firmware also uses 12.288 MHz but starts OSC0 in oscillator mode (2.2) | measure EXTAL0; the `clk` diagnostics line shows `pll` once the PLL locks |
+| LED pins | S: green PTB18, red PTC14, high = on; PTC5 / PTC6 are audio muxes (8, 9.2) | drive each and look |
+| PTT, side keys, top key | S: PTA1, PTB1, PTB9, PTA2, low = pressed (9.1) | the `keys` diagnostics line |
+| Navigation keys | S: green, up, down, red, right, left at nav A..F (9.1); the key map needs changing | the `keys` diagnostics line |
+| PTE0 / PTE1 | S: PTE0 reset, PTE1 power-down (5.2) | the HR_C6000 answering (`c6000 ok`) |
 | K22F package | 100-pin class, suffix unknown | read the part marking |
-| Battery divider | channel and scale | measure the pack against the raw reading (`bat raw`) |
-| Data flash chip select | PTA19 released to a pull-up | the `nor` diagnostics line shows a JEDEC ID |
-| Transmit path | PTA17, RF switches, DAC0 as in 5.4 and 5.5 | with the radio on a dummy load, after the receive path works |
-| Microphone input | MIC_P (0xE0 bit 1) or LINEIN1 | speak into the microphone with the `pcm` line running; compare levels |
-| Voice port | SPI1 on PTB10, PTB11, PTB16, PTB17 | the `vp` count on the diagnostics page stays 0 during DMR receive |
-| Time slot edges | both edges of PTC18 | the `ts` counts: one accepted per 30 ms, the other edge dropped |
-| Bus pin mux (4.2) | the hardware options listed | check against the K22F data sheet's pin mux table, then try one |
-| Backlight PWM (4.2, 7) | FTM0 channel 3 on PTC4 ALT4, or another timer | the data sheet's pin mux table, then `GD77_BACKLIGHT_PWM=1` |
+| Battery divider | S: channel 1, 416 counts per volt (9.2) | measure the pack against the raw reading (`bat raw`) |
+| Data flash chip select | S: PTA19, driven low to select, driven high and released to deselect | the `nor` diagnostics line shows a JEDEC ID |
+| Transmit path | S: no TX enable line (PTA17 unused); PA lines PTE2 / PTE3, RX pre-amps PTC15 / PTC13, DAC0 as in 5.4 and 5.5 | with the radio on a dummy load, after the receive path works |
+| Microphone input | MIC_P (0xE0 bit 1) or LINEIN1; S: PTC6 high routes the microphone to MIC_P (8) | speak into the microphone with the `pcm` line running; compare levels |
+| Voice port | SPI1 on PTB10, PTB11, PTB16, PTB17 (S: pins and ALT2) | the `vp` count on the diagnostics page stays 0 during DMR receive |
+| Time slot edges | S: PTC18 interrupts on the falling edge only (5.3) | the `ts` counts: one per 30 ms |
+| Bus pin mux (4.2) | S: I2C0 on PTE24 / PTE25 ALT5 and PTB2 / PTB3 ALT2, SPI0 PCS0 on PTD0, FTM0 channel 3 on PTC4 ALT4 | try one |
+| Backlight PWM (4.2, 7) | S: FTM0 channel 3 on PTC4 ALT4, high-true (7.1) | `GD77_BACKLIGHT_PWM=1` |
+| Speaker amplifier, audio muxes | S: PTB0 high = on; PTC5 and PTC6 as in 8 | a beep and FM receive with each setting |
+| Display init | S: 0xE2 first, no regulator ratio, contrast 0x05-0x1E (7.1) | try that init on the blank panel |
 | HSRUN target (2.2) | 95.232 MHz in HSRUN | `GD77_CLOCK_TARGET=1`: `board.clk.hsrun=1` and the core clock in the board view (14) |
 | USB clock (13) | IRC48M with clock recovery | enumeration, then `board.usb.trim_error=0` |
 | Crash record (15.4) | kept across a reset in SRAM_U | a test crash (`rfoundry_debug.py crash test`) and the record shown after the restart |
-| Data flash size | 16 to 128 Mbit; RadioFoundry needs 2 MB for its areas (6.2) | the `nor` diagnostics line's JEDEC ID |
+| Data flash size | S: stock 8 Mbit (1 MB, ID 0x40 0x14); RadioFoundry needs 2 MB for its areas (6.2), so a stock radio gets no map | the `nor` diagnostics line's JEDEC ID; decide where a 1 MB radio keeps its settings |
 | EEPROM | 24C512 class at 0x50 | the `eep` diagnostics line |
-| Calibration blocks | 0x7C00 / 0x7C70 hold valid blocks on a factory radio | the `cal` diagnostics line shows `oo` |
+| Calibration blocks | S: data flash 0x08F000 (UHF) and 0x08F070 (VHF), not EEPROM 0x7C00 / 0x7C70 (6.4) | move the loader, then the `cal` diagnostics line shows `oo` |
 | Calibration fields | the field table in 6.4: power flag 0 = low, sub-index 0 = 25 kHz, +4 = TX range, +0 = RX range; ids 0x31, 0x42, 0x44 and byte 2 of 0x51 unused | with a factory block loaded, compare the AT1846S and HR_C6000 registers and DAC0 with the table at each power level and bandwidth, then measure power and deviation on a dummy load |
-| Calibration values | real value ranges; whether the RX range always equals the TX range | read the blocks of several factory radios (EEPROM 0x7C00-0x7CDF) |
+| Calibration values | real value ranges; whether the RX range always equals the TX range | read the blocks of several factory radios (data flash 0x08F000-0x08F0DF) |
 
 ## 12. Bring-up status
 
