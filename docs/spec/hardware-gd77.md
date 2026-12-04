@@ -707,7 +707,10 @@ FM is the AT1846S's alone (R and S, 5.5.1): receive audio goes from the AT1846S 
 while FM plays), the microphone straight into the AT1846S for FM transmit (PTC6 low), and the HR_C6000 stays as DMR left
 it, out of both paths; its own FM modes put its modulator on the reference (MOD1), which warbled the receiver and made
 FM transmit quiet and noisy once 4:0x01 bit 7 was right. The AT1846S takes its FM register set at the mode change
-(`rf_gd77.c` `fm_steps`, `dmr_steps`). The HR_C6000's codec still plays the PCM (beeps, digital voice), and PTB0
+(`rf_gd77.c` `fm_steps`); DMR and the air modes take the driver's 4FSK set (audio filters off, 0x58 = 0x9CDD; the AGC
+target without overload, 0x32 = 0x4490; the receive level 0x44 = 0x07EF). On a radio (R, 2026-12-04, a P25 control
+channel at 470.0375 MHz) the init values left in DMR (filters on, 0x32 = 0x4495) decoded none of the control channel's
+blocks; the driver's set decoded 681 of 687 and named the system. The HR_C6000's codec still plays the PCM (beeps, digital voice), and PTB0
 switches the speaker amplifier (S: high = on). For PCM (beeps, DMR voice) the board sets
 0xE2 bit 1 (DAC to the line out) and 0xE0 bit 3 (LINEOUT2), and in DMR keeps 0x22 bits 1 and 2 set (U). The
 microphone is on MIC_P (U, section 5.2).

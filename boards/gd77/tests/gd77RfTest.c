@@ -119,7 +119,7 @@ static void test_at1846s_profile(void)
 	CHECK(at1846s_set_mode(&dev, AT1846S_MODE_FM));
 	CHECK(rf_last(0, 0x40) == 0x0030 && rf_last(0, 0x58) == 0xBC05 && rf_last(0, 0x3A) == 0x40CB);
 	CHECK(at1846s_set_mode(&dev, AT1846S_MODE_DMR));
-	CHECK(rf_last(0, 0x40) == 0x0031 && rf_last(0, 0x33) == 0x45F5 && rf_last(0, 0x3A) == 0x40C3);
+	CHECK(rf_last(0, 0x40) == 0x0031 && rf_last(0, 0x58) == 0x9CDD && rf_last(0, 0x32) == 0x4490);	// the driver's 4FSK set
 	int before = rf_n;
 	CHECK(at1846s_set_mode(&dev, AT1846S_MODE_DMR));	// unchanged mode: nothing written
 	CHECK(rf_n == before);

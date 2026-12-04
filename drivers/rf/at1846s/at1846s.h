@@ -83,9 +83,9 @@ typedef struct {
 	uint16_t ctrl[AT1846S_STATE_COUNT][2];	// reg 0x30 per at1846s_state_t, 12.5 / 25 kHz
 	bool no_mode_tables;		// set_mode writes nothing: the init and bandwidth values serve FM and DMR
 	uint16_t (*reg05)(uint32_t hz);	// reg 0x05 for a frequency; NULL: 0x8763
-	// The radio's own FM and DMR register sets for set_mode, in place of the driver's (both or neither; no_mode_tables
-	// clear). A board whose FM is the AT1846S's own modulation and demodulation needs other values than one that runs
-	// FM through a modem chip
+	// The radio's own FM or DMR register set for set_mode, each in place of the driver's where given (NULL: the
+	// driver's; no_mode_tables clear). A board whose FM is the AT1846S's own modulation and demodulation needs other FM
+	// values than one that runs FM through a modem chip
 	const at1846s_step_t *fm;
 	uint8_t fm_len;
 	const at1846s_step_t *dmr;

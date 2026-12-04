@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 // GD-77 RF data and pure rules (rf_gd77.h, docs/spec/hardware-gd77.md 5.1, 5.4). Unverified on a radio.
+#include <stddef.h>
 #include "rf_gd77.h"
 
 // --- AT1846S (hardware-gd77.md 5.1) ---
@@ -72,13 +73,6 @@ static const at1846s_step_t fm_steps[] = {
 	{ 0x33, 0x44A5, 0 }, { 0x41, 0x4431, 0 }, { 0x42, 0x10F0, 0 }, { 0x43, 0x00A9, 0 }, { 0x58, 0xBC05, 0 },
 	{ 0x44, 0x06FF, 0 }, { 0x3A, 0x40CB, 0 }, { 0x40, 0x0030, 0 },
 };
-// DMR and the air modes: the init values FM replaces, with the low-frequency baseband for 4FSK (0x40 bit 0) and the
-// 12.5 kHz bandwidth row's 0x3A
-static const at1846s_step_t dmr_steps[] = {
-	{ 0x33, 0x45F5, 0 }, { 0x41, 0x470F, 0 }, { 0x42, 0x1036, 0 }, { 0x43, 0x00BB, 0 }, { 0x58, 0xBCCD, 0 },
-	{ 0x44, 0x06FF, 0 }, { 0x3A, 0x40C3, 0 }, { 0x40, 0x0031, 0 },
-};
-
 // Exact frequencies (10 Hz units) that take another reg 0x05 value: multiples of 11.375 MHz
 static const uint32_t reg05_8543[] = {
 	13650000, 14787500, 15925000, 40950000, 42087500, 43225000, 44362500, 46637500, 47775000, 48912500, 50050000,
@@ -124,8 +118,9 @@ const at1846s_profile_t gd77_at1846s = {
 	.reg05 = gd77_at1846s_reg05,
 	.fm = fm_steps,
 	.fm_len = sizeof(fm_steps) / sizeof(fm_steps[0]),
-	.dmr = dmr_steps,
-	.dmr_len = sizeof(dmr_steps) / sizeof(dmr_steps[0]),
+	// DMR and the air modes: the driver's 4FSK set (audio filters off, the AGC target without overload). The init values
+	// left in DMR (filters on, 0x32 bits 2:0 = 5) decoded 0 of a P25 control channel's blocks on a radio; this set 99 %
+	.dmr = NULL,
 };
 
 // --- RF path lines (hardware-gd77.md 5.4, 5.5): no TX enable line on this radio, PTA17 isn't used ---
