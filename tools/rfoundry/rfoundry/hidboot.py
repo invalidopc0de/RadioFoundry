@@ -85,7 +85,7 @@ def present():
 
 TAG_ACK = 4	# the bytes of the tag the loader sends back
 # A data block's address field: 4 bytes, big endian, whatever the file's address width nibble says (3 in the files
-# files). On a radio a 3-byte address is refused with 0x03 and the loader stops answering until restarted; 4 bytes
+# seen). On a radio a 3-byte address is refused with 0x03 and the loader stops answering until restarted; 4 bytes
 # are acknowledged. With the 2-byte length and 32 data bytes a block fills a report exactly
 ADDR_BYTES = 4
 
