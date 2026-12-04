@@ -689,6 +689,26 @@ void gd77_radio_diag(gd77_radio_diag_t *d)
 	d->tx_build = CONFIG_GD77_TX != 0;
 }
 
+// The debug link's CHIP_REG (board.chip_reg, hardware-gd77.md 14): chip 0 is the AT1846S, page 0, registers 0x00-0x7E
+// (0x7F selects the page, which the driver owns); chip 1 is the HR_C6000, pages 1 and 4 (2 and 3 are FIFOs a read
+// would drain). Straight on the bus: a write goes into the AT1846S driver's cache, so its next set-up overwrites it
+bool gd77_chip_reg(uint8_t chip, uint8_t page, uint8_t reg, uint32_t *val, bool write)
+{
+	if (chip == 0 && page == 0 && reg < 0x7Fu && (!write || *val <= 0xFFFFu)) {
+		uint16_t v = (uint16_t)*val;
+		bool ok = (!write || at1846s_write_force(&r.rf, 0, reg, v)) && at1846s_read(&r.rf, 0, reg, &v);
+		*val = v;
+		return ok;
+	}
+	if (chip == 1 && (page == HRC_PAGE_AUX || page == HRC_PAGE_SYS) && (!write || *val <= 0xFFu)) {
+		uint8_t v = (uint8_t)*val;
+		bool ok = (!write || hrc_write(&r.modem, page, reg, v)) && hrc_read(&r.modem, page, reg, &v);
+		*val = v;
+		return ok;
+	}
+	return false;
+}
+
 const hal_radio_t gd77_radio = {
 	.init = init,
 	.set_mode = set_mode,

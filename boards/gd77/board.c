@@ -42,6 +42,7 @@ const board_t board = {
 	.radio = &gd77_radio,
 	.power = &gd77_power,
 	.flash = &gd77_flash,
+	.chip_reg = gd77_chip_reg,
 #if CONFIG_BEEP || CONFIG_DMR
 	.audio = &gd77_audio,
 #endif

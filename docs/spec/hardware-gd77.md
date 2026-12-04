@@ -710,6 +710,10 @@ session on a radio needs, read without side effects. `boards/gd77/hil/test_gd77.
 | `board.usb.trim_error` | the clock recovery ran out of trim range |
 | `board.backlight.pwm` | the backlight runs on the FTM channel |
 
+Chip registers (`rfoundry_debug.py reg CHIP REG [VALUE]`, [debuglink.md](debuglink.md) 3.24, `board.chip_reg`): chip 0
+is the AT1846S, page 0, registers 0x00-0x7E; chip 1 is the HR_C6000, pages 1 and 4. A write goes straight to the chip
+and the driver's next set-up overwrites it.
+
 ## 15. System
 
 ### 15.1 Flash self-programming

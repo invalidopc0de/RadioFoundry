@@ -96,6 +96,8 @@ typedef struct {
 	uint32_t tx_refused;	// tx() calls refused (not built, band, no calibration)
 } gd77_radio_diag_t;
 void gd77_radio_diag(gd77_radio_diag_t *d);
+// board.chip_reg for the debug link: chip 0 the AT1846S (page 0), chip 1 the HR_C6000 (pages 1 and 4)
+bool gd77_chip_reg(uint8_t chip, uint8_t page, uint8_t reg, uint32_t *val, bool write);
 
 // --- Diagnostics (diag_gd77.c) ---
 bool gd77_diag_line(uint8_t i, char *buf, uint8_t len);
