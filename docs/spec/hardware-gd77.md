@@ -439,8 +439,9 @@ Bring-up: a build with `GD77_DEFS="-DGD77_LCD_SWEEP=1"` turns every pixel on (0x
 regulator ratios 2 and 3, each at electronic volume 0x18, 0x24, 0x30 and 0x3C, 3 s a step, the backlight off for 0.3 s
 before each; the debug log names the steps. On a radio (2026-12-03): with regulator ratio 4 and volume 0x11 the
 firmware ran, its frame buffer held the right screen and the backlight lit, but the panel stayed blank. A first sweep
-of all 8 ratios at volume 0x30 and 0x10 darkened the panel at one step only, ratio 2 (or 3: the count was by eye) at
-0x30, nothing at 0x10; the driver now uses ratio 2, volume 0x30 (U).
+of all 8 ratios at volume 0x30 and 0x10 darkened the panel at one step only, ratio 3 at 0x30, nothing at 0x10. The
+second sweep: ratio 2 faint at 0x3C only, ratio 3 dark at 0x30 and 0x3C; the screen at ratio 2, 0x30 was very faint.
+The driver uses ratio 3, volume 0x30.
 
 ## 8. Audio path
 

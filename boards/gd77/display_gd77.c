@@ -53,14 +53,15 @@ static const st7567_bus_t bus = {
 };
 
 // Column offset 4 (132-column RAM, 128 visible) with the segment order reversed and the common order normal; bias 1/9.
-// Regulator ratio 2 and electronic volume 0x30: the one setting of the first drive sweep that darkened the panel on a
-// radio (ratio 4, volume 0x11 left it blank; hardware-gd77.md 7). The orientation is still unverified
+// Regulator ratio 3 and electronic volume 0x30: dark at every pixel on in both drive sweeps on a radio, where ratio 2
+// was faint even at 0x3C and ratio 4, volume 0x11 left the panel blank (hardware-gd77.md 7). Of ratio 3's two dark
+// volumes the lower, for a clear background. The orientation is still unverified
 static const st7567_t panel = {
 	.bus = &bus,
 	.col_offset = 4,
 	.seg_reverse = true,
 	.com_reverse = false,
-	.regulator = 2,
+	.regulator = 3,
 	.contrast = 0x30,
 	.bias = 0,
 };
