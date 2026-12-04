@@ -89,7 +89,7 @@ clock change; every plan has a whole number of cycles per millisecond.
 | PTC10 | out | high | LCD A0: low = command, high = data | U |
 | PTC11 | out | high | LCD clock, data taken on the rising edge | U |
 | PTC12 | out | high | LCD data, MSB first | U |
-| PTC4 | out | low | LCD backlight, high = on | U |
+| PTC4 | out | low | LCD backlight, high = on (toggled from the debug link with the light watched, 2026-12-03) | R |
 | PTC0..PTC3 | in, pull-up | | key matrix columns, driven low one at a time while scanned | U |
 | PTB19..PTB23 | in, pull-up | | key matrix rows, low = key closed | U |
 | PTB9, PTB1 | in, pull-up | | side keys, low = pressed (the pair held at power-on enters update mode) | U, ? |
