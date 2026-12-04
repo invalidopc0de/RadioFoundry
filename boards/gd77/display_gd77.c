@@ -52,16 +52,16 @@ static const st7567_bus_t bus = {
 	.delay_ms = hal_delay_ms,
 };
 
-// Column offset 4 (132-column RAM, 128 visible) with the segment order reversed and the common order normal; bias 1/9,
-// electronic volume 0x11. Unverified on a radio: the orientation and contrast are the first things to check
-// (hardware-gd77.md 7). The regulator ratio isn't known; 4 is a starting value
+// Column offset 4 (132-column RAM, 128 visible) with the segment order reversed and the common order normal; bias 1/9.
+// Regulator ratio 2 and electronic volume 0x30: the one setting of the first drive sweep that darkened the panel on a
+// radio (ratio 4, volume 0x11 left it blank; hardware-gd77.md 7). The orientation is still unverified
 static const st7567_t panel = {
 	.bus = &bus,
 	.col_offset = 4,
 	.seg_reverse = true,
 	.com_reverse = false,
-	.regulator = 4,
-	.contrast = 0x11,
+	.regulator = 2,
+	.contrast = 0x30,
 	.bias = 0,
 };
 
@@ -84,16 +84,16 @@ bool gd77_backlight_pwm(void)
 }
 
 #if GD77_LCD_SWEEP
-// Bring-up (hardware-gd77.md 7): every pixel on (0xA5, whatever the display RAM holds) at each regulator ratio, at
-// contrast 0x30 and then 0x10, 3 s a step. The backlight goes off for 0.3 s before each step, so the steps can be
-// counted on the radio, and the debug log names each. A panel that never darkens points at the bus pins or the reset
+// Bring-up (hardware-gd77.md 7): every pixel on (0xA5, whatever the display RAM holds) at regulator ratios 2 and 3, the
+// two either side of the first sweep's hit, each at four contrasts, 3 s a step. The backlight goes off for 0.3 s before
+// each step, so the steps can be counted on the radio, and the debug log names each
 static void sweep(void)
 {
-	static const uint8_t contrast[] = { 0x30, 0x10 };
+	static const uint8_t contrast[] = { 0x18, 0x24, 0x30, 0x3C };
 	uint8_t n = 0;
 
-	for (uint8_t c = 0; c < sizeof contrast; c++) {
-		for (uint8_t r = 0; r < 8; r++) {
+	for (uint8_t r = 2; r <= 3; r++) {
+		for (uint8_t c = 0; c < sizeof contrast; c++) {
 			k22f_pin_write(PIN_BACKLIGHT, false);
 			hal_delay_ms(300);
 			k22f_pin_write(PIN_BACKLIGHT, true);

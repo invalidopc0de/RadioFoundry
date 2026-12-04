@@ -435,10 +435,12 @@ reverse), 0xC0 (common normal), 0xA4, 0xA7, 0xAF; column offset 4 (U). Whether t
 dims it instead: FTM0 channel 3 on the pin's ALT4, edge-aligned at 1 kHz from the bus clock, the brightness setting as
 the duty cycle (U, 4.2). The pin starts as a GPIO driven low; it moves to the FTM only once the timer runs at 0 %.
 
-Bring-up: a build with `GD77_DEFS="-DGD77_LCD_SWEEP=1"` turns every pixel on (0xA5) at start and steps through the 8
-regulator ratios at contrast 0x30, then again at 0x10, 3 s a step, the backlight off for 0.3 s before each; the debug
-log names the steps. First run on a radio (2026-12-03): the firmware ran and its frame buffer held the right screen, the
-backlight lit, the panel stayed blank with the values above.
+Bring-up: a build with `GD77_DEFS="-DGD77_LCD_SWEEP=1"` turns every pixel on (0xA5) at start and steps through
+regulator ratios 2 and 3, each at electronic volume 0x18, 0x24, 0x30 and 0x3C, 3 s a step, the backlight off for 0.3 s
+before each; the debug log names the steps. On a radio (2026-12-03): with regulator ratio 4 and volume 0x11 the
+firmware ran, its frame buffer held the right screen and the backlight lit, but the panel stayed blank. A first sweep
+of all 8 ratios at volume 0x30 and 0x10 darkened the panel at one step only, ratio 2 (or 3: the count was by eye) at
+0x30, nothing at 0x10; the driver now uses ratio 2, volume 0x30 (U).
 
 ## 8. Audio path
 
