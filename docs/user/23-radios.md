@@ -718,7 +718,7 @@ with these values. The update path has not run on a radio yet.
 ### GD-77 keys
 
 The keys follow the DM-1801 Pro's roles: the green key is **OK**, the red key is **Back**, and the arrows move the
-focus. Which matrix position is which key is still to be checked on a radio, so a key may do another key's job.
+focus. The key positions come from the radio's wiring as documented, not yet confirmed key by key on a radio.
 
 ### What the GD-77 lacks today
 

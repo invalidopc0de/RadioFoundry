@@ -20,13 +20,13 @@
 #define GD77_TOP_LONG	ACT_USER_3
 #endif
 
-// Matrix position -> physical key (provisional): A green, B red, C up, D down, E and F the left / right pair
+// Matrix position -> physical key (hardware-gd77.md 9.1, S): A green, B up, C down, D red, E right, F left
 #define GD77_KEY_GREEN	KEY_NAV_A
-#define GD77_KEY_RED	KEY_NAV_B
-#define GD77_KEY_UP	KEY_NAV_C
-#define GD77_KEY_DOWN	KEY_NAV_D
-#define GD77_KEY_LEFT	KEY_NAV_E
-#define GD77_KEY_RIGHT	KEY_NAV_F
+#define GD77_KEY_UP	KEY_NAV_B
+#define GD77_KEY_DOWN	KEY_NAV_C
+#define GD77_KEY_RED	KEY_NAV_D
+#define GD77_KEY_RIGHT	KEY_NAV_E
+#define GD77_KEY_LEFT	KEY_NAV_F
 
 __attribute__((unused)) static const keymap_entry_t gd77_keymap[] = {
 	{ GD77_KEY_GREEN, ACT_SELECT, ACT_SELECT, false, false, 0 },

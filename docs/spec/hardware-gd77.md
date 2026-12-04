@@ -569,9 +569,8 @@ The matrix reads as 4 driven lines (PTC0..PTC3) by 5 read lines (PTB19..PTB23).
 | PTC3 | * | 0 | # | red (nav D) | |
 
 Every position is S. The read lines have internal pull-ups; the driven lines are inputs without a pull at rest, and
-each is made an output and driven low in turn. The board's key map (`boards/gd77/keymap_gd77.h`) was provisional: A
-select, B back, C up, D down, E left, F right. Against this table B, D and F are wrong: B is up, D is red (back), F is
-left, so the map needs B up, C down, D back, E right, F left. The scan drives one line low at a time, waits 5 µs and reads the rows; a change
+each is made an output and driven low in turn. The board's key map (`boards/gd77/keymap_gd77.h`) follows this table:
+A select, B up, C down, D back, E right, F left. The scan drives one line low at a time, waits 5 µs and reads the rows; a change
 counts after two equal scans 10 ms apart. The diagnostics page shows the raw bits (`keys`): bit = column x 5 + row,
 direct keys at bits 20 to 23.
 
