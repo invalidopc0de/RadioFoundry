@@ -136,7 +136,8 @@ static void test_at1846s_profile(void)
 
 	// Reg 0x30 per state
 	CHECK(at1846s_set_state(&dev, AT1846S_STATE_RX) && rf_last(0, 0x30) == 0x4026);
-	CHECK(at1846s_set_state(&dev, AT1846S_STATE_FM_TX) && rf_last(0, 0x30) == 0x40C6);
+	CHECK(at1846s_set_state(&dev, AT1846S_STATE_FM_TX) && rf_last(0, 0x30) == 0x4046);	// FM: tx_on alone
+	CHECK(at1846s_ctrl_value(&dev, AT1846S_BW_25K, AT1846S_STATE_FM_TX) == 0x7046);
 	CHECK(at1846s_ctrl_value(&dev, AT1846S_BW_25K, AT1846S_STATE_RX) == 0x7026);
 	CHECK(at1846s_ctrl_value(&dev, AT1846S_BW_12K5, AT1846S_STATE_DMR_TX) == 0x40C6);
 	CHECK(at1846s_reg05_value(&dev, 170625000) == 0x8643);
@@ -171,20 +172,19 @@ static void test_sequences(void)
 {
 	const uint8_t *t = gd77_rf_tx_seq, *r = gd77_rf_rx_seq;
 	int nt = (int)sizeof(gd77_rf_tx_seq), nr = (int)sizeof(gd77_rf_rx_seq);
-	// Transmit: the receiver path is off before anything else; the chip is tuned and transmitting before the TX path
-	// and TX enable; the drive comes up last
+	// Transmit: the receiver path is off before anything else; the chip is tuned and transmitting before the PA line;
+	// the drive comes up last
 	CHECK(pos(t, nt, GD77_RF_RX_PATH_OFF) == 0);
 	CHECK(pos(t, nt, GD77_RF_TUNE) < pos(t, nt, GD77_RF_CHIP_TX));
 	CHECK(pos(t, nt, GD77_RF_CHIP_TX) < pos(t, nt, GD77_RF_TX_PATH_ON));
-	CHECK(pos(t, nt, GD77_RF_TX_PATH_ON) < pos(t, nt, GD77_RF_TX_EN_ON));
 	CHECK(pos(t, nt, GD77_RF_RAMP_UP) == nt - 1);
-	// Receive: TX enable off and the drive down before the path changes; the receiver path on after the chip receives
-	CHECK(pos(r, nr, GD77_RF_TX_EN_OFF) == 0);
+	// Receive: the drive down first, before the path changes; the receiver path on after the chip receives
+	CHECK(pos(r, nr, GD77_RF_RAMP_DOWN) == 0);
 	CHECK(pos(r, nr, GD77_RF_RAMP_DOWN) < pos(r, nr, GD77_RF_TX_PATH_OFF));
 	CHECK(pos(r, nr, GD77_RF_TX_PATH_OFF) < pos(r, nr, GD77_RF_TUNE));
 	CHECK(pos(r, nr, GD77_RF_CHIP_RX) < pos(r, nr, GD77_RF_RX_PATH_ON));
 	CHECK(pos(r, nr, GD77_RF_RX_PATH_ON) == nr - 1);
-	CHECK(pos(r, nr, GD77_RF_TX_EN_ON) < 0 && pos(r, nr, GD77_RF_RAMP_UP) < 0);
+	CHECK(pos(r, nr, GD77_RF_RAMP_UP) < 0 && pos(t, nt, GD77_RF_RAMP_DOWN) < 0);
 }
 
 static void test_ramp(void)

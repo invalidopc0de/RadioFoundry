@@ -68,7 +68,7 @@
 
 // Outputs whose roles are open: all low (or inactive) at start-up so nothing keys up
 #define PIN_AUDIO_EN		K22F_PIN(K22F_PORT_B, 0)		// on while tones play: speaker amplifier candidate
-#define PIN_TX_EN		K22F_PIN(K22F_PORT_A, 17)	// set at TX start, cleared at RX: PA / TX enable candidate
+#define PIN_PTA17		K22F_PIN(K22F_PORT_A, 17)	// not used on this radio (hardware-gd77.md 5.4, S): held low
 #define PIN_RF_SW1		K22F_PIN(K22F_PORT_E, 2)		// RF path switch candidates
 #define PIN_RF_SW2		K22F_PIN(K22F_PORT_E, 3)
 #define PIN_RF_SW3		K22F_PIN(K22F_PORT_C, 15)	// with PTC13: a switched pair

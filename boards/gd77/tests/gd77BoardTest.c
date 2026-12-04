@@ -50,7 +50,7 @@ static void pin_table(void)
 	CHECK(flags_of(PIN_POWER_HOLD) == -1);
 
 	// Nothing transmits or switches the RF path at start-up
-	CHECK(out_level(PIN_TX_EN, false));
+	CHECK(out_level(PIN_PTA17, false));
 	CHECK(out_level(PIN_RF_SW1, false));
 	CHECK(out_level(PIN_RF_SW2, false));
 	CHECK(out_level(PIN_RF_SW3, false));

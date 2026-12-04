@@ -42,7 +42,7 @@ static const k22f_pin_cfg_t gd77_pin_table[] = {
 	{ PIN_I2S_RX_FS, K22F_MUX(6) },
 	// Inactive: no transmit enable, RF switches off, speaker amplifier off, LEDs off, both audio muxes at their start
 	// level (the amplifier fed from the HR_C6000, the microphone to the AT1846S)
-	{ PIN_TX_EN, GPIO_OUT_LOW }, { PIN_AUDIO_EN, GPIO_OUT_LOW },
+	{ PIN_PTA17, GPIO_OUT_LOW }, { PIN_AUDIO_EN, GPIO_OUT_LOW },
 	{ PIN_RF_SW1, GPIO_OUT_LOW }, { PIN_RF_SW2, GPIO_OUT_LOW }, { PIN_RF_SW3, GPIO_OUT_LOW },
 	{ PIN_RF_SW4, GPIO_OUT_LOW },
 	{ PIN_LED_RED, GPIO_OUT_LOW }, { PIN_LED_GREEN, GPIO_OUT_LOW },

@@ -275,9 +275,8 @@ other band's lines are held low.
 | Transmit | both RX pre-amps off, tune, reg 0x30 idle, reg 0x30 to transmit, the band's PA line on (the other off), DAC0 to the drive |
 | Receive | DAC0 to 0, both PA lines off, the band's RX pre-amp on (the other off), reg 0x30 idle, tune, reg 0x30 to receive |
 
-This order is S. Another firmware writes DAC0 in one step, without a ramp. RadioFoundry's code (as written before
-this reading) also drives PTA17, which the radio doesn't use; that line should be dropped. DAC0 stays at 0 while
-receiving (S). Before the transmit order `tx()` writes the calibration's transmit values
+This order is S, and the code's sequences follow it without PTA17, which the radio doesn't use (held low). Another
+firmware writes DAC0 in one step; RadioFoundry ramps it (below). DAC0 stays at 0 while receiving (S). Before the transmit order `tx()` writes the calibration's transmit values
 (6.4): the AT1846S gains, PA driver current and deviation, and the HR_C6000 modulation amplitude, bias and offset. In
 DMR it writes them when it arms; the per-burst switching writes only the tuning registers, so they hold for every
 burst. Before the receive order `rx()` writes the receive values (6.4).

@@ -173,7 +173,6 @@ static void drive_set(uint8_t drive)
 // GPIO data registers are never clock gated; DAC0 is written only once its clock runs (a gated write faults)
 void board_rf_safe(void)
 {
-	k22f_pin_write(PIN_TX_EN, false);
 	lines_off(true);
 	if (SIM_SCGC6 & SIM_SCGC6_DAC0) {
 		k22f_dac_write(0);
@@ -212,8 +211,6 @@ static void run_seq(const uint8_t *seq, uint32_t n, const seq_t *c)
 		case GD77_RF_TUNE: count(at1846s_set_freq(&r.rf, c->hz, c->hz)); break;
 		case GD77_RF_CHIP_TX: count(at1846s_set_state(&r.rf, c->chip_tx)); break;
 		case GD77_RF_CHIP_RX: count(at1846s_set_state(&r.rf, AT1846S_STATE_RX)); break;
-		case GD77_RF_TX_EN_ON: k22f_pin_write(PIN_TX_EN, true); break;
-		case GD77_RF_TX_EN_OFF: k22f_pin_write(PIN_TX_EN, false); break;
 		case GD77_RF_RAMP_UP: ramp(c->drive, true); break;
 		case GD77_RF_RAMP_DOWN:
 			if (r.drive_now != 0) {
@@ -260,7 +257,6 @@ bool gd77_rf_dmr_switch(bool tx)
 			return true;	// the RF RX interrupt has already ended the burst
 		}
 		if (r.dmr_keyed) {
-			k22f_pin_write(PIN_TX_EN, false);
 			ramp(r.drive_now, false);
 			lines_off(true);
 			r.dmr_keyed = false;
@@ -291,7 +287,6 @@ bool gd77_rf_dmr_switch(bool tx)
 	}
 	r.rf_rx_pending = false;
 	k22f_pin_write(rf_line[band.tx_on], true);
-	k22f_pin_write(PIN_TX_EN, true);
 	ramp(r.dmr_drive, true);
 	r.dmr_keyed = true;
 	return true;
@@ -324,7 +319,6 @@ static void dmr_disarm(void)
 		gd77_dmr_tx_drop();
 	}
 	if (r.dmr_keyed) {
-		k22f_pin_write(PIN_TX_EN, false);
 		ramp(r.drive_now, false);
 		lines_off(true);
 		r.dmr_keyed = false;
@@ -407,7 +401,6 @@ static void init(void)
 	}
 	gd77_i2c_init();
 	gd77_c6k_bus_init();
-	k22f_pin_write(PIN_TX_EN, false);
 	lines_off(true);
 	lines_off(false);
 	k22f_dac_init();	// DAC0 at 0
@@ -521,7 +514,7 @@ static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *rx_tone)
 	seq_t c = { .hz = hz, .band = gd77_rf_band(hz) };
 	if (back) {
 		static const uint8_t keep[] = {
-			GD77_RF_TX_EN_OFF, GD77_RF_RAMP_DOWN, GD77_RF_TX_PATH_OFF, GD77_RF_RX_PATH_ON,
+			GD77_RF_RAMP_DOWN, GD77_RF_TX_PATH_OFF, GD77_RF_RX_PATH_ON,
 		};
 		run_seq(SEQ(keep), &c);	// gd77_rf_rx_seq without the tune and the chip's RX state
 	} else {
@@ -633,7 +626,6 @@ static void tx_off(void)
 		r.rf_isr_dirty = !r.rx_valid;	// rx() below retunes with forced writes; without it, resync here
 		rf_resync();
 	}
-	k22f_pin_write(PIN_TX_EN, false);
 	if (r.drive_now != 0) {
 		ramp(r.drive_now, false);
 	}

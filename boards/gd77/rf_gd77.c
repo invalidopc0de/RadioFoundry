@@ -105,20 +105,20 @@ const at1846s_profile_t gd77_at1846s = {
 		[AT1846S_STATE_OFF] = { 0x4006, 0x7006 },
 		[AT1846S_STATE_IDLE] = { 0x4006, 0x7006 },
 		[AT1846S_STATE_RX] = { 0x4026, 0x7026 },
-		[AT1846S_STATE_FM_TX] = { 0x40C6, 0x70C6 },
+		[AT1846S_STATE_FM_TX] = { 0x4046, 0x7046 },	// FM: tx_on alone (hardware-gd77.md 5.1, S)
 		[AT1846S_STATE_DMR_TX] = { 0x40C6, 0x70C6 },
 	},
 	.no_mode_tables = true,
 	.reg05 = gd77_at1846s_reg05,
 };
 
-// --- RF path lines (hardware-gd77.md 5.4) ---
+// --- RF path lines (hardware-gd77.md 5.4, 5.5): no TX enable line on this radio, PTA17 isn't used ---
 
-const uint8_t gd77_rf_tx_seq[6] = {
-	GD77_RF_RX_PATH_OFF, GD77_RF_TUNE, GD77_RF_CHIP_TX, GD77_RF_TX_PATH_ON, GD77_RF_TX_EN_ON, GD77_RF_RAMP_UP,
+const uint8_t gd77_rf_tx_seq[5] = {
+	GD77_RF_RX_PATH_OFF, GD77_RF_TUNE, GD77_RF_CHIP_TX, GD77_RF_TX_PATH_ON, GD77_RF_RAMP_UP,
 };
-const uint8_t gd77_rf_rx_seq[6] = {
-	GD77_RF_TX_EN_OFF, GD77_RF_RAMP_DOWN, GD77_RF_TX_PATH_OFF, GD77_RF_TUNE, GD77_RF_CHIP_RX, GD77_RF_RX_PATH_ON,
+const uint8_t gd77_rf_rx_seq[5] = {
+	GD77_RF_RAMP_DOWN, GD77_RF_TX_PATH_OFF, GD77_RF_TUNE, GD77_RF_CHIP_RX, GD77_RF_RX_PATH_ON,
 };
 
 gd77_rf_band_t gd77_rf_band(uint32_t hz)

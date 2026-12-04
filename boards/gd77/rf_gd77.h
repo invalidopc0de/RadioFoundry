@@ -31,16 +31,14 @@ typedef enum {
 	GD77_RF_TUNE,		// AT1846S: idle, reg 0x05, 0x29, 0x2A for the frequency
 	GD77_RF_CHIP_TX,	// AT1846S reg 0x30 to transmit
 	GD77_RF_CHIP_RX,	// AT1846S reg 0x30 to receive
-	GD77_RF_TX_EN_ON,	// PTA17 high
-	GD77_RF_TX_EN_OFF,	// PTA17 low
 	GD77_RF_RAMP_UP,	// DAC0 from 0 to the drive in GD77_RAMP_STEPS
 	GD77_RF_RAMP_DOWN,	// DAC0 from the drive to 0, where it stays while receiving
 } gd77_rf_step_t;
 
 // The switch sequences, in order. Transmit: receiver path off, tune, chip to TX, transmit path on, TX enable, ramp
 // up. Receive: TX enable off, ramp down (DAC0 stays at 0), transmit path off, tune, chip to RX, receive path on
-extern const uint8_t gd77_rf_tx_seq[6];
-extern const uint8_t gd77_rf_rx_seq[6];
+extern const uint8_t gd77_rf_tx_seq[5];
+extern const uint8_t gd77_rf_rx_seq[5];
 
 // The pins of one band (indices into the board's pin list, see radio_gd77.c)
 typedef struct {
