@@ -86,11 +86,9 @@ CONFIG_SFR ?= n
 CONFIG_DMR_PRIVACY ?= n
 CONFIG_DMR_TALKER_ALIAS ?= n
 CONFIG_DMR_GPS ?= n
-CONFIG_DMR_SMS ?= n
 CONFIG_DMR_TMS ?= n
 CONFIG_DMR_ARS ?= n
 CONFIG_DMR_LRRP ?= n
-CONFIG_DMR_SIGNALING ?= n
 CONFIG_DMR_EMERGENCY ?= n
 CONFIG_DMR_ROAMING ?= n
 CONFIG_DMR_UDP_COMPRESS ?= n
@@ -98,9 +96,24 @@ CONFIG_VFO_DMR ?= n
 CONFIG_DUAL_WATCH ?= n
 # Trunked P25 receive only: the trunked transmit side (registration, voice requests) is left out; conventional P25 transmits
 CONFIG_P25_TRUNK_TX ?= n
+# P25 call alert and text messages (P25_SIGNALING, P25_TEXT) on packet data without the IP gateway, which isn't written
+# here; DMR_SMS and DMR_SIGNALING give the inbox, the composer and the banners. No GPS, so no location reports. To fit,
+# what the CPS or the debug link already does stays off the radio: editing channels, zones and contacts on it, the
+# crash screen, the support page, the diagnostics page, the fast CPS protocol and reassigning the side keys
+CONFIG_P25_DATA ?= y
+CONFIG_P25_LOCATION ?= n
+CONFIG_CHANNEL_EDIT ?= n
+CONFIG_ZONE_EDIT ?= n
+CONFIG_CONTACT_EDIT ?= n
+CONFIG_CRASH_SCREEN ?= n
+CONFIG_SUPPORT_INFO ?= n
+CONFIG_DIAG ?= n
+CONFIG_CPS_FAST ?= n
+CONFIG_KEY_ASSIGN ?= n
 # The maximal configuration leaves these off too: with them on, the image doesn't fit
 MAXIMAL_SKIP += DMR_TRUNK DMR_TRUNK_TX DMR_TRUNK_SUPL DMR_TRUNK_GW SATELLITE_TLE SFR SFR_DUALPATH_RX SFR_CWID
-MAXIMAL_SKIP += DMR_PRIVACY DMR_AES DMR_TALKER_ALIAS DMR_GPS DMR_SMS DMR_TMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY \
-	DMR_ROAMING DMR_UDP_COMPRESS VFO_DMR DUAL_WATCH P25_DATA P25_LOCATION P25_TEXT P25_SIGNALING
+MAXIMAL_SKIP += DMR_PRIVACY DMR_AES DMR_TALKER_ALIAS DMR_GPS DMR_TMS DMR_ARS DMR_LRRP DMR_EMERGENCY \
+	DMR_ROAMING DMR_UDP_COMPRESS VFO_DMR DUAL_WATCH P25_LOCATION P25_TRUNK_TX CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT \
+	CRASH_SCREEN SUPPORT_INFO DIAG CPS_FAST KEY_ASSIGN
 # FM is the one mode this build has
 BOARD_REQUIRED := FM
