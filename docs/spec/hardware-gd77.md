@@ -305,16 +305,61 @@ DMR.
 | DAC0 | the drive pairs at 0x0B | PA drive (5.4) | UHF (f - 400 MHz) / 5 MHz, 0 to 15; VHF (f - 135 MHz) / 5 MHz, 0 to 7 |
 | AT1846S registers | as in 5.1.1 | gains, deviation, PA current, squelch | none (one value per band) |
 
-Before the HR_C6000 writes, the source writes 4:0x00 = 0x3F. It writes 4:0x47 / 4:0x48 in receive too, at every tune.
-RadioFoundry writes them only before transmit (5.5), and only from a valid block, which must come from the data flash
-(6.4).
+It writes 4:0x47 / 4:0x48 in receive too, at every tune. RadioFoundry writes them only before transmit (5.5), and only
+from a valid block, which must come from the data flash (6.4).
+
+**The exact writes (S).** Each calibration update writes these HR_C6000 page 4 registers, in this order:
+
+| Step | Register | Value |
+|---|---|---|
+| 1 | 4:0x00 | 0x3F |
+| 2 | 4:0x04 | the block's byte at 0x0A, as is |
+| 3 | 4:0x46 | the block's byte at 0x55 + index (index as in the table above) |
+| 4 | 4:0x48 | bits 9:8 of the word, in bits 1:0; bits 7:2 written as 0 (no read-modify-write) |
+| 5 | 4:0x47 | bits 7:0 of the word |
+
+The word is the 16-bit little-endian value at block offset 0x08, set to 1023 if larger. Nothing else is applied: no
+scaling, shift, offset or sign handling on the way to the registers. 4:0x48 is always written before 4:0x47. The update
+runs at every tune and every mode change (FM, DMR, none). Receive and transmit, FM and DMR get the same values: the
+switch between receive and transmit doesn't rewrite them. The block is the band of the receive frequency; the 4:0x46
+index uses the transmit frequency.
+
+The source reads the working copy at data flash 0x00F000 (0xE0 bytes, UHF first), not the factory block at 0x08F000.
+On first start it copies 0x08F000 there when 0x00F000 doesn't start with the GD-77 marker bytes (A0 0F C0 12 A0 0F C0
+12). The copy can then differ from the factory block: a calibration menu changes the word for each band in steps of 1
+between -256 and +256 (shown signed: a word above 511 is the word minus 1024; a negative entry is stored plus 1024),
+sets the byte at 0x0A to the word's low byte, and saves the copy back to 0x00F000. The same menu also writes 4:0x04 =
+the word's low byte while adjusting. A factory-reset step copies 0x08F000 over 0x00F000 again. So on a radio that ran
+that firmware, 0x00F000 may hold a word the owner tuned, not 0x3E1. Read data flash 0x00F000-0x00F0DF to compare.
+
+Fixed values (S): the chip's own init in that firmware writes 4:0x04 = 0xE8, 4:0x46 = 0x37, 4:0x48 = 0x03, 4:0x47 =
+0xE8 (word 0x3E8), then 4:0x00 = 0x3F, before the first calibration update replaces them. It never writes 0x021 to
+these registers. It writes 4:0x25 = 0x0E once at init and never writes 4:0x45. It sets 4:0x01 = 0x70 (two-point
+modulation, I and Q swapped, IF receive) at init. No other write, AT1846S or HR_C6000, changes the reference or the
+frequency on UHF only.
+
+On the radio (R, 2026-12-03, a carrier from another radio at 446.000 MHz, the AT1846S noise reading, lower is
+cleaner): 4:0x01 = 0xF0 with word 0x021 gave 26-30 and with 0x3E1 47-48; 4:0x01 = 0x70 with 0x021 gave 50-51 and with
+0x3E1 30-31. Bit 7 inverts the bias at the MOD1 pin (0x3E1 inverted is 0x01E, next to the chip's start value 0x021),
+so the calibration's word tunes the reference only with 4:0x01 bit 7 clear. The working copy at 0x00F000 matched the
+factory block on this radio. RadioFoundry sets 4:0x01 = 0x70 (`hrc6000_tx_port_swap`, `c6k_gd77.c`) and writes the
+calibration's word at every tune, receive included.
+
+With the blocks of this radio (bytes 0x08 to 0x0A: UHF E1 03 E1, VHF E3 03 E3), the source would write:
+
+| Band | 4:0x48 | 4:0x47 | 4:0x04 | Word, signed | 4:0x46 |
+|---|---|---|---|---|---|
+| UHF, 446 MHz (receive and transmit) | 0x03 | 0xE1 | 0xE1 | 0x3E1, -31 | UHF byte at 0x59 (index 4) |
+| VHF, 146.5 MHz (receive and transmit) | 0x03 | 0xE3 | 0xE3 | 0x3E3, -29 | VHF byte at 0x57 (index 2) |
+
+These are the values from the factory block. If the working copy at 0x00F000 was tuned, the source writes that copy's
+values instead.
 
 Why this matters for a band (I): the Mod1 level sets the reference frequency, so a reference error is a fixed fraction
 of the carrier. The same error in parts per million is about three times as many hertz at 446 MHz as at 146 MHz. A
 reference left untuned can stay inside a 12.5 kHz channel on VHF and fall outside it on UHF, which would cost receive
 sensitivity and put the transmitter off channel on UHF only. Check with a known UHF carrier: the AT1846S frequency
-error, or the SDR bench's view of the GD-77's own transmission, with and without 4:0x47 / 4:0x48 written from the UHF
-block.
+error, or the SDR bench's view of the GD-77's own transmission, with each candidate set of writes.
 
 ### 5.5 RF switching order
 

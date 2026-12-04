@@ -5,6 +5,7 @@
 // auxiliary tables and codec defaults. Registers the mode functions own (0x01, 0x10, 0x26, 0x34-0x37, 0x40, 0x41,
 // 0x5F, 0x81, 0xE0, 0xE4) are left to them. Unverified on a radio.
 #include "c6k_gd77.h"
+#include "modem/hrc6000/hrc6000.h"
 
 // Page 1 auxiliary tables
 static const uint8_t aux_10[32] = {
@@ -49,7 +50,10 @@ bool gd77_c6k_board_init(hrc_t *dev)
 {
 	dev->mic_input = GD77_MIC_INPUT;
 	dev->mic_gain_base = GD77_MIC_GAIN_BASE;
-	bool ok = hrc_write_burst(dev, HRC_PAGE_AUX, 0x10, aux_10, sizeof aux_10);
+	// 4:0x01 = 0x70, transmit DACs straight (hardware-gd77.md 5.2, S and R): with bit 7 set the calibration's two-point
+	// bias came out inverted and detuned the reference, worse on UHF (a strong carrier distorted, UHF transmit lost)
+	bool ok = hrc6000_tx_port_swap(dev, false);
+	ok &= hrc_write_burst(dev, HRC_PAGE_AUX, 0x10, aux_10, sizeof aux_10);
 	ok &= hrc_write_burst(dev, HRC_PAGE_AUX, 0x30, aux_30, sizeof aux_30);
 	ok &= hrc_write_burst(dev, HRC_PAGE_AUX, 0x40, aux_40, sizeof aux_40);
 	ok &= hrc_write_burst(dev, HRC_PAGE_AUX, 0x51, aux_51, sizeof aux_51);

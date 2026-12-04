@@ -720,9 +720,21 @@ static void test_rx_iq_swap(void)
 	CHECK(last_write(4, 0x01) == 0xF0);
 }
 
+// 4:0x01 bit 7 (the transmit DAC order): a board that clears it gets 0x70, kept by every later write of 4:0x01 (here
+// the receive I/Q one); the default stays 0xF0. On a radio wired the other way round the calibration's two-point bias
+// detuned the reference
+static void test_tx_port_order(void)
+{
+	nx = 0;
+	CHECK(hrc6000_tx_port_swap(&dev, false) && last_write(HRC_PAGE_SYS, 0x01) == 0x70);
+	CHECK(hrc6000_rx_iq_swap(&dev, true, true) && last_write(HRC_PAGE_SYS, 0x01) == 0x70);
+	CHECK(hrc6000_tx_port_swap(&dev, true) && last_write(HRC_PAGE_SYS, 0x01) == 0xF0);
+}
+
 int main(void)
 {
 	hrc6000_attach(&dev, &bus);
+	test_tx_port_order();
 	test_start_stop();
 	test_keyup();
 	test_first_cach();

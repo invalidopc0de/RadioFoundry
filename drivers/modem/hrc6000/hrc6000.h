@@ -59,6 +59,11 @@ void hrc6000_attach(hrc_t *dev, const hrc_bus_t *bus);
 // one band and below it on another sets it per band. Kept for every later write of 0x01; dmr: also write it now (the
 // chip is in DMR receive)
 bool hrc6000_rx_iq_swap(hrc_t *dev, bool swap, bool dmr);
+// 4:0x01 bit 7: which DAC drives which transmit port. In two-point modulation it decides whether the two-point bias
+// (4:0x47 / 4:0x48, the reference crystal's control voltage) reaches the MOD1 pin as written or inverted, so it must
+// match the board's wiring for its calibration's bias to tune the reference. Set (swap) by default; a board that
+// clears it calls this once after the chip's set-up, and every later write of 4:0x01 keeps it (modem-hrc6000.md)
+bool hrc6000_tx_port_swap(hrc_t *dev, bool swap);
 
 // Power-on initialization, modem-hrc6000.md section 3 steps 1-14. The board has already taken PWD low and waited
 // 10 ms. Leaves the chip in its DMR layer 2 receive set-up; call a hrc6000_set_mode_*() next. The plain form uses the
