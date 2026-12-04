@@ -4,7 +4,7 @@
 # the 128x64 display, keys, power and FM receive. DMR: the HR_C6000 slot engine, the voice port (SPI1) and the PCM
 # stream are wired; the codec is the radio's own, merged on the user's machine (docs/spec/codec-gd77.md)
 # Transmit: on. FM transmit keyed on a radio at low power with the factory calibration (2026-12-03); tx() keys only
-# with a valid calibration point. P25 conventional transmit keys as DMR does (dmr_gd77.c air_fit, untested). n turns every
+# with a valid calibration point. P25 conventional transmit keys as DMR does (dmr_gd77.c air_fit). n turns every
 # transmit off
 # (docs/build-config.md, "Board build variables")
 CONFIG_GD77_TX ?= y
