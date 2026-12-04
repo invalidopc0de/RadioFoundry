@@ -315,7 +315,7 @@ static void test_save_cuts(void)
 
 // ---- Calibration ----
 
-static uint8_t eeprom[0x10000];
+static uint8_t dflash[0x100000];	// the 1 MB data flash the factory blocks are in
 static int read_calls, glitch_every, fail_reads;
 
 static bool ee_read(void *ctx, uint32_t addr, void *buf, uint32_t len)
@@ -326,10 +326,10 @@ static bool ee_read(void *ctx, uint32_t addr, void *buf, uint32_t len)
 		fail_reads--;
 		return false;
 	}
-	if (addr + len > sizeof(eeprom)) {
+	if (addr + len > sizeof(dflash)) {
 		return false;
 	}
-	memcpy(buf, &eeprom[addr], len);
+	memcpy(buf, &dflash[addr], len);
 	if (glitch_every != 0 && read_calls % glitch_every == 0) {
 		((uint8_t *)buf)[len / 2] ^= 0x01;	// a flipped bit on the shared bus
 	}
@@ -346,7 +346,7 @@ static void make_block(uint8_t *b, uint16_t lo, uint16_t hi, uint8_t seed)
 	b[0] = 0x50; b[1] = 0x05; b[2] = 0x40; b[3] = 0x06;	// type 0 range, not checked
 	b[4] = (uint8_t)lo; b[5] = (uint8_t)(lo >> 8);
 	b[6] = (uint8_t)hi; b[7] = (uint8_t)(hi >> 8);
-	b[0x64] = 0x1F; b[0x65] = 0x3F; b[0x66] = 0x0F;
+	b[0x64] = 0x1F; b[0x65] = 0x3F; b[0x66] = 0x7F;
 }
 
 static void test_cal_layout(void)
@@ -393,7 +393,7 @@ static void test_cal_check(void)
 	b[0x65] = 0x40;
 	CHECK(!gd77_cal_check(b));
 	make_block(b, 4000, 4800, 0);
-	b[0x66] = 0x10;
+	b[0x66] = 0x80;	// the 7-bit voice gain's limit (a radio's blocks hold 0x31)
 	CHECK(!gd77_cal_check(b));
 	// The range is little endian
 	make_block(b, 4000, 4800, 0);
@@ -404,9 +404,9 @@ static void test_cal_check(void)
 static void test_cal_load(void)
 {
 	uint8_t out[64];
-	memset(eeprom, 0xFF, sizeof(eeprom));
-	make_block(&eeprom[GD77_CAL_UHF_ADDR], 4000, 4800, 0x10);
-	make_block(&eeprom[GD77_CAL_VHF_ADDR], 1360, 1740, 0x80);
+	memset(dflash, 0xFF, sizeof(dflash));
+	make_block(&dflash[GD77_CAL_UHF_ADDR], 4000, 4800, 0x10);
+	make_block(&dflash[GD77_CAL_VHF_ADDR], 1360, 1740, 0x80);
 	read_calls = glitch_every = fail_reads = 0;
 	gd77_cal_load(ee_read, NULL);
 	CHECK(gd77_cal_state(GD77_CAL_UHF) == CAL_BLOCK_OK && gd77_cal_state(GD77_CAL_VHF) == CAL_BLOCK_OK);
@@ -425,23 +425,23 @@ static void test_cal_load(void)
 	CHECK(gd77_cal_range(GD77_CAL_VHF, 1, &lo, &hi) && lo == 1360 && hi == 1740);
 	CHECK(gd77_cal_range(GD77_CAL_UHF, 0, &lo, &hi) && lo == 0x0550 && hi == 0x0640);
 	CHECK(!gd77_cal_range(GD77_CAL_UHF, 2, &lo, &hi) && !gd77_cal_range(GD77_CAL_BANDS, 0, &lo, &hi));
-	CHECK(gd77_cal_raw(GD77_CAL_UHF) != NULL && memcmp(gd77_cal_raw(GD77_CAL_UHF), &eeprom[0x7C00], 0x70) == 0);
+	CHECK(gd77_cal_raw(GD77_CAL_UHF) != NULL && memcmp(gd77_cal_raw(GD77_CAL_UHF), &dflash[GD77_CAL_UHF_ADDR], 0x70) == 0);
 	CHECK(gd77_cal_raw(GD77_CAL_BANDS) == NULL && gd77_cal_state(GD77_CAL_BANDS) == CAL_BLOCK_NONE);
 
 	// A VHF block that fails the check: rejected, the UHF one still used; the caller gets no bytes for VHF
-	eeprom[GD77_CAL_VHF_ADDR + 0x64] = 0x77;
+	dflash[GD77_CAL_VHF_ADDR + 0x64] = 0x77;
 	gd77_cal_load(ee_read, NULL);
 	CHECK(gd77_cal_state(GD77_CAL_VHF) == CAL_BLOCK_REJECTED && gd77_cal_state(GD77_CAL_UHF) == CAL_BLOCK_OK);
 	CHECK(!gd77_cal_ok(145500000u) && gd77_cal_field(145500000u, GD77_CAL_ID_44, out, sizeof(out)) == 0);
 	CHECK(gd77_cal_raw(GD77_CAL_VHF) == NULL);
 	// Blank (never written) and all zero
-	memset(&eeprom[GD77_CAL_VHF_ADDR], 0xFF, GD77_CAL_BLOCK);
-	memset(&eeprom[GD77_CAL_UHF_ADDR], 0x00, GD77_CAL_BLOCK);
+	memset(&dflash[GD77_CAL_VHF_ADDR], 0xFF, GD77_CAL_BLOCK);
+	memset(&dflash[GD77_CAL_UHF_ADDR], 0x00, GD77_CAL_BLOCK);
 	gd77_cal_load(ee_read, NULL);
 	CHECK(gd77_cal_state(GD77_CAL_VHF) == CAL_BLOCK_BLANK && gd77_cal_state(GD77_CAL_UHF) == CAL_BLOCK_BLANK);
 	// A failed read, and two reads that disagree
-	make_block(&eeprom[GD77_CAL_UHF_ADDR], 4000, 4800, 0x10);
-	make_block(&eeprom[GD77_CAL_VHF_ADDR], 1360, 1740, 0x80);
+	make_block(&dflash[GD77_CAL_UHF_ADDR], 4000, 4800, 0x10);
+	make_block(&dflash[GD77_CAL_VHF_ADDR], 1360, 1740, 0x80);
 	fail_reads = 1;
 	read_calls = 0;
 	glitch_every = 3;	// the second read of the second block (the first block stops at its failed read)
