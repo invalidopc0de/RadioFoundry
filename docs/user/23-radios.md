@@ -736,7 +736,9 @@ focus. The key positions come from the radio's wiring as documented, not yet con
 - Receive covers 470-520 MHz too when **Settings > Advanced > RX past bands** is on (off by default), for systems
   just above the rated UHF band.
 - FM transmit works at low power; its output power and deviation haven't been measured. P25 transmit works on
-  conventional channels; P25 trunking is receive only.
+  conventional channels, with text messages, call alert and radio check; P25 trunking is receive only.
+- Channels, zones and contacts are edited in the Codeplug Editor, not on the radio, and the side keys keep their
+  default roles: the flash below the codec area is full.
 - No DMR voice: the codec isn't placed yet.
 - The update path, the keys and the battery reading haven't been checked on a radio.
 ## Retevis RT10
