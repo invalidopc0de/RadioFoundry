@@ -880,7 +880,7 @@ buffer descriptor table driver (`portable/chipidea/ci_fs`) behind the repository
 
 | Item | Value | Tag |
 |---|---|---|
-| Clock | IRC48M, the internal 48 MHz oscillator, as the USB clock (SIM_SOPT2 PLLFLLSEL = 3, USBSRC = 1, CLKDIV2 = 0); the controller's clock recovery trims it to the host's start-of-frame packets. No PLL plan gives 48 MHz | I |
+| Clock | IRC48M, the internal 48 MHz oscillator, as the USB clock (SIM_SOPT2 PLLFLLSEL = 3, USBSRC = 1, CLKDIV2 = 0); the controller's clock recovery trims it to the host's start-of-frame packets, and starts again from the factory trim with the coarse search at every bus reset (CLK_RECOVER_CTRL = 0xE0). Without that, a radio started without the cable, or with it pulled, never enumerated when it was plugged in: the trim had run off with no frames to follow (R, 2026-12-04: both now reconnect). No PLL plan gives 48 MHz | R |
 | Regulator | the controller's regulator on (SIM_SOPT1 USBREGEN, after SOPT1CFG URWE) | U |
 | Interrupt | USB0 (IRQ 53) at priority 6 | U |
 | Identity | 1FC9:0094 serial, 1FC9:0096 network, the same as the other RadioFoundry radios with USB; product "GD-77"; serial number: the low 96 bits of the chip's unique ID as 24 hex digits | |

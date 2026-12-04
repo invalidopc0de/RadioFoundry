@@ -262,6 +262,8 @@ typedef enum IRQn {
 #define USB0_CLK_RECOVER_INT_STATUS	K22F_REG8(USB0_BASE + 0x15C)
 #define USB_CONTROL_DPPULLUPNONOTG	0x10u	// the D+ pull-up in device mode
 #define USB_CLK_RECOVER_EN		0x80u	// trim IRC48M to the host's SOF
+#define USB_CLK_RECOVER_RESTART_IFRTRIM	0x40u	// at a bus reset, the trim starts again from the factory (IFR) value
+#define USB_CLK_RECOVER_RESET_ROUGH	0x20u	// after a bus reset or resume, back to the coarse search first
 #define USB_CLK_RECOVER_IRC_EN_IRC	0x02u	// IRC48M on
 #define USB_CLK_RECOVER_IRC_EN_REG	0x01u	// its regulator on
 #define USB_CLK_RECOVER_OVF_ERROR	0x10u	// the trim ran out of range

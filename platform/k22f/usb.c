@@ -24,8 +24,11 @@ void usb_port_init(void)
 	USB0_CLK_RECOVER_IRC_EN = USB_CLK_RECOVER_IRC_EN_REG | USB_CLK_RECOVER_IRC_EN_IRC;
 	SIM_CLKDIV2 &= ~SIM_CLKDIV2_USB_MASK;
 	SIM_SOPT2 = (SIM_SOPT2 & ~SIM_SOPT2_PLLFLLSEL_MASK) | SIM_SOPT2_PLLFLLSEL(PLLFLLSEL_IRC48M) | SIM_SOPT2_USBSRC;
-	// Trimmed to the host's SOF once frames come; untrimmed IRC48M is outside the USB tolerance
-	USB0_CLK_RECOVER_CTRL |= USB_CLK_RECOVER_EN;
+	// Trimmed to the host's SOF once frames come; untrimmed IRC48M is outside the USB tolerance. Without a host (the
+	// radio started without the cable, or it was pulled) no SOF comes and the trim runs off to the end of its range;
+	// a cable plugged in then met a clock too far off for the host's first packets and the radio never enumerated.
+	// The host's bus reset at attach now starts the trim again from the factory value, with the coarse search first
+	USB0_CLK_RECOVER_CTRL |= USB_CLK_RECOVER_EN | USB_CLK_RECOVER_RESTART_IFRTRIM | USB_CLK_RECOVER_RESET_ROUGH;
 
 	NVIC_SetPriority(USB0_IRQn, USB0_PRIORITY);
 	// TinyUSB enables the interrupt itself (dcd_int_enable) once the controller is set up
