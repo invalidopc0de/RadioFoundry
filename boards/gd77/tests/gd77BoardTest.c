@@ -56,6 +56,9 @@ static void pin_table(void)
 	CHECK(out_level(PIN_RF_SW3, false));
 	CHECK(out_level(PIN_RF_SW4, false));
 	CHECK(out_level(PIN_AUDIO_EN, false));
+	// LEDs off, the speaker amplifier fed from the HR_C6000, the microphone to the AT1846S (hardware-gd77.md 8, 9.2)
+	CHECK(out_level(PIN_LED_RED, false) && out_level(PIN_LED_GREEN, false));
+	CHECK(out_level(PIN_RX_AUDIO_MUX, false) && out_level(PIN_MIC_MUX, false));
 
 	// Chip selects idle inactive; the data flash's is released (an input), never driven high (it is also XTAL0)
 	CHECK(out_level(PIN_LCD_CS, true));

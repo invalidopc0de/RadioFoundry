@@ -73,10 +73,11 @@
 #define PIN_RF_SW2		K22F_PIN(K22F_PORT_E, 3)
 #define PIN_RF_SW3		K22F_PIN(K22F_PORT_C, 15)	// with PTC13: a switched pair
 #define PIN_RF_SW4		K22F_PIN(K22F_PORT_C, 13)
-#define PIN_LED_A		K22F_PIN(K22F_PORT_C, 14)	// LED candidates: blinked by indicator patterns
-#define PIN_LED_B		K22F_PIN(K22F_PORT_B, 18)
-#define PIN_IND_C5		K22F_PIN(K22F_PORT_C, 5)		// indicator pair candidate, active low
-#define PIN_IND_C6		K22F_PIN(K22F_PORT_C, 6)		// indicator pair candidate, active high
+#define PIN_LED_RED		K22F_PIN(K22F_PORT_C, 14)	// high = on (hardware-gd77.md 9.2, S)
+#define PIN_LED_GREEN		K22F_PIN(K22F_PORT_B, 18)	// high = on
+// Audio muxes (hardware-gd77.md 8, S)
+#define PIN_RX_AUDIO_MUX	K22F_PIN(K22F_PORT_C, 5)		// speaker amplifier input: low = HR_C6000, high = AT1846S
+#define PIN_MIC_MUX		K22F_PIN(K22F_PORT_C, 6)		// microphone to: low = AT1846S, high = HR_C6000
 
 // Analog (dedicated pins): ADC0 differential-pair inputs read single-ended
 #define ADC_CH_BATTERY		1u	// ADC0_DP1: battery candidate

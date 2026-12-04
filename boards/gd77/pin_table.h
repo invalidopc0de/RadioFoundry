@@ -40,12 +40,13 @@ static const k22f_pin_cfg_t gd77_pin_table[] = {
 	// I2S0: the codec drives the clocks
 	{ PIN_I2S_TXD0, K22F_MUX(6) }, { PIN_I2S_RX_BCLK, K22F_MUX(6) }, { PIN_I2S_RXD0, K22F_MUX(6) },
 	{ PIN_I2S_RX_FS, K22F_MUX(6) },
-	// Open roles, inactive: no transmit enable, RF switches off, speaker amplifier off, indicators off
+	// Inactive: no transmit enable, RF switches off, speaker amplifier off, LEDs off, both audio muxes at their start
+	// level (the amplifier fed from the HR_C6000, the microphone to the AT1846S)
 	{ PIN_TX_EN, GPIO_OUT_LOW }, { PIN_AUDIO_EN, GPIO_OUT_LOW },
 	{ PIN_RF_SW1, GPIO_OUT_LOW }, { PIN_RF_SW2, GPIO_OUT_LOW }, { PIN_RF_SW3, GPIO_OUT_LOW },
 	{ PIN_RF_SW4, GPIO_OUT_LOW },
-	{ PIN_LED_A, GPIO_OUT_LOW }, { PIN_LED_B, GPIO_OUT_LOW },
-	{ PIN_IND_C5, GPIO_OUT_HIGH }, { PIN_IND_C6, GPIO_OUT_LOW },
+	{ PIN_LED_RED, GPIO_OUT_LOW }, { PIN_LED_GREEN, GPIO_OUT_LOW },
+	{ PIN_RX_AUDIO_MUX, GPIO_OUT_LOW }, { PIN_MIC_MUX, GPIO_OUT_LOW },
 };
 
 #define GD77_PIN_COUNT	(sizeof(gd77_pin_table) / sizeof(gd77_pin_table[0]))

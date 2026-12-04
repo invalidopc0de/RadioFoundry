@@ -539,8 +539,9 @@ Two muxes route the analog audio (S):
 | PTC6, microphone | microphone to the AT1846S microphone input (FM transmit) | microphone to the HR_C6000 MIC_P input (DMR) |
 
 Both start low. Another firmware sends FM receive audio straight from the AT1846S to the amplifier (PTC5 high) and FM
-transmit audio from the microphone to the AT1846S (PTC6 low). RadioFoundry's path through the HR_C6000 for FM (above)
-needs PTC5 low and PTC6 high.
+transmit audio from the microphone to the AT1846S (PTC6 low). RadioFoundry does the same for FM receive: PTC5 is high
+while FM alone plays, and low for PCM (beeps, digital voice) and at idle, so the HR_C6000's line out reaches the
+amplifier. PTC6 stays low until transmit is brought up.
 
 Digital audio runs over I2S0 with the HR_C6000 as master (U): a 512 kHz bit clock, an 8 kHz frame sync one bit early,
 two 32-bit words a frame, MSB first, the 16-bit sample in the low half of each word. The K22F's receiver takes the
@@ -593,8 +594,7 @@ scales it as 416 counts per volt of battery, single-ended at the ADC's default r
 reference that is a divider close to 3:1 (I). The board sets no low-battery thresholds yet. ADC0_DP3 (channel 3) is the
 microphone level used for VOX, and channel 26 the internal temperature sensor (S); DP2 is not used.
 
-LEDs (S): green on PTB18, red on PTC14, both high = on, both off at start. RadioFoundry's code had red on PTB18 and
-must swap them. The power-off sequence is in 15.3.
+LEDs (S): green on PTB18, red on PTC14, both high = on, both off at start, as the code drives them. The power-off sequence is in 15.3.
 
 ## 10. Update path and image packaging
 
