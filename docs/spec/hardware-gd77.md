@@ -89,7 +89,7 @@ clock change; every plan has a whole number of cycles per millisecond.
 | PTC10 | out | high | LCD A0: low = command, high = data | U |
 | PTC11 | out | high | LCD clock, data taken on the rising edge | U |
 | PTC12 | out | high | LCD data, MSB first | U |
-| PTC4 | out | low | LCD backlight, active low: low = on (lit from reset) | U |
+| PTC4 | out | low | LCD backlight, high = on | U |
 | PTC0..PTC3 | in, pull-up | | key matrix columns, driven low one at a time while scanned | U |
 | PTB19..PTB23 | in, pull-up | | key matrix rows, low = key closed | U |
 | PTB9, PTB1 | in, pull-up | | side keys, low = pressed (the pair held at power-on enters update mode) | U, ? |
@@ -431,11 +431,9 @@ read failed, `b` blank, `r` rejected).
 128x64 monochrome, UC1701 / ST7567 class controller on the shared driver (`drivers/display/st7567`). Init: 0x2F
 (regulator, follower and booster on), 0x81 0x11 (electronic volume), 0xE3, 0xA2 (bias 1/9), 0xA1 (segment
 reverse), 0xC0 (common normal), 0xA4, 0xA7, 0xAF; column offset 4 (U). Whether the panel needs 0xA7 (inverse) is open
-(?); the driver's default (normal) is used. The backlight on PTC4 is active low, on or off: on a radio it lit from reset
-and went off whenever the UI asked for it on, and on when the UI's off timer ran out. A build with `GD77_BACKLIGHT_PWM`
-dims it instead: FTM0 channel 3 on the pin's ALT4, edge-aligned at 1 kHz from the bus clock, with
-100 % less the brightness as the duty cycle, the time off (U, 4.2). The pin starts as a GPIO driven low (lit); it moves
-to the FTM only once the timer runs at 0 % (lit too).
+(?); the driver's default (normal) is used. The backlight on PTC4 is on or off. A build with `GD77_BACKLIGHT_PWM`
+dims it instead: FTM0 channel 3 on the pin's ALT4, edge-aligned at 1 kHz from the bus clock, the brightness setting as
+the duty cycle (U, 4.2). The pin starts as a GPIO driven low; it moves to the FTM only once the timer runs at 0 %.
 
 Bring-up: a build with `GD77_DEFS="-DGD77_LCD_SWEEP=1"` turns every pixel on (0xA5) at start and steps through
 regulator ratios 2 and 3, each at electronic volume 0x18, 0x24, 0x30 and 0x3C, 3 s a step, the backlight off for 0.3 s

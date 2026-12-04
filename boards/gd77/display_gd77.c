@@ -72,8 +72,7 @@ static void backlight_init(void)
 	if (!GD77_BACKLIGHT_PWM || gd77_backlight_cfg_check(true) != 0 || m == 0) {
 		return;
 	}
-	// The pin moves to the channel once the FTM runs. The backlight is active low: the channel's 0 % holds the pin low,
-	// full on, until the first set_backlight
+	// Off on the GPIO until the FTM runs, then the pin moves to the channel (which starts at 0 %)
 	if (k22f_pwm_start(GD77_BACKLIGHT_FTM, GD77_BACKLIGHT_CH, GD77_BACKLIGHT_HZ)) {
 		k22f_pin_config(PIN_BACKLIGHT, K22F_MUX(m->alt));
 		pwm = true;
@@ -96,9 +95,9 @@ static void sweep(void)
 
 	for (uint8_t r = 2; r <= 3; r++) {
 		for (uint8_t c = 0; c < sizeof contrast; c++) {
-			k22f_pin_write(PIN_BACKLIGHT, true);	// off (active low)
-			hal_delay_ms(300);
 			k22f_pin_write(PIN_BACKLIGHT, false);
+			hal_delay_ms(300);
+			k22f_pin_write(PIN_BACKLIGHT, true);
 			bus_begin();
 			bus_cmd((uint8_t)(0x20u | r));	// regulator ratio
 			bus_cmd(0x81u);			// electronic volume ...
@@ -140,10 +139,9 @@ static void flush(const void *fb, uint16_t y0, uint16_t y1)
 static void set_backlight(uint8_t percent)
 {
 	if (pwm) {
-		// Active low: the duty cycle is the time off
-		k22f_pwm_set(GD77_BACKLIGHT_FTM, GD77_BACKLIGHT_CH, (uint8_t)(100u - (percent > 100u ? 100u : percent)));
+		k22f_pwm_set(GD77_BACKLIGHT_FTM, GD77_BACKLIGHT_CH, percent > 100u ? 100u : percent);
 	} else {
-		k22f_pin_write(PIN_BACKLIGHT, percent == 0);	// active low
+		k22f_pin_write(PIN_BACKLIGHT, percent > 0);
 	}
 }
 

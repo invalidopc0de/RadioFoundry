@@ -18,7 +18,7 @@
 #define PIN_LCD_A0		K22F_PIN(K22F_PORT_C, 10)	// low = command, high = data
 #define PIN_LCD_SCK		K22F_PIN(K22F_PORT_C, 11)	// data taken on the rising edge
 #define PIN_LCD_SDA		K22F_PIN(K22F_PORT_C, 12)	// MSB first
-#define PIN_BACKLIGHT		K22F_PIN(K22F_PORT_C, 4)		// low = on (active low, seen on a radio; no PWM: plain GPIO)
+#define PIN_BACKLIGHT		K22F_PIN(K22F_PORT_C, 4)		// high = on (no PWM: plain GPIO)
 
 // Keys: a 4 x 5 matrix (columns driven low one at a time, rows read with pull-ups) and four direct inputs
 #define PIN_KEY_COL0		K22F_PIN(K22F_PORT_C, 0)		// PTC0..PTC3
