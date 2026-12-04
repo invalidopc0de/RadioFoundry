@@ -458,7 +458,7 @@
 #ifndef CONFIG_DMR_DATA_CORE
 #define CONFIG_DMR_DATA_CORE		(CONFIG_DMR_SMS || CONFIG_DMR_ARS || CONFIG_DMR_LRRP || CONFIG_DMR_SIGNALING || \
 					 CONFIG_DMR_EMERGENCY || CONFIG_DMR_IP_GATEWAY || CONFIG_ZONE_SHARE || CONFIG_CRASH_REPORT || \
-					 CONFIG_APRS_DMR)
+					 CONFIG_APRS_DMR || CONFIG_P25_DATA)
 #endif
 // The position service (core/position): the board GPS, a host's NMEA, the fixed position. Built for the GPS and for
 // everything that reports our position (DMR GPS Info, LRRP, APRS), so each works without the others
@@ -617,8 +617,8 @@
 #if CONFIG_P25_TRUNK_TX && !CONFIG_P25_TRUNK
 #error "CONFIG_P25_TRUNK_TX needs CONFIG_P25_TRUNK"
 #endif
-#if CONFIG_P25_DATA && !(CONFIG_P25 && CONFIG_DMR_IP_GATEWAY)
-#error "CONFIG_P25_DATA needs CONFIG_P25 and CONFIG_DMR_IP_GATEWAY"
+#if CONFIG_P25_DATA && !(CONFIG_P25 && CONFIG_DMR)
+#error "CONFIG_P25_DATA needs CONFIG_P25 and CONFIG_DMR (the DMR data core's air queue)"
 #endif
 #if CONFIG_P25_LOCATION && !CONFIG_P25_DATA
 #error "CONFIG_P25_LOCATION needs CONFIG_P25_DATA"

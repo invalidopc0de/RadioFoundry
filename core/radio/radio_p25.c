@@ -241,7 +241,9 @@ static bool data_on;			// mem->data runs
 static uint8_t data_kind;		// p25_data_tx_kind_t of the transmission primed, NONE without one
 static bool data_went;			// ... and it started
 static uint32_t data_own;		// the radio's DMR ID: the host's and the radio's addresses (12.x, 13.x) come from it
+#if CONFIG_DMR_IP_GATEWAY
 static dmrDataPacket_t *data_slot;	// the datagram being put together for the host
+#endif
 static p25_data_stats_t data_stats;	// packet data's counters, from power on (RESET_COUNTERS clears them)
 static p25_data_caps_t data_caps;	// the last data fragments received, as they came (p25_data_diag)
 
@@ -267,6 +269,16 @@ static bool data_frag(bool frag_first, bool frag_last, bool group, uint32_t from
 		      void *ctx)
 {
 	(void)ctx;
+#if !CONFIG_DMR_IP_GATEWAY
+	// No gateway to hand it to: packet data carries text, alerts and location here, a datagram goes
+	(void)frag_first;
+	(void)frag_last;
+	(void)group;
+	(void)from;
+	(void)data;
+	(void)len;
+	return false;
+#else
 	if (frag_first) {
 		data_slot = hostlink_net_packet_slot();
 		if (data_slot != NULL)
@@ -291,6 +303,7 @@ static bool data_frag(bool frag_first, bool frag_last, bool group, uint32_t from
 		data_slot = NULL;
 	}
 	return true;
+#endif
 }
 
 // Raw user data: to the host's raw port, as DMR short data is
@@ -308,9 +321,15 @@ static void data_raw(bool group, uint32_t from, const uint8_t *data, uint16_t le
 		}
 	}
 #endif
+	(void)ctx;
+#if !CONFIG_DMR_IP_GATEWAY
+	(void)group;	// raw data other than a text message: no host to give it to
+	(void)from;
+	(void)data;
+	(void)len;
+#else
 	dmrDataPacket_t *p = hostlink_net_packet_slot();
 
-	(void)ctx;
 	if (p == NULL || len > DMR_DATA_MAX_PACKET)
 		return;
 	memcpy(p->data, data, len);
@@ -322,14 +341,20 @@ static void data_raw(bool group, uint32_t from, const uint8_t *data, uint16_t le
 	p->src = from;
 	p->privacy.present = false;
 	hostlink_net_packet_commit();
+#endif
 }
 
-// The radio's address and the host's: what we answer ARP for
+// The radio's address and the host's: what we answer ARP for (no IP without the gateway: nothing)
 static bool data_ours(uint32_t ip, void *ctx)
 {
 	(void)ctx;
+#if CONFIG_DMR_IP_GATEWAY
 	return data_own != 0 && (ip == dmrDataIdAddress(false, data_own) || ip == dmrDataPeripheralAddress(data_own) ||
 				 ip == ipGatewayRadioIP() || ip == ipGatewayHostIP());
+#else
+	(void)ip;
+	return false;
+#endif
 }
 
 #if CONFIG_P25_LOCATION
@@ -432,7 +457,9 @@ static void data_begin(const p25_engine_cfg_t *cfg, uint32_t own_id)
 	data_own = own_id & 0xFFFFFFu;
 	data_kind = P25_DATA_TX_NONE;
 	data_went = false;
+#if CONFIG_DMR_IP_GATEWAY
 	data_slot = NULL;
+#endif
 	p25_data_begin(&mem->data, &dc, &data_hooks, hal_millis(), &data_stats);
 	mem->data.caps = &data_caps;
 #if CONFIG_P25_LOCATION
@@ -442,7 +469,9 @@ static void data_begin(const p25_engine_cfg_t *cfg, uint32_t own_id)
 	data_on = true;
 }
 
-// The air queue's bearer while packet data runs (docs/spec/p25-data.md 6)
+#if CONFIG_DMR_AIR_QUEUE
+// The air queue's bearer while packet data runs (docs/spec/p25-data.md 6): how the IP gateway reaches the P25 air.
+// Text messages and call alerts go to packet data directly and need no queue
 static bool bearer_active(void)
 {
 	return data_on;
@@ -475,6 +504,7 @@ static bool bearer_ok(void)
 }
 
 static const airqBearer_t bearer = { bearer_active, bearer_send, bearer_busy, bearer_ok };
+#endif
 
 #if CONFIG_P25_TEXT
 // A text message to send (docs/spec/p25-data.md 10): the UI task writes it and moves want; the radio task hands it to
@@ -715,10 +745,12 @@ static void data_tx_over(void)
 	data_went = false;
 }
 
+#if CONFIG_DMR_IP_GATEWAY
 static bool data_resolves(void)
 {
 	return data_on;
 }
+#endif
 
 bool radio_p25_data_cap(uint8_t i, p25_data_cap_t *out, uint32_t *count)
 {
@@ -745,8 +777,12 @@ void radio_p25_init(const hal_audio_t *audio)
 	nogo_full = false;
 #if CONFIG_P25_DATA
 	data_on = false;
+#if CONFIG_DMR_AIR_QUEUE
 	airqSetBearer(&bearer);
+#endif
+#if CONFIG_DMR_IP_GATEWAY
 	ipGatewaySetAirResolves(data_resolves);
+#endif
 #endif
 #if CONFIG_P25_HEARD
 	p25_heard_clear(&heard_live);
@@ -1399,7 +1435,9 @@ void radio_p25_end(void)
 #if CONFIG_P25_DATA
 	data_on = false;		// (the air queue's packet in hand ends as failed: bearer_busy is false now)
 	data_kind = P25_DATA_TX_NONE;
+#if CONFIG_DMR_IP_GATEWAY
 	data_slot = NULL;
+#endif
 #endif
 	p25_engine_view(&mem->eng, &ev);
 	count(&ev);

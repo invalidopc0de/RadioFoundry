@@ -4,8 +4,10 @@
 # P25 packet data
 
 IPv4 over P25 packet data on a conventional channel, so the IP gateway ([usb-network.md](usb-network.md), over USB
-or PPP) reaches the air on a P25 channel as it does on a DMR one. Switch: `CONFIG_P25_DATA` (on with `P25` and
-`DMR_IP_GATEWAY`, [build-config.md](../build-config.md)). Which radios have it: [feature-matrix.md](../feature-matrix.md).
+or PPP) reaches the air on a P25 channel as it does on a DMR one. Switch: `CONFIG_P25_DATA` (on by default with `P25`
+and `DMR_IP_GATEWAY`; it needs only `P25` and `DMR`, [build-config.md](../build-config.md)). Built without the gateway,
+packet data carries text messages (10), call alerts and location reports, and a received datagram is dropped (no host to
+hand it to); ARP answers nothing. Which radios have it: [feature-matrix.md](../feature-matrix.md).
 
 Sources, by clause below: TIA-102.BAAA-B 5, 6, 7.2.4 (packets, trellis, the data unit), TIA-102.BAED-A (link control),
 TIA-102.BAEB-C 2-4 (the IP data bearer, SCEP and its ARP), TIA-102.BAAC-D 2.3, 2.4, 2.9 (MFID, LLID, SAP values).

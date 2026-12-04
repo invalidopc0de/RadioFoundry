@@ -350,8 +350,10 @@ CONFIG_P25_TRUNK ?= $(CONFIG_P25)
 # P25 transmit is not affected. Needs P25_TRUNK
 CONFIG_P25_TRUNK_TX ?= $(CONFIG_P25_TRUNK)
 # P25 packet data on conventional channels (core/p25/p25_pdu.c, p25_llc.c, p25_data.c; docs/spec/p25-data.md): data
-# packets, confirmed and unconfirmed, and IPv4 over them (SCEP with its ARP), so the IP gateway reaches the air on a P25
-# channel as it does on a DMR one. Needs P25 and DMR_IP_GATEWAY
+# packets, confirmed and unconfirmed, and with DMR_IP_GATEWAY IPv4 over them (SCEP with its ARP), so the IP gateway
+# reaches the air on a P25 channel as it does on a DMR one. Without the gateway it carries text messages, call alerts
+# and location (P25_TEXT, P25_SIGNALING, P25_LOCATION) and drops received datagrams. Needs P25 and DMR (its air queue is
+# the DMR data core's, which it turns on); on by default with the gateway
 CONFIG_P25_DATA ?= $(if $(and $(filter y,$(CONFIG_P25)),$(filter y,$(CONFIG_DMR_IP_GATEWAY))),y,n)
 # P25 Tier 1 location (core/p25/p25_loc.c, docs/spec/p25-location.md): the radio's position as NMEA in an unconfirmed
 # packet on the Location Service SAP after a transmission, on an interval or on request, and other radios' positions
@@ -447,7 +449,7 @@ $(if $(and $(call feature_on,NXDN_SCRAMBLER),$(if $(call feature_on,NXDN),,x)),$
 $(if $(and $(call feature_on,AIR_RAW),$(if $(call feature_on,AIR),,x)),$(error CONFIG_AIR_RAW=y needs CONFIG_P25=y or CONFIG_NXDN=y (an air-framed mode)))
 $(if $(and $(call feature_on,P25_TRUNK),$(if $(call feature_on,P25),,x)),$(error CONFIG_P25_TRUNK=y needs CONFIG_P25=y))
 $(if $(and $(call feature_on,P25_TRUNK_TX),$(if $(call feature_on,P25_TRUNK),,x)),$(error CONFIG_P25_TRUNK_TX=y needs CONFIG_P25_TRUNK=y))
-$(if $(and $(call feature_on,P25_DATA),$(if $(and $(call feature_on,P25),$(call feature_on,DMR_IP_GATEWAY)),,x)),$(error CONFIG_P25_DATA=y needs CONFIG_P25=y and CONFIG_DMR_IP_GATEWAY=y))
+$(if $(and $(call feature_on,P25_DATA),$(if $(and $(call feature_on,P25),$(call feature_on,DMR)),,x)),$(error CONFIG_P25_DATA=y needs CONFIG_P25=y and CONFIG_DMR=y))
 $(if $(and $(call feature_on,P25_HEARD),$(if $(call feature_on,P25),,x)),$(error CONFIG_P25_HEARD=y needs CONFIG_P25=y))
 $(if $(and $(call feature_on,P25_LOCATION),$(if $(call feature_on,P25_DATA),,x)),$(error CONFIG_P25_LOCATION=y needs CONFIG_P25_DATA=y))
 $(if $(and $(call feature_on,P25_SIGNALING),$(if $(and $(call feature_on,P25_DATA),$(call feature_on,P25_TRUNK),$(call feature_on,DMR_SIGNALING)),,x)),$(error CONFIG_P25_SIGNALING=y needs CONFIG_P25_DATA, CONFIG_P25_TRUNK and CONFIG_DMR_SIGNALING))
@@ -601,7 +603,7 @@ ifeq ($(call feature_on,FM)$(call feature_on,DMR),)
 endif
 
 # Derived: the shared packet data / CSBK code is built when any data feature is on (the emergency alarm is a CSBK)
-CONFIG_DMR_DATA_CORE := $(if $(strip $(foreach f,DMR_SMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY DMR_IP_GATEWAY ZONE_SHARE CRASH_REPORT APRS_DMR,$(call feature_on,$(f)))),y,n)
+CONFIG_DMR_DATA_CORE := $(if $(strip $(foreach f,DMR_SMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY DMR_IP_GATEWAY ZONE_SHARE CRASH_REPORT APRS_DMR P25_DATA,$(call feature_on,$(f)))),y,n)
 
 # Derived: the position service (core/position) is built for the GPS and for everything that reports our position
 CONFIG_POSITION := $(if $(strip $(foreach f,GPS APRS DMR_LRRP DMR_GPS P25_LOCATION,$(call feature_on,$(f)))),y,n)
