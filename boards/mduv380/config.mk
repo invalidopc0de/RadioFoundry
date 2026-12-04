@@ -15,6 +15,9 @@ CONFIG_APRS_IGATE ?= n
 # P25 packet data, on by default (it fits the default image), doesn't fit beside every other switch (about 11 KB,
 # docs/feature-matrix.md): the maximal build turns it off
 MAXIMAL_VARS := LTO=1 CONFIG_P25_DATA=n
+# P25 location reports off by default: with them, beside every other P25 feature, the default image's RAM overflows
+# by 708 bytes; a custom build can trade another feature for them
+CONFIG_P25_LOCATION ?= n
 # Left out of tools/ci.sh's maximal configuration: PPP stands in for the USB network adapter on UART-only radios
 # (docs/spec/ppp.md), and this one has the adapter; the APRS iGate is off by default (above); French, off by
 # default, so that the maximal build keeps satellite tracking and still fits the app region; Chinese stays out too

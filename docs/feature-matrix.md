@@ -55,7 +55,7 @@ is `tools/bringup.py list --radio <id>`.
 | `p25_trunk` | not recorded | not recorded | not recorded | not recorded | not written | not recorded | not recorded | not recorded | not recorded |
 | `p25_trunk_tx` | not recorded | not recorded | not recorded | not recorded | off | not recorded | not recorded | off | not recorded |
 | `p25_heard` | not recorded | not recorded | not recorded | not recorded | off | not recorded | not recorded | not recorded | not recorded |
-| `p25_location` | not recorded | not recorded | not recorded | not recorded | off | not recorded | not recorded | off | off |
+| `p25_location` | not recorded | off | not recorded | not recorded | off | off | not recorded | off | off |
 | `p25_data` | not recorded | not recorded | not recorded | not recorded | off | not recorded | not recorded | not recorded | off |
 | `p25_text` | not recorded | not recorded | not recorded | not recorded | off | not recorded | not recorded | not recorded | off |
 | `p25_signaling` | not recorded | not recorded | not recorded | not recorded | off | not recorded | not recorded | not recorded | off |
@@ -315,7 +315,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `P25_TRUNK_TX` | ● | ● | ● | ● | ○ | ● | ● | ○ | ● |
 | `P25_DATA` | ● | ● | ● | ● | ○ | ● | ● | ● | ○ |
 | `P25_HEARD` | ● | ● | ● | ● | ○ | ● | ● | ● | ● |
-| `P25_LOCATION` | ● | ● | ● | ● | ○ | ● | ● | ○ | ○ |
+| `P25_LOCATION` | ● | ○ | ● | ● | ○ | ○ | ● | ○ | ○ |
 | `P25_TEXT` | ● | ● | ● | ● | ○ | ● | ● | ● | ○ |
 | `P25_SIGNALING` | ● | ● | ● | ● | ○ | ● | ● | ● | ○ |
 | `NXDN` | ● | ● | ● | ● | … | ● | ● | … | ● |
