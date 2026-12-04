@@ -249,8 +249,9 @@ last accepted one, so one interrupt per 30 ms slot is kept; the falling edge alo
 
 ### 5.4 Transmit path
 
-Written, off by default. Build variable `CONFIG_GD77_TX=y` marks both bands as transmit capable; without it `tx()`
-refuses and the transmit code isn't built. With it `tx()` still refuses unless the calibration point
+On by default since FM transmit keyed on a radio (R, 2026-12-03: low power at 145.500 MHz, carrier and voice heard on
+a second receiver; output power and deviation not measured). Build variable `CONFIG_GD77_TX=n` turns it off: then
+`tx()` refuses and the transmit code isn't built. `tx()` refuses unless the calibration point
 (`gd77_cal_at`, 6.4) is valid for the frequency: a valid block for the band and the frequency inside its TX range.
 
 | Line | Role | Tag |
@@ -658,7 +659,7 @@ Each needs a radio on the bench.
 | FM receive (AT1846S, HR_C6000 FM path) | written, unverified |
 | Audio: PCM stream, speaker amplifier, beeps (8) | written, host tested (framing), unverified |
 | AT1846S profile, RF switching order, DAC0 ramp (5.1, 5.5) | written, host tested, unverified |
-| Transmit (FM and DMR) | written; refused unless built with `CONFIG_GD77_TX=y` and calibrated |
+| Transmit (FM and DMR) | FM keyed on a radio at low power (power and deviation unmeasured); DMR untested; P25 refused (the air glue's RF switching isn't written) |
 | DMR receive (interrupts, slot engine, voice port) | written, unverified |
 | DMR voice codec (5.6) | the radio's own codec run in place, merged on the user's machine ([codec-gd77.md](codec-gd77.md)); host checked, unverified |
 | Storage: settings and codeplug on the data flash (6.2), EEPROM read only (6.3) | written, host tested, unverified |

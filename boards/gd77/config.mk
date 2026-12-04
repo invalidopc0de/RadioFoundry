@@ -3,9 +3,10 @@
 # GD-77 feature defaults (config/features.mk lists them all). Bring-up state (docs/spec/hardware-gd77.md 12): the UI on
 # the 128x64 display, keys, power and FM receive. DMR: the HR_C6000 slot engine, the voice port (SPI1) and the PCM
 # stream are wired; the codec is the radio's own, merged on the user's machine (docs/spec/codec-gd77.md)
-# Transmit, FM and DMR: off until the PA path and the calibration are confirmed on a radio. With y the bands allow it
-# and tx() keys only with a valid calibration point (docs/build-config.md, "Board build variables")
-CONFIG_GD77_TX ?= n
+# Transmit: on. FM transmit keyed on a radio at low power with the factory calibration (2026-12-03); tx() keys only
+# with a valid calibration point. P25 transmit stays refused (dmr_gd77.c air_fit). n turns every transmit off
+# (docs/build-config.md, "Board build variables")
+CONFIG_GD77_TX ?= y
 MCU_DEFS += -DCONFIG_GD77_TX=$(if $(filter y,$(CONFIG_GD77_TX)),1,0)
 # USB serial (CDC-ACM) with the host link, the debug link and the open-firmware CPS (docs/spec/hardware-gd77.md 13)
 # The radio's languages: off, as the image doesn't fit the flash below the codec slot with them (11 KB over with
@@ -76,7 +77,7 @@ CONFIG_GPS ?= n
 CONFIG_SATELLITE_TLE ?= n
 # DMR trunking (about 39 KB) doesn't fit with the rest of the default image
 CONFIG_DMR_TRUNK ?= n
-# Single frequency repeating transmits: off while transmit is (CONFIG_GD77_TX above)
+# Single frequency repeating: off, it doesn't fit with P25 in the default image
 CONFIG_SFR ?= n
 # P25 (receive and trunk following through board.air) takes the flash and SRAM_L the DMR services had: the DMR
 # extras are off so FM and P25 fit below the codec slot (DMR voice stays on: board.air is the HR_C6000 glue in
@@ -94,7 +95,7 @@ CONFIG_DMR_ROAMING ?= n
 CONFIG_DMR_UDP_COMPRESS ?= n
 CONFIG_VFO_DMR ?= n
 CONFIG_DUAL_WATCH ?= n
-# Trunked P25 receive only: transmit is off on this radio (CONFIG_GD77_TX above), so its transmit side is left out
+# Trunked P25 receive only: P25 transmit isn't brought up on this radio (dmr_gd77.c), so its transmit side is left out
 CONFIG_P25_TRUNK_TX ?= n
 # The maximal configuration leaves these off too: with them on, the image doesn't fit
 MAXIMAL_SKIP += DMR_TRUNK DMR_TRUNK_TX DMR_TRUNK_SUPL DMR_TRUNK_GW SATELLITE_TLE SFR SFR_DUALPATH_RX SFR_CWID

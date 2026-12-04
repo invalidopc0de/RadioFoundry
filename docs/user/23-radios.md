@@ -723,7 +723,8 @@ focus. The key positions come from the radio's wiring as documented, not yet con
 
 ### What the GD-77 lacks today
 
-- No transmit, FM or DMR.
+- FM transmit works at low power; its output power and deviation haven't been measured. No P25 transmit yet: P25
+  and P25 trunking are receive only.
 - No DMR voice: the codec isn't placed yet.
 - The update path, the keys and the battery reading haven't been checked on a radio.
 ## Retevis RT10
