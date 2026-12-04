@@ -487,6 +487,18 @@ static void apply_rx_cal(uint32_t hz, at1846s_bw_t bw)
 	count(at1846s_write(&r.rf, 0, 0x3F, cal.sq_reg[bw][2]));
 }
 
+// The reference oscillator's tune word for the band (HR_C6000 4:0x47 / 4:0x48, offset 4:0x04, the calibration's id 0x40),
+// at every tune in receive as well as transmit (hardware-gd77.md 5.4.1, S). Left at the chip's start value (0x021) the
+// reference is off, and the error grows with frequency: on a radio UHF received distorted (squelch shut on a strong
+// carrier) and transmitted off frequency, VHF less so. A band without a valid calibration point keeps what it has
+static void apply_rx_ref(uint32_t hz)
+{
+	gd77_cal_point_t cal;
+	if (gd77_cal_at(hz, &cal)) {
+		count(hrc6000_set_mod_bias(&r.modem, cal.c6k_bias, cal.c6k_offset));
+	}
+}
+
 static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *rx_tone)
 {
 	if (!board_in_band(hz, false)) {
@@ -530,6 +542,7 @@ static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *rx_tone)
 		// has already restarted it, or kept a repeater's timing
 		gd77_dmr_rx_restart();
 	}
+	apply_rx_ref(hz);
 	r.tx_on = false;
 	return true;
 }
