@@ -725,7 +725,7 @@ Two muxes route the analog audio (S):
 Both start low. Another firmware sends FM receive audio straight from the AT1846S to the amplifier (PTC5 high) and FM
 transmit audio from the microphone to the AT1846S (PTC6 low). RadioFoundry does the same for FM receive: PTC5 is high
 while FM alone plays, and low for PCM (beeps, digital voice) and at idle, so the HR_C6000's line out reaches the
-amplifier. PTC6 stays low until transmit is brought up.
+amplifier. PTC6 goes high while a digital mode (DMR, P25) transmits, so the microphone reaches the HR_C6000's MIC_P, and is low otherwise (FM transmit, receive): with it low, P25 transmitted silence (R, 2026-12-04).
 
 FM audio in another firmware's source (S):
 

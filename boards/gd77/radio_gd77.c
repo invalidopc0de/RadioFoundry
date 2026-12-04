@@ -585,7 +585,9 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tx_to
 
 	if (r.mode == RADIO_MODE_DMR) {
 		// Arm only: the receiver stays on the RX frequency until our first burst. The per-burst switching
-		// writes only the tuning registers, so the values set here hold for every burst
+		// writes only the tuning registers, so the values set here hold for every burst. Digital voice is the
+		// HR_C6000's: the microphone goes to its MIC_P input (PTC6 high, hardware-gd77.md 8)
+		k22f_pin_write(PIN_MIC_MUX, true);
 		apply_tx_cal(&cal, rf_bw(bw), AT1846S_TONE_NONE);
 		r.dmr_tx_hz = hz;
 		r.dmr_drive = drive;
@@ -597,6 +599,7 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tx_to
 
 	uint16_t tone_value;
 	at1846s_tone_t tone = rf_tone(tx_tone, &tone_value);
+	k22f_pin_write(PIN_MIC_MUX, false);
 	// FM transmit is the AT1846S's own modulation from its microphone input (PTC6 low): the HR_C6000 stays out of it
 	// (hardware-gd77.md 5.5.1, S). Its FM transmit mode put a modulator with no microphone on the reference (MOD1):
 	// quiet, noisy audio. apply_tx_cal still writes the reference's bias
@@ -625,6 +628,7 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tx_to
 
 static void tx_off(void)
 {
+	k22f_pin_write(PIN_MIC_MUX, false);	// the microphone back to the AT1846S, FM's
 	if (r.mode == RADIO_MODE_DMR) {
 		dmr_disarm();	// after DMR_EV_TX_DONE this only disarms; before it, the transmission is cut
 		r.rf_isr_dirty = !r.rx_valid;	// rx() below retunes with forced writes; without it, resync here
