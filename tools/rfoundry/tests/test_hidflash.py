@@ -129,9 +129,13 @@ class Cli(unittest.TestCase):
         self._orig = G.load_specs
         self.spec["placed"] = {"tag": 0x1234}
         G.load_specs = lambda directory=G.PACKS_DIR, board=None: {"synthetic": self.spec}
+        # No radio on USB whatever is plugged into this machine: auto takes the update mode route
+        self._orig_usb = cli.rfoundry_on_usb
+        cli.rfoundry_on_usb = lambda: False
 
     def tearDown(self):
         G.load_specs = self._orig
+        cli.rfoundry_on_usb = self._orig_usb
 
     def run_cli(self, argv):
         out, err = io.StringIO(), io.StringIO()
@@ -155,6 +159,22 @@ class Cli(unittest.TestCase):
         rc, log = self.run_cli(["flash", self.app, "--board", BOARD, "--stock", self.stock, "--dry-run"])
         self.assertEqual(rc, 0, log)
         self.assertIn("dry run", log)
+
+    def test_auto_route_takes_the_stub_for_a_running_radio(self):
+        # RadioFoundry on USB: auto goes through the stub (no stock file, no update mode); bootloader forces update mode
+        cli.rfoundry_on_usb = lambda: True
+        taken = []
+        orig = cli.cmd_flash_stub
+        cli.cmd_flash_stub = lambda args, board, image, merged: taken.append("stub") or 0
+        try:
+            rc, log = self.run_cli(["flash", self.app, "--board", BOARD, "--dry-run"])
+            self.assertEqual((rc, taken), (0, ["stub"]), log)
+            rc, log = self.run_cli(["flash", self.app, "--board", BOARD, "--route", "bootloader", "--dry-run"])
+            self.assertNotEqual(rc, 0)
+            self.assertIn("--stock", log)
+            self.assertEqual(taken, ["stub"])
+        finally:
+            cli.cmd_flash_stub = orig
 
     def test_needs_stock_and_unknown_build(self):
         rc, log = self.run_cli(["flash", self.app, "--board", BOARD, "--dry-run"])

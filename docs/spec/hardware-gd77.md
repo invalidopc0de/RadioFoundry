@@ -603,13 +603,15 @@ image (`rfoundry_gd77.bin`, linked for flash 0x4000) with its `.elf` and `.map`,
 `codecs/`, `rfoundry_gd77_codec.bin`: the same image with the codec merged in (`tools/k22f_codec.py`), a flat image from
 flash 0x4000 up to 0x7B780, the codec descriptor's end. The radio's loader takes an update file over USB HID: rfoundry
 and the web flasher write the image into a copy of an update file the user supplies and send it
-([update-gd77.md](update-gd77.md)). Unverified on a radio.
+([update-gd77.md](update-gd77.md)). Run on a radio (2026-12-03, rfoundry with a stock V4.3.6 file): a stock radio took
+RadioFoundry this way, and the stock file went back the same way.
 
 A radio already running an RadioFoundry build with `CONFIG_STUB_ENTRY=y` can be updated without update mode, through the K22F
 flash stub (section 16): `stub/stubtool.py PORT --rfoundry-enter --write-app rfoundry_gd77_codec.bin` (or the
 plain `rfoundry_gd77.bin`, which keeps the codec in place). It writes only the 2 KB sectors that changed, never below 0x4000
-or the last sector, and backs up or restores the whole flash and the SPI NOR above its first megabyte. Unverified: it
-has not run on a radio.
+or the last sector, and backs up or restores the whole flash and the SPI NOR above its first megabyte. Run on a radio
+(2026-12-03): a program flash backup (1 s), an install of 158 changed sectors (8 s, CRC verified) and a reset into the
+new build. `rfoundry flash IMAGE --board gd77` takes this route on its own when RadioFoundry is on USB.
 
 ## 11. Open items
 
@@ -663,7 +665,7 @@ Each needs a radio on the bench.
 | Storage: settings and codeplug on the data flash (6.2), EEPROM read only (6.3) | written, host tested, unverified |
 | Factory calibration: both blocks loaded and checked, converted and applied (6.4) | written, host tested, unverified |
 | USB serial: host link, debug link, board view (13, 14) | written, unverified; the network adapter off |
-| Update image packaging and flashing (rfoundry, web flasher) | written and host tested; unverified on a radio |
+| Update image packaging and flashing (rfoundry, web flasher) | rfoundry run on a radio, update mode and the stub; the web flasher unverified |
 | Flash stub entry and the K22F stub (10, 16) | written, host tested, unverified; `CONFIG_STUB_ENTRY` on by default |
 
 ## 13. USB
@@ -748,7 +750,7 @@ decides: a record it overwrote is ignored, never shown wrong.
 The K22F flash stub ([stub-k22f.md](stub-k22f.md)) installs builds and backs up the flash through a running RadioFoundry. This
 section holds the GD-77's profile: `boards/gd77/board.toml` `[flash.stub]`, read by `stub/k22stub.py` `BOARDS`.
 `tests/host/k22stub_wire_check.py` checks it against `memory.ld`, `board.mk`, `pins.h` and `storage_gd77.h`.
-Unverified: the stub has not run on a radio.
+Run on a radio (2026-12-03): backup, install and reset (section 10).
 
 | Profile key | Value | Source |
 |---|---|---|

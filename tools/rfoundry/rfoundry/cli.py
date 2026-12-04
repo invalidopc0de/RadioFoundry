@@ -816,7 +816,11 @@ def cmd_flash(args):
     if board.family == "serial-loader":
         return cmd_flash_serial(args, board, man, image, merged)
     if board.family == "usb-hid-sgl":
-        if args.route == serialflash.STUB:
+        # auto: the stub when RadioFoundry already runs on the radio (no keys at power-on), else the radio's update mode
+        if args.route == serialflash.STUB or (args.route == serialflash.AUTO and not sim and rfoundry_on_usb()):
+            if args.route == serialflash.AUTO:
+                say("radio    RadioFoundry running on USB: installing through its flash stub (--route bootloader for "
+                    "update mode)")
             return cmd_flash_stub(args, board, image, merged)
         return cmd_flash_hid(args, board, image)
     if board.family == "serial-iap":
@@ -1091,6 +1095,18 @@ def cmd_flash_stub(args, board, image, merged):
     if rc and source is not None:
         say("note     the codec move may not have finished: " + stub_move_note(source))
     return rc
+
+
+RFOUNDRY_USB_ID = (0x1FC9, 0x0094)	# RadioFoundry's USB serial device, and its flash stub's
+
+
+def rfoundry_on_usb():
+    """True when a radio running RadioFoundry is on USB (its serial device), for the stub route."""
+    try:
+        from serial.tools import list_ports
+    except ImportError:
+        return False
+    return any((p.vid, p.pid) == RFOUNDRY_USB_ID for p in list_ports.comports())
 
 
 def cmd_flash_hid(args, board, image):

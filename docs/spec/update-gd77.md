@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: MIT -->
 # GD-77 family: the update file and the bootloader's update protocol
 
-Status: written for the host side, tested against a model loader only, 2026-10-21. Nothing here has been tried on a
-radio. Every line marked unverified needs a first run on a bench radio.
+Status: written for the host side, 2026-10-21. First run on a radio 2026-12-03: an install of RadioFoundry and of a
+stock file both went through, after the tag answer and the block address were corrected (3). Lines still marked
+unverified haven't been checked.
 
 The radio's loader sits below flash 0x4000 and is never written. It takes the application from a PC over USB HID. The
 file the radio's own update tool uses is a `.sgl` file. rfoundry writes RadioFoundry into a copy of a `.sgl` file the user

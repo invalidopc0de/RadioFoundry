@@ -705,14 +705,15 @@ signaling but no voice yet.
 
 ### Installing on the GD-77
 
-Builds go in through the radio's own update mode, so the stock loader stays. Follow [Installing](02-installing.md)
-with these values. The update path has not run on a radio yet.
+The first build goes in through the radio's own update mode, so the stock loader stays. Follow
+[Installing](02-installing.md) with these values. Once RadioFoundry runs, later builds install over the USB cable with
+the radio switched on as usual: `rfoundry flash IMAGE --board gd77` finds it and needs no keys or stock file.
 
 | Item | GD-77 |
 |---|---|
 | Stock firmware file | One of the radio's own update files (`.sgl`) from the manufacturer's download. rfoundry writes the build into a copy of it and takes the voice codec from it |
 | Update mode | Switch the radio off, hold both side keys below **PTT** and switch it on, with the USB cable connected |
-| Command line | `rfoundry flash IMAGE --board gd77 --stock FILE.sgl` |
+| Command line | `rfoundry flash IMAGE --board gd77 --stock FILE.sgl` (first install); `rfoundry flash IMAGE --board gd77` (updates) |
 | Board name | `gd77` |
 
 ### GD-77 keys
