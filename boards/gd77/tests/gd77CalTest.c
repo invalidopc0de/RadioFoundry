@@ -215,8 +215,14 @@ static void test_invalid(void)
 	memset(b, 0xFF, sizeof b);
 	CHECK(!gd77_cal_convert(b, 446000000u, &p) && !p.valid && !p.rx_valid);
 	block(b, 4000, 4700, 4000, 4700);
-	b[0x66] = 0x10;		// id 0x50 byte 2 at the check's limit
+	b[0x66] = 0x80;		// id 0x50 byte 2 at the check's limit
 	CHECK(!gd77_cal_convert(b, 446000000u, &p) && !p.valid && !p.rx_valid);
+	// A radio's factory field 0x50 (both bands): voice gain 0x31, once refused by a limit of 0x10
+	block(b, 4000, 4800, 4000, 4800);
+	static const uint8_t f50[8] = { 0x0F, 0x0E, 0x31, 0x05, 0x27, 0x00, 0x27, 0x00 };
+	memcpy(&b[0x64], f50, sizeof f50);
+	CHECK(gd77_cal_check(b));
+	CHECK(gd77_cal_convert(b, 446000000u, &p) && p.valid && p.voice_gain == 0x31 && p.pa_drv == 0x0F);
 }
 
 // --- Through the loader: the band split ---

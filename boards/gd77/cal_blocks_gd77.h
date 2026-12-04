@@ -59,7 +59,7 @@ bool gd77_cal_range(gd77_cal_band_t band, uint8_t type, uint16_t *lo, uint16_t *
 // The whole raw block (GD77_CAL_BLOCK bytes) for diagnostics, NULL unless it is valid
 const uint8_t *gd77_cal_raw(gd77_cal_band_t band);
 
-// The sanity check a block must pass: field 0x50's first three bytes below 0x20, 0x40, 0x10; both type 1 range values
+// The sanity check a block must pass: field 0x50's first three bytes below 0x20, 0x40, 0x80; both type 1 range values
 // in 1360..5200 and outside 2601..3999; low below high
 bool gd77_cal_check(const uint8_t *raw);
 

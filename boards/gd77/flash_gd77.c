@@ -12,7 +12,8 @@
 #include "semphr.h"
 #include "task.h"
 
-static spi_nor_t nor = { .bus = &gd77_nor_bus, .fast_read = true };
+// Plain reads (0x03): the radio's data flash is read without the fast read (hardware-gd77.md 6.2, S)
+static spi_nor_t nor = { .bus = &gd77_nor_bus, .fast_read = false };
 static SemaphoreHandle_t lock;
 static bool probed;
 static uint32_t refusals;

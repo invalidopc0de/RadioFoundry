@@ -397,7 +397,7 @@ A block is used only when it reads the same twice, isn't all 0xFF or all 0x00, a
 
 | Check | Limit |
 |---|---|
-| field 0x50 bytes 0, 1, 2 | below 0x20, 0x40, 0x10 |
+| field 0x50 bytes 0, 1, 2 | below 0x20, 0x40, 0x80 (R: a radio's blocks hold 0x0F, 0x0E, 0x31) |
 | TX range, each value | 0x550-0x1450 (1360-5200), not 0xA29-0xF9F (2601-3999) |
 | TX range | low below high |
 

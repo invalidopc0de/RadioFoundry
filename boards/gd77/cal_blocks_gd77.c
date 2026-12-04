@@ -49,7 +49,8 @@ static bool range_value_ok(uint16_t v)
 bool gd77_cal_check(const uint8_t *raw)
 {
 	int f50 = cal_field_offset(&gd77_cal_layout, GD77_CAL_ID_50, NULL);
-	if (f50 < 0 || raw[f50] >= 0x20u || raw[f50 + 1] >= 0x40u || raw[f50 + 2] >= 0x10u) {
+	// Byte 2 is the 7-bit TX voice gain (AT1846S 0x41 bits 6:0): a radio's factory blocks hold 0x31 there
+	if (f50 < 0 || raw[f50] >= 0x20u || raw[f50 + 1] >= 0x40u || raw[f50 + 2] >= 0x80u) {
 		return false;
 	}
 	uint16_t lo = cal_le16(&raw[4]), hi = cal_le16(&raw[6]);

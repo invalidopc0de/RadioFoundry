@@ -190,6 +190,9 @@ static void nor_select(bool active)
 		k22f_pin_write(PIN_NOR_CS, false);
 		k22f_pin_dir(PIN_NOR_CS, true);
 	} else {
+		// Driven high first, then released (hardware-gd77.md 6.2, S): the pull-up alone raises PTA19 too slowly for a
+		// transaction straight after, and two reads of the same block came back different
+		k22f_pin_write(PIN_NOR_CS, true);
 		k22f_pin_dir(PIN_NOR_CS, false);
 	}
 }
