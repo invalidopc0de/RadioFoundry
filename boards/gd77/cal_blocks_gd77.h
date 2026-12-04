@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// GD-77 factory calibration (docs/spec/hardware-gd77.md 6.4): two blocks in the EEPROM, one per band, read once at
+// GD-77 factory calibration (docs/spec/hardware-gd77.md 6.4): two blocks in the data flash, one per band, read once at
 // start-up and never written: pick the block by frequency, read a field by id. Every field comes back as raw bytes;
 // what the fields mean and the values they give at a frequency is cal_gd77.h.
 #ifndef CAL_BLOCKS_GD77_H
@@ -10,8 +10,8 @@
 #include <stdbool.h>
 #include "cal/cal_block.h"
 
-#define GD77_CAL_UHF_ADDR	0x7C00u		// EEPROM address of the block for 180 MHz and up
-#define GD77_CAL_VHF_ADDR	0x7C70u		// below 180 MHz
+#define GD77_CAL_UHF_ADDR	0x8F000u	// data flash address of the block for 180 MHz and up (in the read-only first MB)
+#define GD77_CAL_VHF_ADDR	0x8F070u	// below 180 MHz
 #define GD77_CAL_BLOCK		0x70u		// bytes per block: 8 header, 103 field bytes, 1 spare
 #define GD77_CAL_HEADER		8u
 #define GD77_CAL_SPLIT_HZ	180000000u	// the band rule: the UHF block from here up
@@ -42,7 +42,7 @@ enum {
 
 extern const cal_layout_t gd77_cal_layout;
 
-// Read both blocks through rd (EEPROM addresses). Call again to reload
+// Read both blocks through rd (data flash addresses). Call again to reload
 void gd77_cal_load(cal_read_fn rd, void *ctx);
 // The block's state: CAL_BLOCK_OK when it was read and passed the check (gd77_cal_check)
 cal_block_state_t gd77_cal_state(gd77_cal_band_t band);

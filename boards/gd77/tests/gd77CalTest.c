@@ -221,25 +221,25 @@ static void test_invalid(void)
 
 // --- Through the loader: the band split ---
 
-static uint8_t eeprom[0x10000];
+static uint8_t mem[0x100000];	// the 1 MB data flash
 
 static bool ee_read(void *ctx, uint32_t addr, void *buf, uint32_t len)
 {
 	(void)ctx;
-	if (addr + len > sizeof eeprom) {
+	if (addr + len > sizeof mem) {
 		return false;
 	}
-	memcpy(buf, &eeprom[addr], len);
+	memcpy(buf, &mem[addr], len);
 	return true;
 }
 
 static void test_band_split(void)
 {
 	gd77_cal_point_t p;
-	memset(eeprom, 0xFF, sizeof eeprom);
-	block(&eeprom[GD77_CAL_UHF_ADDR], 4000, 4700, 4000, 4700);
-	block(&eeprom[GD77_CAL_VHF_ADDR], 1360, 1740, 1360, 1740);
-	eeprom[GD77_CAL_VHF_ADDR + 0x6D] = 0x03;	// tell the blocks apart by their RX volume
+	memset(mem, 0xFF, sizeof mem);
+	block(&mem[GD77_CAL_UHF_ADDR], 4000, 4700, 4000, 4700);
+	block(&mem[GD77_CAL_VHF_ADDR], 1360, 1740, 1360, 1740);
+	mem[GD77_CAL_VHF_ADDR + 0x6D] = 0x03;	// tell the blocks apart by their RX volume
 	gd77_cal_load(ee_read, NULL);
 	CHECK(gd77_cal_at(446000000u, &p) && p.valid && p.rx_volume == 0x09 && p.power_drive[0] == 0x3B);
 	CHECK(gd77_cal_at(145000000u, &p) && p.valid && p.rx_volume == 0x03);
@@ -247,12 +247,12 @@ static void test_band_split(void)
 	CHECK(!gd77_cal_at(179999999u, &p) && !p.valid && p.rx_valid && p.rx_volume == 0x03);
 	CHECK(!gd77_cal_at(180000000u, &p) && !p.valid && p.rx_valid && p.rx_volume == 0x09);
 	// A VHF block that fails the check: VHF gets the safe values, UHF is unaffected
-	eeprom[GD77_CAL_VHF_ADDR + 0x64] = 0x20;
+	mem[GD77_CAL_VHF_ADDR + 0x64] = 0x20;
 	gd77_cal_load(ee_read, NULL);
 	CHECK(!gd77_cal_at(145000000u, &p) && !p.valid && !p.rx_valid && p.rx_volume == GD77_CAL_DEF_VOLUME);
 	CHECK(gd77_cal_at(446000000u, &p) && p.valid);
 	// Nothing loaded at all
-	memset(eeprom, 0xFF, sizeof eeprom);
+	memset(mem, 0xFF, sizeof mem);
 	gd77_cal_load(ee_read, NULL);
 	CHECK(!gd77_cal_at(446000000u, &p) && !p.valid && !p.rx_valid);
 }

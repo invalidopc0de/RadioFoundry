@@ -44,10 +44,11 @@ bool gd77_eeprom_present(void)
 	return present;
 }
 
+// The factory calibration is in the data flash, not the EEPROM (hardware-gd77.md 6.4)
 static bool cal_read(void *ctx, uint32_t addr, void *buf, uint32_t len)
 {
 	(void)ctx;
-	return gd77_eeprom_read(addr, buf, len);
+	return gd77_flash_raw_read(addr, buf, len);
 }
 
 bool gd77_logical_read(uint32_t logical, void *buf, uint32_t len)
