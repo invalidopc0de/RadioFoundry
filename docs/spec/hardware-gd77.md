@@ -204,7 +204,28 @@ On I2C bus A at 7-bit 0x71. Register 0x04 = 0x0FD0, the 26 MHz reference setting
 | Tuning | 0x30 idle, 0x05, 0x29, 0x2A, then 0x30 for the new state |
 
 CTCSS and DCS use the shared driver's tone registers. The RSSI scale (reg 0x1B high byte) is the DM-1701's: UHF
-rssi - 151 dBm, VHF -164 + rssi x 32 / 27 dBm (U). Squelch is the core's, on RSSI and noise from reg 0x1B.
+rssi - 151 dBm, VHF -164 + rssi x 32 / 27 dBm (U; S: another firmware uses the same two formulas). Squelch is the
+core's, on RSSI and noise from reg 0x1B.
+
+#### 5.1.1 VHF and UHF in another firmware's source (S)
+
+No AT1846S register gets a value chosen by band or frequency, apart from the frequency itself and the calibration
+block that is picked (5.4.1). The init, bandwidth and FM / DMR tables are the same on every band.
+
+| Item | What the source does |
+|---|---|
+| Frequency | 0x29 = bits 31:16, 0x2A = bits 15:0 of the frequency in 62.5 Hz units (Hz / 62.5). No band factor or offset, and nothing else is written for UHF |
+| At every tune | 0x30 idle, 0x05 = 0x8763, 0x29, 0x2A, 0x49 = 0x0C15, 0x30 receive, then the calibration writes below |
+| Reg 0x05 | always 0x8763; no table of other values at particular frequencies |
+| Split frequency | 0x29 / 0x2A get the transmit frequency before 0x30 goes to transmit, and the receive frequency back before 0x30 returns to receive |
+| Reg 0x30 | no band bits: 0x4006 / 0x7006 idle, bit 5 receive, bit 6 FM transmit, 0x40C6 DMR transmit; 0x0000 powers the chip down to save power in receive |
+| Calibration writes | after every tune and every mode change, in receive as well as transmit, from the band's block: reg 0x0A bits 14:11 (PA driver current) and 10:6 (mic PGA gain); 0x41 bits 6:0; 0x44 bits 11:8, 7:4 and 3:0 (7:4 and 3:0 fixed at 0x0C in DMR); 0x59 bits 15:6 (deviation for the bandwidth); 0x48, 0x60, 0x3F (noise and RSSI thresholds for the bandwidth); 0x49 (squelch) |
+
+Reg 0x49 from the block: v1 = the squelch byte minus 0 (25 kHz) or 3 (12.5 kHz), v2 = v1 - 3, written as v1 << 7 | v2,
+or 24 / 21 when out of range. Which of the band's 8 squelch bytes is used isn't clear from the source (?).
+
+None of these AT1846S writes changes receive sensitivity by band. The band-dependent setting that does reach the
+receiver is the reference oscillator tune word in the HR_C6000 (5.4.1).
 
 ### 5.2 HR_C6000 control
 
@@ -269,6 +290,32 @@ Band split (S): the VHF lines serve 127 to 178 MHz. Every other frequency, the 1
 UHF lines. RadioFoundry's code splits at 188.74368 MHz (U), which gives the same lines for both supported bands. The
 other band's lines are held low.
 
+#### 5.4.1 What else depends on the band in another firmware's source (S)
+
+Besides the four RF lines, only the calibration block changes with the band. The UHF block is used only on the UHF band
+(380 to 564 MHz); VHF and the 190 to 282 MHz range use the VHF block. No other MCU pin depends on the band. The block
+is picked by the receive frequency and written after every tune and every mode change, in receive and transmit, FM and
+DMR.
+
+| Written to | From the block (6.4 offset) | Effect | Band-dependent index |
+|---|---|---|---|
+| HR_C6000 4:0x47 (bits 7:0), 4:0x48 (bits 9:8) | 10-bit word at 0x08, clamped to 1023 | the DC level of the chip's Mod1 output, which tunes the radio's reference oscillator: receive and transmit frequency, FM and DMR | none: one word per band |
+| HR_C6000 4:0x04 | byte at 0x0A | Mod2 offset | none |
+| HR_C6000 4:0x46 | 8 bytes at 0x55 | Mod1 amplitude: the DMR deviation | UHF (f - 400 MHz) / 10 MHz, VHF (f - 132.5 MHz) / 5 MHz, on the transmit frequency, at most 7 |
+| DAC0 | the drive pairs at 0x0B | PA drive (5.4) | UHF (f - 400 MHz) / 5 MHz, 0 to 15; VHF (f - 135 MHz) / 5 MHz, 0 to 7 |
+| AT1846S registers | as in 5.1.1 | gains, deviation, PA current, squelch | none (one value per band) |
+
+Before the HR_C6000 writes, the source writes 4:0x00 = 0x3F. It writes 4:0x47 / 4:0x48 in receive too, at every tune.
+RadioFoundry writes them only before transmit (5.5), and only from a valid block, which must come from the data flash
+(6.4).
+
+Why this matters for a band (I): the Mod1 level sets the reference frequency, so a reference error is a fixed fraction
+of the carrier. The same error in parts per million is about three times as many hertz at 446 MHz as at 146 MHz. A
+reference left untuned can stay inside a 12.5 kHz channel on VHF and fall outside it on UHF, which would cost receive
+sensitivity and put the transmitter off channel on UHF only. Check with a known UHF carrier: the AT1846S frequency
+error, or the SDR bench's view of the GD-77's own transmission, with and without 4:0x47 / 4:0x48 written from the UHF
+block.
+
 ### 5.5 RF switching order
 
 | To | Steps |
@@ -280,7 +327,8 @@ This order is S, and the code's sequences follow it without PTA17, which the rad
 firmware writes DAC0 in one step; RadioFoundry ramps it (below). DAC0 stays at 0 while receiving (S). Before the transmit order `tx()` writes the calibration's transmit values
 (6.4): the AT1846S gains, PA driver current and deviation, and the HR_C6000 modulation amplitude, bias and offset. In
 DMR it writes them when it arms; the per-burst switching writes only the tuning registers, so they hold for every
-burst. Before the receive order `rx()` writes the receive values (6.4).
+burst. Before the receive order `rx()` writes the receive values (6.4). Another firmware also writes the reference
+oscillator word (4:0x47 / 4:0x48) and the AT1846S calibration registers before receive, at every tune (5.4.1, S).
 
 The ramp has 19 steps, value = drive x 16 x k / 19, 10 µs apart and 40 µs for the five steps nearest full drive
 (U). In DMR, `tx()` only arms: the HR_C6000's RF TX interrupt runs the transmit order before each burst and the RF RX
