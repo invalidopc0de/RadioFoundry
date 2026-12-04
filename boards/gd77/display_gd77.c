@@ -11,6 +11,7 @@
 #include "platform.h"
 #include "hal_time.h"
 #include "display/st7567/st7567.h"
+#include "debuglink/dlog.h"
 
 static bool ready;
 static bool pwm;	// the backlight runs on the FTM channel
@@ -82,10 +83,47 @@ bool gd77_backlight_pwm(void)
 	return pwm;
 }
 
+#if GD77_LCD_SWEEP
+// Bring-up (hardware-gd77.md 7): every pixel on (0xA5, whatever the display RAM holds) at each regulator ratio, at
+// contrast 0x30 and then 0x10, 3 s a step. The backlight goes off for 0.3 s before each step, so the steps can be
+// counted on the radio, and the debug log names each. A panel that never darkens points at the bus pins or the reset
+static void sweep(void)
+{
+	static const uint8_t contrast[] = { 0x30, 0x10 };
+	uint8_t n = 0;
+
+	for (uint8_t c = 0; c < sizeof contrast; c++) {
+		for (uint8_t r = 0; r < 8; r++) {
+			k22f_pin_write(PIN_BACKLIGHT, false);
+			hal_delay_ms(300);
+			k22f_pin_write(PIN_BACKLIGHT, true);
+			bus_begin();
+			bus_cmd((uint8_t)(0x20u | r));	// regulator ratio
+			bus_cmd(0x81u);			// electronic volume ...
+			bus_cmd(contrast[c]);
+			bus_cmd(0x2Fu);			// booster, regulator, follower on
+			bus_cmd(0xA5u);			// every pixel on
+			bus_end();
+			dlog("lcd sweep step %u: regulator %u contrast 0x%02x", ++n, r, contrast[c]);
+			hal_delay_ms(3000);
+		}
+	}
+	bus_begin();
+	bus_cmd(0xA4u);				// back to the display RAM
+	bus_cmd((uint8_t)(0x20u | panel.regulator));
+	bus_cmd(0x81u);
+	bus_cmd(panel.contrast);
+	bus_end();
+}
+#endif
+
 static void init(void)
 {
 	backlight_init();
 	st7567_init(&panel);
+#if GD77_LCD_SWEEP
+	sweep();
+#endif
 	ready = true;
 }
 

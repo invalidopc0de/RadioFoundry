@@ -31,6 +31,10 @@
 #ifndef GD77_BACKLIGHT_PWM
 #define GD77_BACKLIGHT_PWM	0
 #endif
+// Bring-up: at start, every pixel on at each regulator ratio and two contrasts, to find the panel's drive (display_gd77.c)
+#ifndef GD77_LCD_SWEEP
+#define GD77_LCD_SWEEP		0
+#endif
 
 typedef enum {
 	GD77_BUS_I2C_A,		// PTE24 / PTE25: AT1846S, EEPROM
