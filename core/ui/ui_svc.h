@@ -82,6 +82,13 @@ bool ui_svc_dmr_color_code(uint8_t cc);
 // The VFO's SFR role (CONFIG_SFR, sfr.md 4): a as a channel's SFR byte A; false: not in this build
 bool ui_svc_vfo_sfr(uint8_t a);
 bool ui_svc_mode(uint8_t mode);			// radio_mode_t: the VFO's mode (a channel's goes through Copy to VFO)
+// Whether the VFO can take a mode in this build on this board (feat: ui_svc_features()): FM and DMR by their VFO
+// switches, P25 and NXDN where the board runs them. A build may have any two of them (FM and P25 with no DMR VFO)
+static inline bool ui_vfo_mode_ok(uint8_t mode, uint32_t feat)
+{
+	return mode == RADIO_MODE_FM ? CONFIG_VFO_FM : mode == RADIO_MODE_DMR ? CONFIG_VFO_DMR :
+	       mode == RADIO_MODE_P25 ? (feat & UI_FEAT_P25) != 0 : mode == RADIO_MODE_NXDN && (feat & UI_FEAT_NXDN) != 0;
+}
 // A channel mode's name as the screens show it (radio_mode_t). A name, never translated
 static inline const char *ui_mode_name(uint8_t mode)
 {

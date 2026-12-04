@@ -761,6 +761,12 @@ endif
 # UI drawing: text helpers, changed-row flushing, Home and quick settings at each display class (out/*.ppm to look at)
 UI      := $(CORE)/ui/gfx.c $(CORE)/ui/fonts.c $(CORE)/ui/fmt.c $(CORE)/ui/i18n.c $(CORE)/ui/ui_screens.c $(CORE)/ui/ui_calls.c $(CORE)/ui/ui_svc_stub.c \
            $(CORE)/dmr/trunk/t3_sys.c
+# The VFO's modes for the mode tile, with and without the DMR VFO (core/ui/ui_svc.h ui_vfo_mode_ok)
+TESTS   += uiVfoModeTest uiVfoModeTestNoDmr
+uiVfoModeTest: uiVfoModeTest.c $(CORE)/ui/ui_svc.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I$(CORE)/ui -Iout/gen -Wshadow -DCONFIG_FM=1 -DCONFIG_DMR=1 -DCONFIG_VFO=1 -o $@ uiVfoModeTest.c
+uiVfoModeTestNoDmr: uiVfoModeTest.c $(CORE)/ui/ui_svc.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I$(CORE)/ui -Iout/gen -Wshadow -DCONFIG_FM=1 -DCONFIG_DMR=1 -DCONFIG_VFO=1 -DCONFIG_VFO_DMR=0 -o $@ uiVfoModeTest.c
 TESTS   += gfxTest
 
 gfxTest: gfxTest.c $(UI) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/ui/fonts/*.inc)
@@ -870,7 +876,9 @@ ui-sheets: uiSim
 	UI_GALLERY_COLORS="$(UI_GALLERY_COLORS)" ./uiSim --sheets out/sheets $(GEOM)
 
 run: run-ui
-run-ui: gfxTest gfxTestZh gfxFbEdgeTest i18nTest i18nTestNoLang i18nTestDefault uiFlowTest uiFlowTestNoColor uiFlowTestSatellite uiSim beepReel
+run-ui: uiVfoModeTest uiVfoModeTestNoDmr gfxTest gfxTestZh gfxFbEdgeTest i18nTest i18nTestNoLang i18nTestDefault uiFlowTest uiFlowTestNoColor uiFlowTestSatellite uiSim beepReel
+	./uiVfoModeTest
+	./uiVfoModeTestNoDmr
 	./gfxTest
 	./gfxTestZh
 	./gfxFbEdgeTest

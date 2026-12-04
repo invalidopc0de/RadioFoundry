@@ -1485,14 +1485,15 @@ static void quick_activate(int tile)
 		ui_st.quick_edit = true;	// the hint row says what Up / Down and the digits do
 		break;
 	case QT_MODE: {
-		// FM, DMR, P25, NXDN in turn: P25 and NXDN where the board runs them (the view may change at once: the
-		// host simulator)
+		// FM, DMR, P25, NXDN in turn, each where the VFO can take it (ui_vfo_mode_ok: a build without the DMR VFO
+		// goes FM, P25; the view may change at once: the host simulator)
 		uint32_t feat = ui_svc_features();
-		bool p25 = (feat & UI_FEAT_P25) != 0, nxdn = (feat & UI_FEAT_NXDN) != 0;
-		uint8_t to = view->ch.mode == RADIO_MODE_FM ? RADIO_MODE_DMR :
-			view->ch.mode == RADIO_MODE_DMR && p25 ? RADIO_MODE_P25 :
-			(view->ch.mode == RADIO_MODE_DMR || view->ch.mode == RADIO_MODE_P25) && nxdn ? RADIO_MODE_NXDN :
-			RADIO_MODE_FM;
+		uint8_t to = view->ch.mode;
+		for (uint8_t i = 0; i < 4; i++) {
+			to = to >= RADIO_MODE_NXDN ? RADIO_MODE_FM : (uint8_t)(to + 1u);
+			if (ui_vfo_mode_ok(to, feat))
+				break;
+		}
 		static char msg[12];	// the toast keeps the pointer
 		sbuf_t b;
 		if (to != RADIO_MODE_FM && (view->am || view->bcast)) {

@@ -3904,9 +3904,17 @@ bool ui_quick_tile(int tile, const radio_view_t *v, const ui_state_t *s, char *l
 	}
 	case QT_MODE:
 		sb_str(&b, mode_word(v));	// what it is, as every other tile
-		// Only in the VFO (a channel's tile 4 is QT_TO_VFO), in a build with both VFO kinds; it keeps the mode like
-		// its other settings
-		return feat(UI_FEAT_MODE) && v->vfo && CONFIG_VFO_FM && CONFIG_VFO_DMR;
+		// Only in the VFO (a channel's tile 4 is QT_TO_VFO), where it has a second mode to go to; it keeps the mode
+		// like its other settings
+		if (!v->vfo)
+			return false;
+		{
+			uint32_t f = ui_svc_features();
+			uint8_t n = 0;
+			for (uint8_t m = RADIO_MODE_FM; m <= RADIO_MODE_NXDN; m++)
+				n += ui_vfo_mode_ok(m, f);
+			return n >= 2;
+		}
 	case QT_TO_VFO:
 		sb_str(&b, TR(QUICK_VALUE_COPY, "Copy"));
 		return CONFIG_VFO_FM || CONFIG_VFO_DMR;	// a channel the VFO can't hold is refused on the press, with the reason
