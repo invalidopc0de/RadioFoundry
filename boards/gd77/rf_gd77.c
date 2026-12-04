@@ -66,6 +66,19 @@ static const at1846s_bw_row_t bw_rows[] = {
 	{ 1, 0x12, { 0xE0EB, 0xE0EB } },
 };
 
+// FM: the AT1846S modulates and demodulates by itself (hardware-gd77.md 5.5.1, S): de-emphasis and filters for voice,
+// the microphone as the transmit source (0x3A bits 14:12 = 100), no low-frequency baseband
+static const at1846s_step_t fm_steps[] = {
+	{ 0x33, 0x44A5, 0 }, { 0x41, 0x4431, 0 }, { 0x42, 0x10F0, 0 }, { 0x43, 0x00A9, 0 }, { 0x58, 0xBC05, 0 },
+	{ 0x44, 0x06FF, 0 }, { 0x3A, 0x40CB, 0 }, { 0x40, 0x0030, 0 },
+};
+// DMR and the air modes: the init values FM replaces, with the low-frequency baseband for 4FSK (0x40 bit 0) and the
+// 12.5 kHz bandwidth row's 0x3A
+static const at1846s_step_t dmr_steps[] = {
+	{ 0x33, 0x45F5, 0 }, { 0x41, 0x470F, 0 }, { 0x42, 0x1036, 0 }, { 0x43, 0x00BB, 0 }, { 0x58, 0xBCCD, 0 },
+	{ 0x44, 0x06FF, 0 }, { 0x3A, 0x40C3, 0 }, { 0x40, 0x0031, 0 },
+};
+
 // Exact frequencies (10 Hz units) that take another reg 0x05 value: multiples of 11.375 MHz
 static const uint32_t reg05_8543[] = {
 	13650000, 14787500, 15925000, 40950000, 42087500, 43225000, 44362500, 46637500, 47775000, 48912500, 50050000,
@@ -108,8 +121,11 @@ const at1846s_profile_t gd77_at1846s = {
 		[AT1846S_STATE_FM_TX] = { 0x4046, 0x7046 },	// FM: tx_on alone (hardware-gd77.md 5.1, S)
 		[AT1846S_STATE_DMR_TX] = { 0x40C6, 0x70C6 },
 	},
-	.no_mode_tables = true,
 	.reg05 = gd77_at1846s_reg05,
+	.fm = fm_steps,
+	.fm_len = sizeof(fm_steps) / sizeof(fm_steps[0]),
+	.dmr = dmr_steps,
+	.dmr_len = sizeof(dmr_steps) / sizeof(dmr_steps[0]),
 };
 
 // --- RF path lines (hardware-gd77.md 5.4, 5.5): no TX enable line on this radio, PTA17 isn't used ---

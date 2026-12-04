@@ -34,7 +34,6 @@
 #define AT1846S_ADDR		0x71u	// 7-bit (0xE2 / 0xE3 on the wire)
 #define C6K_PWD_HIGH_MS		10u	// the power-down line's high pulse at start-up
 #define C6K_PWD_WAIT_MS		10u	// PWD low to the first configuration access (modem-hrc6000.md 1)
-#define FM_MIC_GAIN		7u	// 0..31
 #define DMR_MIC_GAIN		7u
 #define C6K_MOD_FALLBACK	0x80u	// 4:0x45 / 4:0x46 when the power-on values can't be read
 
@@ -430,7 +429,6 @@ static void init(void)
 
 	r.mode = RADIO_MODE_FM;
 	count(at1846s_set_mode(&r.rf, AT1846S_MODE_FM));
-	count(hrc6000_set_mode_fm_rx(&r.modem));
 	audio(false);
 	gd77_dmr_board_init(&r.modem);
 }
@@ -463,9 +461,6 @@ static void set_mode(radio_mode_t mode)
 			r.tx_on = false;
 		}
 		count(at1846s_set_mode(&r.rf, AT1846S_MODE_FM));
-		if (!r.tx_on) {
-			count(hrc6000_set_mode_fm_rx(&r.modem));
-		}
 	}
 	apply_rx_tone();
 #else
@@ -535,9 +530,9 @@ static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *rx_tone)
 	r.rf_isr_dirty = false;
 	r.rf_rx_pending = false;
 
-	if (r.mode == RADIO_MODE_FM) {
-		count(hrc6000_set_mode_fm_rx(&r.modem));
-	} else if (!same) {
+	// FM is the AT1846S's alone: the HR_C6000 stays as DMR left it, out of the receive path (hardware-gd77.md 5.5.1, S).
+	// Its own FM mode put its modulator's output on the reference (MOD1) and the receiver warbled
+	if (r.mode == RADIO_MODE_DMR && !same) {
 		// New channel: the receiver searches again. Back from our own transmission on the same channel the engine
 		// has already restarted it, or kept a repeater's timing
 		gd77_dmr_rx_restart();
@@ -598,17 +593,9 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tx_to
 
 	uint16_t tone_value;
 	at1846s_tone_t tone = rf_tone(tx_tone, &tone_value);
-	hrc6000_fm_tx_t fm = {
-		.uhf = gd77_rf_band(hz).uhf,
-		.wide = bw == RADIO_BW_25K,
-		.tone = tone == AT1846S_TONE_NONE ? HRC6000_TONE_NONE
-			: tone == AT1846S_TONE_CTCSS ? HRC6000_TONE_CTCSS : HRC6000_TONE_DCS,
-		.mod2 = r.c6k_mod2,
-		.mod1 = cal.c6k_mod1,
-		.ref_offset = 0,	// replaced by the calibration's bias and offset below
-		.mic_gain = FM_MIC_GAIN,
-	};
-	count(hrc6000_set_mode_fm_tx(&r.modem, &fm));
+	// FM transmit is the AT1846S's own modulation from its microphone input (PTC6 low): the HR_C6000 stays out of it
+	// (hardware-gd77.md 5.5.1, S). Its FM transmit mode put a modulator with no microphone on the reference (MOD1):
+	// quiet, noisy audio. apply_tx_cal still writes the reference's bias
 	at1846s_bw_t abw = rf_bw(bw);
 	count(at1846s_set_bandwidth(&r.rf, abw));
 	count(at1846s_set_mode(&r.rf, AT1846S_MODE_FM));
@@ -650,7 +637,6 @@ static void tx_off(void)
 	}
 	count(at1846s_set_tx_tone(&r.rf, AT1846S_TONE_NONE, 0));
 	count(at1846s_set_state(&r.rf, AT1846S_STATE_IDLE));
-	count(hrc6000_set_mode_fm_rx(&r.modem));
 	r.tx_on = false;
 }
 

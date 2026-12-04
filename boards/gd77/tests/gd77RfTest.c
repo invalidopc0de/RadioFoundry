@@ -115,10 +115,13 @@ static void test_at1846s_profile(void)
 	CHECK(rf_last(0, 0x32) == 0x7564 && rf_last(0, 0x3A) == 0x44C3 && rf_last(1, 0x0F) == 0x3F84);
 	CHECK(rf_last(0, 0x30) == 0x7006);
 
-	// Mode: no tables of its own
-	int before = rf_n;
-	CHECK(at1846s_set_mode(&dev, AT1846S_MODE_DMR));
+	// Mode: the radio's own tables (hardware-gd77.md 5.5.1): FM is the AT1846S's voice set, DMR the 4FSK one
 	CHECK(at1846s_set_mode(&dev, AT1846S_MODE_FM));
+	CHECK(rf_last(0, 0x40) == 0x0030 && rf_last(0, 0x58) == 0xBC05 && rf_last(0, 0x3A) == 0x40CB);
+	CHECK(at1846s_set_mode(&dev, AT1846S_MODE_DMR));
+	CHECK(rf_last(0, 0x40) == 0x0031 && rf_last(0, 0x33) == 0x45F5 && rf_last(0, 0x3A) == 0x40C3);
+	int before = rf_n;
+	CHECK(at1846s_set_mode(&dev, AT1846S_MODE_DMR));	// unchanged mode: nothing written
 	CHECK(rf_n == before);
 
 	// Tune: idle, reg 0x05 by the rule, the words

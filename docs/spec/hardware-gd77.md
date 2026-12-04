@@ -380,6 +380,85 @@ The ramp has 19 steps, value = drive x 16 x k / 19, 10 µs apart and 40 µs for 
 interrupt the receive order after it, both from the interrupt with the AT1846S written over I2C at 100 kHz (about
 1.7 ms, inside the 2.3 ms advance).
 
+#### 5.5.1 FM in another firmware's source (S)
+
+In FM the HR_C6000 is kept out of the radio path. Receive audio goes from the AT1846S to the amplifier, and the
+microphone goes to the AT1846S, which modulates on its own (section 8). The HR_C6000 gets no FM-specific register
+write.
+
+Entering FM (from DMR or at start), in this order:
+
+| Step | Writes |
+|---|---|
+| 1 | PTC6 low: microphone to the AT1846S |
+| 2 | HR_C6000: the PORTC interrupts are turned off. No register write; 4:0x40 is not changed |
+| 3 | AT1846S bandwidth table, then 0x30 bits 13:12 for the bandwidth with receive off, then bit 5 (receive) on |
+| 4 | AT1846S FM table: 0x33 = 0x44A5, 0x41 = 0x4431, 0x42 = 0x10F0, 0x43 = 0x00A9, 0x58 = 0xBC05, 0x44 = 0x06FF, 0x3A = 0x40CB, 0x40 = 0x0030 |
+| 5 | HR_C6000 calibration: 4:0x00 = 0x3F, 4:0x04, 4:0x46, 4:0x48, 4:0x47 (5.4.1) |
+| 6 | AT1846S calibration (5.1.1) |
+
+PTC5 isn't changed here; the squelch sets it (section 8).
+
+At each FM retune: 0x30 idle, 0x05 = 0x8763, 0x29 / 0x2A, 0x49 = 0x0C15, 0x30 receive, then steps 5 and 6 again. No
+other HR_C6000 write.
+
+HR_C6000 state in FM. Nothing is written to 4:0x10, 4:0x25, 4:0x26, 4:0x34 to 4:0x37, 4:0x40, 4:0x41, 4:0x60,
+4:0x0A or 4:0xE0 to 4:0xE5. They keep their init values:
+
+| Register | Value |
+|---|---|
+| 4:0x10 | 0x6E |
+| 4:0x25 | 0x0E (written once at init, never changed, FM receive and FM transmit alike) |
+| 4:0x26 | 0x7D |
+| 4:0x34, 4:0x35, 4:0x36 | 0xF0, 0x28, 0x00 |
+| 4:0x37 | 0x9E (the last init write) |
+| 4:0x40 | 0xC3 (DMR transmit and receive on, passive timing) |
+| 4:0x41 | 0x40 after init, or the last DMR value |
+| 4:0x0A | 0x01 (CLKOUT on) |
+| 4:0x01 | 0x70 |
+| 4:0xE0 to 4:0xE3, 4:0xE5 | 0x8B, 0x0F, 0x06, 0x52, 0x1A |
+| 4:0xE4 | 0xC0 + DMR mic gain (0xCB by default) |
+| 4:0x60 | not written |
+
+The DMR timeslot machinery is not stopped by a register in FM. The only things that change are that the MCU stops
+taking its interrupts, and that 4:0x00 = 0x3F (reset of the DMR protocol and physical layer) is written at every
+calibration update. When DMR is entered again, the source writes 4:0x40 = 0xC3, then 4:0x41 = 0x20, 0x00, 0x20, 0x50.
+
+Keying FM, in order:
+
+| Step | Writes |
+|---|---|
+| 1 | CTCSS / DCS encoder registers (0x4A, 0x4B, 0x4C, 0x4D) for the channel, and the frequency if it changed (5.1.1) |
+| 2 | red LED on, green off |
+| 3 | DAC0 drive picked from the calibration and power level (not yet output) |
+| 4 | both RX pre-amps off; 0x29 / 0x2A to the transmit frequency if split; 0x30 idle |
+| 5 | 0x30 = 0x4046 (12.5 kHz) or 0x7046 (25 kHz) |
+| 6 | microphone voice channel: 0x57 bit 0 cleared (no audio feedback); 0x41 bits 6:0 and 0x59 bits 5:0 restored if a tone saved them; 0x3A bits 14:12 = 100 (microphone), other bits kept |
+| 7 | 0x0A bits 10:6 = the FM mic gain setting (default 17); 0x41 bits 6:0 = the calibration byte at 0x66, plus (setting - 16) when the setting is above 17 |
+| 8 | the band's PA line high, the other low; DAC0 to the drive |
+
+The HR_C6000 is not written when keying or unkeying FM. PTC6 stays low and PTC5 is unchanged. PTB0 isn't switched on
+for voice. A 1750 Hz burst or DTMF while keyed uses the AT1846S tone generator (0x3A bits 14:12 = 001 or 011, 0x57
+bit 0 set for audio feedback, 0x41 bits 6:0 and 0x59 bits 5:0 = the tone deviation) with PTB0 on and PTC5 high, so
+the user hears it.
+
+Unkeying FM: red LED off; DAC0 = 0; both PA lines low; the band's RX pre-amp on; 0x30 idle; 0x29 / 0x2A back to the
+receive frequency if split; 0x30 receive. After a tone, the microphone voice channel is selected again and PTB0
+released.
+
+FM transmit values from the calibration (written at every tune and mode change, 5.1.1):
+
+| Register | Bits | Value |
+|---|---|---|
+| 0x0A | 14:11 | byte 0x64 and 0x0F (PA driver current) |
+| 0x0A | 10:6 | byte 0x65 and 0x1F; replaced by the FM mic gain setting at keying |
+| 0x41 | 6:0 | byte 0x66 and 0x7F (plus the extra gain above, at keying) |
+| 0x44 | 11:8 | byte 0x67 and 0x0F |
+| 0x59 | 15:6 | 16-bit little-endian word at 0x68 (25 kHz) or 0x6A (12.5 kHz), and 0x3FF; bits 5:0 keep their value (0x12 after init) |
+
+Power saving: an optional receive power-save cycle can power the HR_C6000 down (PTE1 high) during its off phase, in
+FM as in DMR. On waking it writes 4:0x06 = 0x21.
+
 ### 5.6 Vocoder
 
 The codec is the radio's own AMBE+2 library, run on the MCU from flash: [codec-gd77.md](codec-gd77.md). The HR_C6000
@@ -619,8 +698,12 @@ The driver uses ratio 3, volume 0x30.
 
 ## 8. Audio path
 
-The HR_C6000's codec handles the speaker and the microphone, as on the DM-1701. For FM receive the chip passes audio
-through (`hrc6000_fm_audio`) and PTB0 switches the speaker amplifier (S: high = on). For PCM (beeps, DMR voice) the board sets
+FM is the AT1846S's alone (R and S, 5.5.1): receive audio goes from the AT1846S straight to the amplifier (PTC5 high
+while FM plays), the microphone straight into the AT1846S for FM transmit (PTC6 low), and the HR_C6000 stays as DMR left
+it, out of both paths; its own FM modes put its modulator on the reference (MOD1), which warbled the receiver and made
+FM transmit quiet and noisy once 4:0x01 bit 7 was right. The AT1846S takes its FM register set at the mode change
+(`rf_gd77.c` `fm_steps`, `dmr_steps`). The HR_C6000's codec still plays the PCM (beeps, digital voice), and PTB0
+switches the speaker amplifier (S: high = on). For PCM (beeps, DMR voice) the board sets
 0xE2 bit 1 (DAC to the line out) and 0xE0 bit 3 (LINEOUT2), and in DMR keeps 0x22 bits 1 and 2 set (U). The
 microphone is on MIC_P (U, section 5.2).
 
@@ -635,6 +718,26 @@ Both start low. Another firmware sends FM receive audio straight from the AT1846
 transmit audio from the microphone to the AT1846S (PTC6 low). RadioFoundry does the same for FM receive: PTC5 is high
 while FM alone plays, and low for PCM (beeps, digital voice) and at idle, so the HR_C6000's line out reaches the
 amplifier. PTC6 stays low until transmit is brought up.
+
+FM audio in another firmware's source (S):
+
+| Situation | PTC5 | PTB0 | PTC6 |
+|---|---|---|---|
+| FM receive, squelch closed | as left (low after a beep) | off | low |
+| FM receive, squelch open (and the tone or code matches, if set) | high: AT1846S to the amplifier | on | low |
+| A beep or voice prompt in FM | low: HR_C6000 to the amplifier, for the beep only | on | low |
+| After a beep, signal present | back to high | on | low |
+| FM voice transmit | unchanged | not switched on | low: microphone to the AT1846S |
+| FM transmit with a 1750 Hz or DTMF tone | high | on (the user hears the tone) | low |
+
+- FM receive audio never goes through the HR_C6000. The HR_C6000 path to the amplifier is used only for beeps and
+  prompts.
+- When the squelch closes, or the tone or code is lost for long enough, PTB0 goes off.
+- AT1846S receive audio registers in FM: the FM table writes 0x44 = 0x06FF. The calibration then sets 0x44 bits 7:4
+  from byte 0x6C and bits 3:0 from byte 0x6D (both masked to 4 bits), and bits 11:8 from byte 0x67.
+- In DMR, bits 7:4 and 3:0 are 0x0C instead.
+- The FM table also sets 0x40 = 0x0030 (bit 0 clear) and 0x58 = 0xBC05 (the FM filters). DMR uses 0x40 = 0x0031 and
+  0x58 = 0xBCFD.
 
 Digital audio runs over I2S0 with the HR_C6000 as master (U): a 512 kHz bit clock, an 8 kHz frame sync one bit early,
 two 32-bit words a frame, MSB first, the 16-bit sample in the low half of each word. The K22F's receiver takes the
