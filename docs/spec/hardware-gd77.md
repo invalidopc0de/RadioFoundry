@@ -318,29 +318,29 @@ The initial stack pointer is 0x2000FEF0.
 | Other parts | 0x40 0x17 (64 Mbit), 0x40 0x18 and 0x70 0x18 (128 Mbit) are known in modified radios; 0x40 0x15 (16 Mbit) is accepted too. The manufacturer byte isn't checked | S |
 | Pins | CS PTA19, SCK PTE5, MOSI PTE4, MISO PTE6; clock idles low, MISO read before each rising edge (mode 0); MOSI is released to input between transactions | S |
 | Commands | 0x9F JEDEC ID, 0x05 status, 0x06 write enable, 0x0B fast read (one dummy byte), 0x02 page program (256 bytes), 0x20 4 KB erase, 0xD8 64 KB erase, 0xC7 chip erase | U |
-| RadioFoundry's driver | `drivers/flash/spi_nor` with `fast_read` set, through `gd77_nor_bus` (section 4) | |
+| RadioFoundry's driver | `drivers/flash/spi_nor` with plain reads (0x03), through `gd77_nor_bus` (section 4); the chip select is driven high before it is released, or two reads in a row disagree | R |
 
-The first megabyte holds the factory header (magic "TYT" at 0x000000) and the radio's codeplug as it came, the part
-above the EEPROM's share at 0x07B1B0-0x08FFFF (U). RadioFoundry never erases or programs below 0x100000: `flash_gd77.c`
-refuses it whatever asks, and counts the refusals (diagnostics line 8, `nor-`). Going back to the radio's original
-firmware therefore finds all of that as it was.
-
-The stock part is 1 MB (S), smaller than the map below assumes: a stock GD-77 gets no map, and everything RadioFoundry
-may write lies above the part's end.
-
-RadioFoundry's areas follow the STM32 radios' layout ([settings-store.md](settings-store.md) 1), moved up by 1 MB
-(`boards/gd77/storage_gd77.h`):
+The first megabyte holds the factory header (magic "TYT" at 0x000000), the radio's own data and the factory
+calibration at 0x08F000 (6.4). The stock part is 1 MB (S), so RadioFoundry's areas sit inside it
+(`boards/gd77/storage_gd77.h`), and every part size uses the same addresses. `flash_gd77.c` refuses every erase and
+program below 0x051000 and in the calibration's sector 0x08F000-0x08FFFF, whatever asks, and counts the refusals
+(diagnostics line 8, `nor-`). Writing RadioFoundry's areas replaces the radio's own codeplug copy and its first DMR ID
+database part in the data flash: going back to the original firmware then needs its codeplug written again with the
+manufacturer's software. The factory header and the calibration stay.
 
 | Range | Area | Parts |
 |---|---|---|
-| 0x100000-0x10FFFF | open-firmware EEPROM image (64 KB) | 2 MB and up |
-| 0x110000-0x110FFF | unused | |
-| 0x111000-0x118FFF | settings ring, 8 sectors | 2 MB and up |
-| 0x119000-0x11AFFF | sector journal, 2 sectors | 2 MB and up |
-| 0x11B000-0x11FFFF | unused | |
-| 0x120000-0x1FFFFF | open-firmware flash image, image offsets 0x00000-0xDFFFF (`openfw_end` 0x200000) | 2 MB and up |
+| 0x000000-0x050FFF | the radio's own data: never written | all |
+| 0x051000-0x060FFF | open-firmware EEPROM image (64 KB; its key-value area at +0xE000) | 1 MB and up |
+| 0x061000-0x068FFF | settings ring, 8 sectors | 1 MB and up |
+| 0x069000-0x06AFFF | sector journal, 2 sectors | 1 MB and up |
+| 0x06B000-0x070FFF | unused | |
+| 0x071000-0x0FFFFF | open-firmware flash image, image offsets 0x00000-0x8EFFF (`openfw_end` 0x100000): the codeplug to 0x8EE60 and the first DMR ID database part (0x30000-0x6FFFF) | 1 MB and up |
+| 0x08F000-0x08FFFF | the factory calibration, inside the flash image at offset 0x1E000, which nothing writes | all |
 | 0x200000-0x2FFFFF | native codeplug | 4 MB and up |
 | 0x300000-0x33FFFF | codeplug staging | 4 MB and up |
+
+Before 2026-12-03 the areas started at 0x100000 and a stock radio got none: no saved settings and no codeplug.
 
 The flash image is 128 KB after the EEPROM image, as on the STM32 radios, so RadioFoundry's own tools (fast CPS, TFTP) see the
 same image offsets. The core gets this map only when the probed part holds it: a part under 2 MB, or one whose JEDEC

@@ -48,12 +48,20 @@ static bool g_erase(uint32_t addr)
 	return sim_flash.erase(addr);
 }
 
-// A part of size bytes, its first megabyte holding a pattern that stands for the radio's own data
+// The radio's own data RadioFoundry never writes: below the write floor, and the calibration's sector
+static bool radio_own(uint32_t i)
+{
+	return i < GD77_NOR_WRITE_FLOOR || (i >= GD77_NOR_CAL_SECTOR && i < GD77_NOR_CAL_SECTOR + 0x1000u);
+}
+
+// A part of size bytes, the radio's own data holding a pattern that stands for it
 static void part_create(uint32_t size)
 {
 	sim_flash_create(size, NULL);
-	for (uint32_t i = 0; i < GD77_NOR_FACTORY_END && i < size; i++) {
-		sim_flash_data[i] = (uint8_t)(i * 13u + (i >> 12));
+	for (uint32_t i = 0; i < GD77_NOR_CAL_SECTOR + 0x1000u && i < size; i++) {
+		if (radio_own(i)) {
+			sim_flash_data[i] = (uint8_t)(i * 13u + (i >> 12));
+		}
 	}
 	gd77 = sim_flash;
 	gd77.write = g_write;
@@ -65,8 +73,8 @@ static void part_create(uint32_t size)
 
 static bool factory_intact(void)
 {
-	for (uint32_t i = 0; i < GD77_NOR_FACTORY_END; i++) {
-		if (sim_flash_data[i] != (uint8_t)(i * 13u + (i >> 12))) {
+	for (uint32_t i = 0; i < GD77_NOR_CAL_SECTOR + 0x1000u; i++) {
+		if (radio_own(i) && sim_flash_data[i] != (uint8_t)(i * 13u + (i >> 12))) {
 			return false;
 		}
 	}
@@ -83,16 +91,16 @@ static bool overlaps(uint32_t a, uint32_t alen, uint32_t b, uint32_t blen)
 static void test_map(void)
 {
 	CHECK(gd77_storage_map(0) == NULL);
-	CHECK(gd77_storage_map(1u << 20) == NULL);		// 8 Mbit: no room outside the radio's own megabyte
-	CHECK(gd77_storage_map((2u << 20) - 1u) == NULL);
-	const hal_flash_map_t *m2 = gd77_storage_map(2u << 20);
+	CHECK(gd77_storage_map((1u << 20) - 1u) == NULL);
+	const hal_flash_map_t *m2 = gd77_storage_map(1u << 20);	// the stock 8 Mbit part
 	const hal_flash_map_t *m4 = gd77_storage_map(4u << 20);
 	CHECK(m2 != NULL && m4 != NULL && gd77_storage_map(16u << 20) == m4 && gd77_storage_map(8u << 20) == m4);
+	CHECK(gd77_storage_map(2u << 20) == m2);
 	CHECK(gd77_storage_map(GD77_RFOUNDRY_STAGING + GD77_RFOUNDRY_STAGING_SIZE - 1u) == m2);
 	CHECK(m2->native_size == 0 && m2->staging_size == 0 && m4->native_size != 0 && m4->staging_size != 0);
 
 	const hal_flash_map_t *maps[] = { m2, m4 };
-	const uint32_t sizes[] = { 2u << 20, 4u << 20 };
+	const uint32_t sizes[] = { 1u << 20, 4u << 20 };
 	for (int k = 0; k < 2; k++) {
 		const hal_flash_map_t *m = maps[k];
 		uint32_t size = sizes[k];
@@ -107,8 +115,16 @@ static void test_map(void)
 				continue;
 			}
 			CHECK(areas[i][0] % STORAGE_SECTOR == 0 && areas[i][1] % STORAGE_SECTOR == 0);
-			CHECK(areas[i][0] >= GD77_NOR_FACTORY_END && areas[i][0] + areas[i][1] <= size);
-			CHECK(gd77_storage_writable(areas[i][0], areas[i][1], size));
+			CHECK(areas[i][0] >= GD77_NOR_WRITE_FLOOR && areas[i][0] + areas[i][1] <= size);
+			if (i == 3) {
+				// The flash image around the calibration's sector, which stays read only inside it
+				uint32_t a = areas[i][0], end = a + areas[i][1], cal = GD77_NOR_CAL_SECTOR;
+				CHECK(a < cal && cal + 0x1000u <= end);
+				CHECK(gd77_storage_writable(a, cal - a, size) && gd77_storage_writable(cal + 0x1000u, end - cal - 0x1000u, size));
+				CHECK(!gd77_storage_writable(cal, 1, size) && !gd77_storage_writable(cal - 1u, 2, size));
+			} else {
+				CHECK(gd77_storage_writable(areas[i][0], areas[i][1], size));
+			}
 			for (int j = i + 1; j < 6; j++) {
 				CHECK(!overlaps(areas[i][0], areas[i][1], areas[j][0], areas[j][1]));
 			}
@@ -121,16 +137,18 @@ static void test_map(void)
 	CHECK(m2->openfw_flash + 0x8EE60u <= m2->openfw_end);
 
 	// The guard
-	uint32_t s = 2u << 20;
+	uint32_t s = 1u << 20;
 	CHECK(!gd77_storage_writable(0, STORAGE_SECTOR, s));
-	CHECK(!gd77_storage_writable(0x0FF000u, STORAGE_SECTOR, s));
-	CHECK(!gd77_storage_writable(0x0FFFFFu, 2, s));		// straddles into the radio's megabyte
-	CHECK(gd77_storage_writable(0x100000u, 1, s));
-	CHECK(gd77_storage_writable(0x1FF000u, STORAGE_SECTOR, s));
-	CHECK(!gd77_storage_writable(0x1FF001u, STORAGE_SECTOR, s));	// past the end
-	CHECK(!gd77_storage_writable(0x200000u, 0, s));
-	CHECK(!gd77_storage_writable(0x100000u, 0xFFFFFFFFu, s));
-	CHECK(!gd77_storage_writable(0x100000u, 1, 1u << 20));
+	CHECK(!gd77_storage_writable(GD77_NOR_WRITE_FLOOR - STORAGE_SECTOR, STORAGE_SECTOR, s));
+	CHECK(!gd77_storage_writable(GD77_NOR_WRITE_FLOOR - 1u, 2, s));	// straddles into the radio's own data
+	CHECK(gd77_storage_writable(GD77_NOR_WRITE_FLOOR, 1, s));
+	CHECK(!gd77_storage_writable(GD77_NOR_CAL_SECTOR + 0xFFFu, 1, s));	// the calibration's last byte
+	CHECK(gd77_storage_writable(GD77_NOR_CAL_SECTOR + 0x1000u, STORAGE_SECTOR, s));
+	CHECK(gd77_storage_writable(0x0FF000u, STORAGE_SECTOR, s));
+	CHECK(!gd77_storage_writable(0x0FF001u, STORAGE_SECTOR, s));	// past the end
+	CHECK(!gd77_storage_writable(0x100000u, 0, s));
+	CHECK(!gd77_storage_writable(GD77_NOR_WRITE_FLOOR, 0xFFFFFFFFu, s));
+	CHECK(!gd77_storage_writable(GD77_NOR_WRITE_FLOOR, 1, (1u << 20) - 1u));
 }
 
 static void test_logical(void)
@@ -146,8 +164,10 @@ static void test_logical(void)
 	CHECK(!gd77_logical_piece(0x1FFFF, 2, &p) && !gd77_logical_piece(0x20000, 1, &p) &&
 	      !gd77_logical_piece(0, 0, &p) && !gd77_logical_piece(0x10, 0xFFFFFFFFu, &p));
 	// The radio's own logical space is all in the region RadioFoundry never writes
-	CHECK(GD77_LOGICAL_SIZE - 1u + GD77_LOGICAL_NOR_OFFSET < GD77_NOR_FACTORY_END);
-	CHECK(GD77_REWRITE_SCRATCH + STORAGE_SECTOR <= GD77_NOR_FACTORY_END);
+	// The radio's own logical codeplug overlaps RadioFoundry's flash image on the NOR (read it before the first write);
+	// the rewrite scratch stays in the radio's own data
+	CHECK(GD77_LOGICAL_SIZE - 1u + GD77_LOGICAL_NOR_OFFSET < (1u << 20));
+	CHECK(GD77_REWRITE_SCRATCH + STORAGE_SECTOR <= GD77_NOR_WRITE_FLOOR);
 }
 
 // ---- The core on the guarded part ----
@@ -182,9 +202,10 @@ static void test_store(uint32_t size)
 	CHECK(storage_write(m->openfw_flash + 0x7B000u - 20u, rec, sizeof(rec)));
 	CHECK(memcmp(&sim_flash_data[m->openfw_eeprom + 0x3790u], rec, sizeof(rec)) == 0);
 	CHECK(memcmp(&sim_flash_data[m->openfw_flash + 0x7B000u - 20u], rec, sizeof(rec)) == 0);
-	// Anything aimed at the radio's megabyte is refused by the board, and nothing there changes
+	// Anything aimed at the radio's own data (below the floor, the calibration) is refused, and nothing there changes
 	uint32_t r0 = refusals;
-	CHECK(!storage_write(0x7B1B0u, rec, sizeof(rec)));
+	CHECK(!storage_write(0x30000u, rec, sizeof(rec)));
+	CHECK(!storage_write(GD77_NOR_CAL_SECTOR + 0x10u, rec, sizeof(rec)));
 	uint8_t sector[STORAGE_SECTOR];
 	memset(sector, 0, sizeof(sector));
 	CHECK(!storage_sector_write(0x00D000u, sector));
@@ -204,7 +225,7 @@ static void test_store(uint32_t size)
 // A part too small: the core sees no flash, the settings run from RAM, nothing is touched
 static void test_small_part(void)
 {
-	part_create(1u << 20);
+	part_create(512u << 10);
 	CHECK(gd77.size == 0 && gd77.map == NULL);
 	CHECK(!storage_init() && settings_init() == SETTINGS_RAM);
 	uint8_t b[4] = { 0 };
@@ -217,7 +238,7 @@ static void test_small_part(void)
 // foreign, runs on defaults in RAM and writes nothing
 static void test_foreign(void)
 {
-	part_create(2u << 20);
+	part_create(1u << 20);
 	for (uint32_t i = 0; i < 64; i++) {
 		sim_flash_data[GD77_RFOUNDRY_SETTINGS + i] = (uint8_t)(0x30 + i);
 	}
@@ -237,7 +258,7 @@ static void test_foreign(void)
 static void test_rewrite_cuts(void)
 {
 	static uint8_t old[STORAGE_SECTOR], neu[STORAGE_SECTOR];
-	const uint32_t size = 2u << 20;
+	const uint32_t size = 1u << 20;
 	part_create(size);
 	uint32_t target = gd77.map->openfw_flash + 0x7B000u;
 	for (unsigned i = 0; i < STORAGE_SECTOR; i++) {
@@ -278,7 +299,7 @@ static void test_rewrite_cuts(void)
 // A power cut at every unit of a settings save: the old or the new value loads
 static void test_save_cuts(void)
 {
-	const uint32_t size = 2u << 20;
+	const uint32_t size = 1u << 20;
 	part_create(size);
 	CHECK(storage_init());
 	settings_init();
@@ -465,7 +486,7 @@ int main(void)
 {
 	test_map();
 	test_logical();
-	test_store(2u << 20);
+	test_store(1u << 20);
 	test_store(4u << 20);
 	test_small_part();
 	test_foreign();
