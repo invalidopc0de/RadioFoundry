@@ -442,13 +442,16 @@ static void air_event(const air_event_t *ev, void *ctx)
 	}
 }
 
-// What the chip can do with a profile through its correlator (no FM copy here). Receive only: a session's transmit
-// needs the board's RF switching around it (the transmitter on the carrier, the PA line, the drive), which isn't
-// written for this radio, so no mode keys through here even with CONFIG_GD77_TX (FM transmit doesn't use it).
-// Not yet run on a radio: UNTESTED
+// What the chip can do with a profile through its correlator (no FM copy here); transmit only with CONFIG_GD77_TX.
+// A session's transmission keys the RF as a DMR one does: the core's tx() in the board's DMR mode arms the
+// transmitter (frequency, drive, calibration) and the session's ops.rf (gd77_rf_dmr_switch) switches it from the
+// modem interrupts when it keys and after its last symbol. Transmit not yet run on a radio: UNTESTED
 static uint32_t air_fit(const air_profile_t *p)
 {
-	uint32_t f = hrc6000_air_fit(p) & ~(uint32_t)AIR_FIT_TX;
+	uint32_t f = hrc6000_air_fit(p);
+	if (!CONFIG_GD77_TX) {
+		f &= ~(uint32_t)AIR_FIT_TX;
+	}
 	if ((f & (AIR_FIT_RX | AIR_FIT_TX)) == 0) {
 		return 0;
 	}
@@ -511,7 +514,7 @@ static void air_rx_restart(void)
 
 static bool air_tx_begin(void)
 {
-	return false;	// receive only (air_fit)
+	return CONFIG_GD77_TX && active && air_on && hrc6000_air_tx_begin(AIR);
 }
 
 static bool air_tx_queue(const air_tx_chunk_t *c) { return air_on && hrc6000_air_tx_queue(AIR, c); }

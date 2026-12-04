@@ -4,7 +4,8 @@
 # the 128x64 display, keys, power and FM receive. DMR: the HR_C6000 slot engine, the voice port (SPI1) and the PCM
 # stream are wired; the codec is the radio's own, merged on the user's machine (docs/spec/codec-gd77.md)
 # Transmit: on. FM transmit keyed on a radio at low power with the factory calibration (2026-12-03); tx() keys only
-# with a valid calibration point. P25 transmit stays refused (dmr_gd77.c air_fit). n turns every transmit off
+# with a valid calibration point. P25 conventional transmit keys as DMR does (dmr_gd77.c air_fit, untested). n turns every
+# transmit off
 # (docs/build-config.md, "Board build variables")
 CONFIG_GD77_TX ?= y
 MCU_DEFS += -DCONFIG_GD77_TX=$(if $(filter y,$(CONFIG_GD77_TX)),1,0)
@@ -95,7 +96,7 @@ CONFIG_DMR_ROAMING ?= n
 CONFIG_DMR_UDP_COMPRESS ?= n
 CONFIG_VFO_DMR ?= n
 CONFIG_DUAL_WATCH ?= n
-# Trunked P25 receive only: P25 transmit isn't brought up on this radio (dmr_gd77.c), so its transmit side is left out
+# Trunked P25 receive only: the trunked transmit side (registration, voice requests) is left out; conventional P25 transmits
 CONFIG_P25_TRUNK_TX ?= n
 # The maximal configuration leaves these off too: with them on, the image doesn't fit
 MAXIMAL_SKIP += DMR_TRUNK DMR_TRUNK_TX DMR_TRUNK_SUPL DMR_TRUNK_GW SATELLITE_TLE SFR SFR_DUALPATH_RX SFR_CWID

@@ -863,7 +863,7 @@ Each needs a radio on the bench.
 | FM receive (AT1846S, HR_C6000 FM path) | written, unverified |
 | Audio: PCM stream, speaker amplifier, beeps (8) | written, host tested (framing), unverified |
 | AT1846S profile, RF switching order, DAC0 ramp (5.1, 5.5) | written, host tested, unverified |
-| Transmit (FM and DMR) | FM keyed on a radio at low power (power and deviation unmeasured); DMR untested; P25 refused (the air glue's RF switching isn't written) |
+| Transmit (FM and DMR) | FM keyed on a radio at low power (power and deviation unmeasured); DMR untested; P25 conventional written, untested: the air session keys the RF through the DMR arming and switch (`tx()` in DMR mode, `gd77_rf_dmr_switch`); P25 trunked transmit off (`CONFIG_P25_TRUNK_TX=n`) |
 | DMR receive (interrupts, slot engine, voice port) | written, unverified |
 | DMR voice codec (5.6) | the radio's own codec run in place, merged on the user's machine ([codec-gd77.md](codec-gd77.md)); host checked, unverified |
 | Storage: settings and codeplug on the data flash (6.2), EEPROM read only (6.3) | written, host tested, unverified |

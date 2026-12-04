@@ -725,8 +725,8 @@ focus. The key positions come from the radio's wiring as documented, not yet con
 
 - Receive covers 470-520 MHz too when **Settings > Advanced > RX past bands** is on (off by default), for systems
   just above the rated UHF band.
-- FM transmit works at low power; its output power and deviation haven't been measured. No P25 transmit yet: P25
-  and P25 trunking are receive only.
+- FM transmit works at low power; its output power and deviation haven't been measured. P25 transmit on conventional
+  channels is new and not yet checked; P25 trunking is receive only.
 - No DMR voice: the codec isn't placed yet.
 - The update path, the keys and the battery reading haven't been checked on a radio.
 ## Retevis RT10
