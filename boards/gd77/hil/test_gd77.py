@@ -61,10 +61,11 @@ def test_reset_cause(gd77):
 
 
 def test_power_pins(gd77):
-    """Running: the power hold (PTE26) driven high and the knob switch (PTA13) reading on."""
+    """Running: the power hold (PTE26) driven high and the knob switch (PTA13) reading on, which is low. Read the
+    other way round, the core took the knob as switched off at every start: hold dropped, backlight off, a reset"""
     b = board(gd77)
-    assert bit(b, "e", 26) == 1, "power hold PTE26 low while running"
-    assert bit(b, "a", 13) == 1, "the knob switch on PTA13 reads off on a running radio: its role is the open item"
+    assert bit(b, "a", 13) == 0, "the knob switch on PTA13 reads high (off) on a running radio"
+    assert bit(b, "e", 26) == 1, "power hold PTE26 low while running: the core ran its power off"
 
 
 def test_nothing_keyed(gd77):

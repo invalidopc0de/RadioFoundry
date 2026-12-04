@@ -83,7 +83,7 @@ clock change; every plan has a whole number of cycles per millisecond.
 | Port, pin | Dir | Level | Function | Tag |
 |---|---|---|---|---|
 | PTE26 | out | high | power hold: high keeps the radio on | U |
-| PTA13 | in | | power knob switch, high = on | U, ? |
+| PTA13 | in | | power knob switch, low = on | R |
 | PTC8 | out | high | LCD chip select, low = selected | U |
 | PTC9 | out | low | LCD reset, low = in reset | U |
 | PTC10 | out | high | LCD A0: low = command, high = data | U |
@@ -490,7 +490,7 @@ direct keys at bits 20 to 23.
 
 ### 9.2 Power, battery, LEDs
 
-PTE26 holds power. The power knob switch on PTA13 reads high while on; three low polls in a row start the shutdown
+PTE26 holds power. The power knob switch on PTA13 reads low while on; three high polls in a row start the shutdown
 (U). The battery reading takes ADC0_DP1 (channel 1) with a provisional 3:1 divider and a 3.3 V reference (?), so the
 board sets no low-battery thresholds yet. The LEDs are the PTC14 / PTB18 pair (?), red on PTB18 in the code. The
 power-off sequence is in 15.3.
@@ -627,7 +627,7 @@ modes aren't used: the cycle counter the millisecond clock runs on doesn't count
 
 ### 15.3 Power off
 
-The core saves and drops the power hold (PTE26). With the knob switch off (PTA13 low) the supply should go; if the
+The core saves and drops the power hold (PTE26). With the knob switch off (PTA13 high) the supply should go; if the
 radio still runs 500 ms later, it resets, so it comes back in its start-up state instead of staying dark. When this
 start was already a software reset, it doesn't reset again: it stays down and dark until the knob turns it on. With the
 knob on (auto power off), the core carries on and says so. (U)

@@ -37,14 +37,21 @@ static void init(void)
 // OFF_RESET_MS (unverified: a supply other than the battery), a reset brings it back to its start-up state instead of
 // leaving it dark. Not twice in a row: when this start was already that reset, the radio stays down and dark until
 // the knob turns it on, rather than restarting every few seconds. With the knob on, the core carries on (app.c)
+// The knob switch reads low while the radio is switched on (hardware-gd77.md 9.2). Read as high = on, the core took
+// every start for the knob turning off: it shut the backlight, dropped the hold line and reset the radio
+static bool knob_on(void)
+{
+	return !k22f_pin_read(PIN_POWER_SWITCH);
+}
+
 static void latch(bool on)
 {
 	k22f_pin_write(PIN_POWER_HOLD, on);
-	if (on || k22f_pin_read(PIN_POWER_SWITCH)) {
+	if (on || knob_on()) {
 		return;
 	}
 	hal_delay_ms(OFF_RESET_MS);
-	if (!k22f_pin_read(PIN_POWER_SWITCH) && (k22f_reset_cause() & RCM_SRS1_SW) == 0) {
+	if (!knob_on() && (k22f_reset_cause() & RCM_SRS1_SW) == 0) {
 		k22f_reset();
 	}
 }
@@ -89,10 +96,10 @@ static int8_t volume(void)
 	return -1;	// the volume knob is analog, on the audio path
 }
 
-// The knob switch reads low for three polls in a row: the radio is being switched off
+// The knob switch reads off for three polls in a row: the radio is being switched off
 static bool switch_on(void)
 {
-	if (!k22f_pin_read(PIN_POWER_SWITCH)) {
+	if (!knob_on()) {
 		if (off_count < SWITCH_SAMPLES) {
 			off_count++;
 		}
