@@ -12,9 +12,9 @@ CONFIG_DISPLAY_INSET_LEFT ?= 2
 # APRS receive takes the HR_C6000's FM receive audio from the I2S stream (docs/spec/aprs.md 5.3). The iGate (RF to
 # APRS-IS through tools/aprs_gate.py, 1.9 KB) is off by default
 CONFIG_APRS_IGATE ?= n
-# P25 packet data, on by default (it fits the default image), doesn't fit beside every other switch (about 11 KB,
-# docs/feature-matrix.md): the maximal build turns it off
-MAXIMAL_VARS := LTO=1 CONFIG_P25_DATA=n
+# P25 packet data and P25 trunking, on by default (they fit the default image, which builds them), don't fit beside
+# every other switch (about 11 KB and 14 KB, docs/feature-matrix.md): the maximal build turns them off
+MAXIMAL_VARS := LTO=1 CONFIG_P25_DATA=n CONFIG_P25_TRUNK=n
 # P25 location reports off by default: with them, beside every other P25 feature, the default image's RAM overflows
 # by 708 bytes; a custom build can trade another feature for them
 CONFIG_P25_LOCATION ?= n
